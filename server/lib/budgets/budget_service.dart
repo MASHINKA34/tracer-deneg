@@ -191,8 +191,9 @@ class BudgetService {
       for (final category in categories) {
         await tx.execute(
           r'INSERT INTO categories (id, budget_id, name, emoji, color, '
-          r'sort_order, is_system, updated_at, updated_by) VALUES ($1::uuid, '
-          r'$2::uuid, $3, $4, $5, $6, $7, $8::timestamptz, $9::uuid)',
+          r'sort_order, is_system, is_preset, updated_at, updated_by) VALUES '
+          r'($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9::timestamptz, '
+          r'$10::uuid)',
           parameters: [
             category.id,
             budgetId,
@@ -201,6 +202,7 @@ class BudgetService {
             category.color?.name,
             category.sortOrder,
             category.isSystem,
+            category.isPreset,
             now,
             userId,
           ],

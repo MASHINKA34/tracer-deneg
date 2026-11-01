@@ -35,6 +35,10 @@ const Map<SyncEntity, String> _wipedOnDelete = {
   SyncEntity.expense: 'comment',
 };
 
+const Set<String> _lookFields = {'colorHex', 'icon'};
+
+const String _notCategory = 'false, false, NULL::text, NULL::text';
+
 const Map<SyncEntity, int> _applyOrder = {
   SyncEntity.budget: 0,
   SyncEntity.category: 1,
@@ -81,6 +85,9 @@ final class _Stored {
     required this.deletedAt,
     required this.seq,
     required this.isSystem,
+    required this.isPreset,
+    required this.colorHex,
+    required this.icon,
   });
 
   final String budgetId;
@@ -88,6 +95,9 @@ final class _Stored {
   final DateTime? deletedAt;
   final int seq;
   final bool isSystem;
+  final bool isPreset;
+  final String? colorHex;
+  final String? icon;
 }
 
 final class _Batch {
@@ -394,6 +404,9 @@ class PushService {
         problem: 'system category cannot be deleted',
       ), visibleSeq: stored.seq);
     }
+    if (stored.isPreset) {
+      return _presetRejected(batch, change, stored, 'delete');
+    }
     if (stored.deletedAt != null) {
       _log.fine(
         'push change already deleted, nothing to write '
@@ -474,10 +487,16 @@ class PushService {
           visibleSeq: stored?.seq,
         );
       }
+      if (stored != null && stored.isPreset) {
+        return _presetRejected(batch, change, stored, 'update');
+      }
       final problem =
           _invalidValue(record, stored) ??
           await _invalidReference(tx, batch, record, target);
       if (problem != null) {
+        if (record is Category && _lookFields.contains(problem.field)) {
+          return _lookRejected(batch, record, problem, visibleSeq: stored?.seq);
+        }
         return _invalid(batch, change, problem, visibleSeq: stored?.seq);
       }
 
@@ -527,7 +546,12 @@ class PushService {
           'older than stored version, last edit wins',
         );
       }
-      final seq = await _update(tx, batch, record, at);
+      final seq = await _update(
+        tx,
+        batch,
+        _keepLook(record, change, stored),
+        at,
+      );
       _log.fine(
         'push change applied as update entity=${change.entity.name} '
         'id=${change.id} budgetId=${stored.budgetId}'
@@ -546,16 +570,17 @@ class PushService {
   Future<_Stored?> _lock(DbSession tx, _Batch batch, SyncChange change) async {
     final sql = switch (change.entity) {
       SyncEntity.budget =>
-        'SELECT id, updated_at, deleted_at, seq, false FROM budgets '
+        'SELECT id, updated_at, deleted_at, seq, $_notCategory FROM budgets '
             r'WHERE id = $1::uuid FOR NO KEY UPDATE',
       SyncEntity.category =>
-        'SELECT budget_id, updated_at, deleted_at, seq, is_system '
+        'SELECT budget_id, updated_at, deleted_at, seq, is_system, is_preset, '
+            'color_hex, icon '
             r'FROM categories WHERE id = $1::uuid FOR NO KEY UPDATE',
       SyncEntity.recurring =>
-        'SELECT budget_id, updated_at, deleted_at, seq, false '
+        'SELECT budget_id, updated_at, deleted_at, seq, $_notCategory '
             r'FROM recurring_rules WHERE id = $1::uuid FOR NO KEY UPDATE',
       SyncEntity.expense =>
-        'SELECT budget_id, updated_at, deleted_at, seq, false '
+        'SELECT budget_id, updated_at, deleted_at, seq, $_notCategory '
             r'FROM expenses WHERE id = $1::uuid FOR NO KEY UPDATE',
     };
     final rows = await tx.execute(
@@ -572,6 +597,9 @@ class PushService {
       deletedAt: row[2] as DateTime?,
       seq: row[3]! as int,
       isSystem: row[4]! as bool,
+      isPreset: row[5]! as bool,
+      colorHex: row[6] as String?,
+      icon: row[7] as String?,
     );
   }
 
@@ -619,9 +647,9 @@ class PushService {
     final (String sql, List<Object?> parameters) = switch (record) {
       Category c => (
         'INSERT INTO categories (id, budget_id, name, emoji, color, '
-            'sort_order, is_system, updated_at, updated_by) VALUES '
-            r'($1::uuid, $2::uuid, $3, $4, $5::text, $6::int, false, '
-            r'$7::timestamptz, $8::uuid) '
+            'sort_order, is_system, updated_at, updated_by, color_hex, icon) '
+            r'VALUES ($1::uuid, $2::uuid, $3, $4, $5::text, $6::int, false, '
+            r'$7::timestamptz, $8::uuid, $9::text, $10::text) '
             'ON CONFLICT (id) DO NOTHING RETURNING seq',
         [
           c.id,
@@ -632,6 +660,8 @@ class PushService {
           c.sortOrder,
           at,
           batch.userId,
+          c.colorHex,
+          c.icon,
         ],
       ),
       RecurringRule r => (
@@ -710,7 +740,8 @@ class PushService {
       Category c => (
         r'UPDATE categories SET name = $2, emoji = $3, color = $4::text, '
             r'sort_order = $5::int, updated_at = $6::timestamptz, '
-            r'updated_by = $7::uuid WHERE id = $1::uuid RETURNING seq',
+            r'updated_by = $7::uuid, color_hex = $8::text, icon = $9::text '
+            r'WHERE id = $1::uuid RETURNING seq',
         [
           c.id,
           normalizeText(c.name),
@@ -719,6 +750,8 @@ class PushService {
           c.sortOrder,
           at,
           batch.userId,
+          c.colorHex,
+          c.icon,
         ],
       ),
       RecurringRule r => (
@@ -807,6 +840,53 @@ class PushService {
     return _Done.rejected(problem.code, visibleSeq: visibleSeq);
   }
 
+  _Done _presetRejected(
+    _Batch batch,
+    SyncChange change,
+    _Stored stored,
+    String op,
+  ) {
+    final code = ApiErrorCode.validationFailed.code;
+    _log.warning(
+      'preset category edit rejected id=${change.id} op=$op reason=$code '
+      'problem="preset category cannot be changed or deleted" '
+      'budgetId=${stored.budgetId} userId=${batch.userId} '
+      'batchId=${batch.batchId}',
+    );
+    return _Done.rejected(code, visibleSeq: stored.seq);
+  }
+
+  _Done _lookRejected(
+    _Batch batch,
+    Category record,
+    _Problem problem, {
+    int? visibleSeq,
+  }) {
+    final value = problem.field == 'icon' ? record.icon : record.colorHex;
+    _log.warning(
+      'category rejected field=${problem.field} reason=${problem.code} '
+      'id=${record.id} sizeBytes=${utf8.encode(value ?? '').length} '
+      'userId=${batch.userId} batchId=${batch.batchId}',
+    );
+    return _Done.rejected(problem.code, visibleSeq: visibleSeq);
+  }
+
+  SyncRecord _keepLook(SyncRecord record, SyncChange change, _Stored stored) {
+    if (record is! Category) return record;
+    final data = change.data!;
+    final sentColor = data.containsKey('colorHex');
+    final sentIcon = data.containsKey('icon');
+    if (sentColor && sentIcon) return record;
+    _log.fine(
+      'push category from a client without look keys, stored values kept '
+      'id=${change.id} colorHexSent=$sentColor iconSent=$sentIcon',
+    );
+    return record.copyWith(
+      colorHex: sentColor ? record.colorHex : stored.colorHex,
+      icon: sentIcon ? record.icon : stored.icon,
+    );
+  }
+
   _Done _conflict(
     _Batch batch,
     SyncChange change,
@@ -885,12 +965,18 @@ _Problem? _invalidValue(SyncRecord record, _Stored? stored) {
       rule('name', validateCategoryName(c.name)),
       text('emoji', c.emoji),
       rule('emoji', validateEmoji(c.emoji)),
+      rule('colorHex', validateColorHex(c.colorHex)),
+      rule('icon', validateCategoryIcon(c.icon)),
       if (c.sortOrder < _int4Min || c.sortOrder > _int4Max)
         failed('sortOrder', 'outside 32-bit integer'),
       if (stored != null && stored.budgetId != c.budgetId)
         failed('budgetId', 'category cannot move to another budget'),
       if (stored == null && c.isSystem)
         failed('isSystem', 'system category is created only by server'),
+      if (stored == null && c.isPreset)
+        failed('isPreset', 'preset category is created only by server'),
+      if (stored != null && c.isPreset)
+        failed('isPreset', 'isPreset of a category cannot be changed'),
     ],
     RecurringRule r => [
       text('title', r.title),

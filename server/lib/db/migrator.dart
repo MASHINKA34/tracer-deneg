@@ -12,6 +12,8 @@ final _log = Logger('db');
 
 const int migrationLockKey = 0x6d696c696f6e6d67;
 
+const String presetBackfillMigration = '0005_category_presets_and_look.sql';
+
 final RegExp _migrationFileName = RegExp(r'^(\d{4})_([a-z0-9_]+)\.sql$');
 
 const String _createMigrationsTable = '''
@@ -286,6 +288,9 @@ class Migrator {
           what: file.name,
           queryMode: QueryMode.simple,
         );
+        if (file.name == presetBackfillMigration) {
+          await _logPresetBackfill(tx);
+        }
         await tx.execute(
           r'INSERT INTO schema_migrations (version, name) VALUES ($1, $2)',
           parameters: [file.version, file.name],
@@ -318,6 +323,16 @@ class Migrator {
       'migration ${file.name} applied in ${sw.elapsedMilliseconds}ms '
       '($index/$count) changedRows=$changedRows',
     );
+  }
+
+  Future<void> _logPresetBackfill(DbSession tx) async {
+    final rows = await tx.execute(
+      'SELECT count(*) FILTER (WHERE is_preset)::int, count(*)::int '
+      'FROM categories WHERE deleted_at IS NULL AND NOT is_system',
+      what: 'count backfilled preset categories',
+    );
+    final row = rows.single;
+    _log.info('preset backfill marked n=${row[0]} of ${row[1]}');
   }
 
   void _warnAboutMismatches(
