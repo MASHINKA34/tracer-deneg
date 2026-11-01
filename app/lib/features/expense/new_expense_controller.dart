@@ -48,6 +48,7 @@ final class NewExpenseState {
     this.comment = '',
     this.saving = false,
     this.budgetId,
+    this.categoryId,
   });
 
   final KeypadInput input;
@@ -55,18 +56,21 @@ final class NewExpenseState {
   final String comment;
   final bool saving;
   final String? budgetId;
+  final String? categoryId;
 
   NewExpenseState copyWith({
     KeypadInput? input,
     LocalDate? date,
     String? comment,
     bool? saving,
+    String? categoryId,
   }) => NewExpenseState(
     input: input ?? this.input,
     date: date ?? this.date,
     comment: comment ?? this.comment,
     saving: saving ?? this.saving,
     budgetId: budgetId,
+    categoryId: categoryId ?? this.categoryId,
   );
 
   NewExpenseState withBudget(String? budgetId) => NewExpenseState(
@@ -153,21 +157,47 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
       _log.fine('new expense budget budgetId=$budgetId unchanged');
       return false;
     }
+    final dropped = state.categoryId;
     state = state.withBudget(budgetId == selected ? null : budgetId);
     _log.fine(
       'new expense budget ${from ?? '-'} → $budgetId by=budget sheet '
       '(selected budget stays ${selected ?? '-'})',
     );
+    _logCategoryDropped(dropped, 'budget changed');
     return true;
   }
 
   void budgetGone(String budgetId) {
     if (state.budgetId != budgetId) return;
+    final dropped = state.categoryId;
     state = state.withBudget(null);
     _log.warning(
       'new expense budget budgetId=$budgetId is gone (removed while the '
       'screen was open) → back to the selected budget',
     );
+    _logCategoryDropped(dropped, 'budget is gone');
+  }
+
+  void _logCategoryDropped(String? categoryId, String reason) {
+    if (categoryId == null) return;
+    _log.fine('category choice id=$categoryId dropped: $reason');
+  }
+
+  bool pickCategory(String categoryId, {required String from}) {
+    if (state.saving) {
+      _log.fine(
+        'category pick id=$categoryId from=$from ignored: expense is being '
+        'saved',
+      );
+      return false;
+    }
+    if (categoryId == state.categoryId) {
+      _log.fine('category id=$categoryId from=$from unchanged');
+      return false;
+    }
+    state = state.copyWith(categoryId: categoryId);
+    _log.fine('category picked id=$categoryId from=$from');
+    return true;
   }
 
   bool digit(int digit) => _apply('digit $digit', state.input.digit(digit));
