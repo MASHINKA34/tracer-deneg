@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/core/router.dart';
 import 'package:milionchik/l10n/app_localizations.dart';
+import 'package:milionchik/ui/components/category_tile.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
 import 'package:shared/shared.dart';
 
@@ -78,14 +79,43 @@ Future<void> _scrollTo(WidgetTester tester, {required bool end}) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _pickCategory(WidgetTester tester, String name) async {
+  final tile = find.widgetWithText(CategoryTile, name);
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(find.descendant(of: tile, matching: find.byType(InkWell)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   for (final brightness in Brightness.values) {
+    final figma = brightness == Brightness.light ? '10:763' : '15:1419';
+    testWidgets('«Новая трата» с суммой 1 250 и выбранной категорией '
+        '${brightness.name}_360 (Figma $figma + рамка CategoryTile 4:43)', (
+      tester,
+    ) async {
+      await _pumpNewExpense(
+        tester,
+        brightness: brightness,
+        width: 360,
+        scale: 1,
+      );
+      await _type(tester, '1250');
+      await _pickCategory(tester, 'Кафе');
+      await settleAssets(tester);
+
+      await expectGolden(
+        tester,
+        'new_expense',
+        '${brightness.name}_360_picked',
+      );
+    });
+
     for (final width in const [360.0, 320.0]) {
       for (final scale in const [1.0, 2.0]) {
         final name =
             '${brightness.name}_${width.toInt()}'
             '${scale == 1 ? '' : '_x${scale.toInt()}'}';
-        final figma = brightness == Brightness.light ? '10:763' : '15:1419';
         testWidgets('«Новая трата» с суммой 1 250 $name (Figma $figma)', (
           tester,
         ) async {
