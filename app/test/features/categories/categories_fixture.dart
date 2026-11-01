@@ -75,13 +75,24 @@ final class CategoriesFixture {
     }
   }
 
-  static Future<CategoriesFixture> presets(AppDatabase db) async {
+  static Future<CategoriesFixture> presets(
+    AppDatabase db, {
+    bool lockPresets = false,
+  }) async {
     final budget = await testBudgets(db).createLocalPersonal();
+    if (!lockPresets) {
+      await db
+          .update(db.categories)
+          .write(const CategoriesCompanion(isPreset: Value(false)));
+    }
     return CategoriesFixture(db, budget.id);
   }
 
-  static Future<CategoriesFixture> mockup(AppDatabase db) async {
-    final fixture = await presets(db);
+  static Future<CategoriesFixture> mockup(
+    AppDatabase db, {
+    bool lockPresets = false,
+  }) async {
+    final fixture = await presets(db, lockPresets: lockPresets);
     final byName = {for (final c in await fixture.list()) c.name: c};
     for (final (i, (name, count)) in mockupCategoryCounts.indexed) {
       final category = byName[name]!;

@@ -18,11 +18,15 @@ Future<void> _pump(
   required double scale,
   required double height,
   required Future<String> Function(CategoriesFixture f, Category cafe) location,
+  bool lockPresets = false,
 }) async {
   await loadTestFonts();
   final db = openTestDatabase();
   final initial = (await tester.runAsync(() async {
-    final fixture = await CategoriesFixture.mockup(db);
+    final fixture = await CategoriesFixture.mockup(
+      db,
+      lockPresets: lockPresets,
+    );
     return location(fixture, await fixture.byName('Кафе'));
   }))!;
   debugDisableShadows = false;
@@ -123,6 +127,7 @@ void main() {
             scale: scale,
             height: 840,
             location: _list,
+            lockPresets: true,
           );
 
           await expectGolden(tester, 'categories', 'list_$name');
@@ -168,6 +173,7 @@ void main() {
               scale: scale,
               height: 840,
               location: _list,
+              lockPresets: true,
             );
             await _scrollToEnd(tester);
 

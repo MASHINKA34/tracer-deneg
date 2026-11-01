@@ -9,6 +9,7 @@ import '../../core/router.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/button.dart';
 import '../../ui/components/category_badge.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/icons/app_icon.dart';
@@ -54,11 +55,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       case AsyncData(value: final categories):
         if (_shown == categories.length) return;
         _shown = categories.length;
-        final custom = categories.where((c) => !c.isSystem).length;
+        final system = categories.where((c) => c.isSystem).length;
+        final preset = categories.where((c) => c.isPreset).length;
         _log.fine(
           'categories shown budgetId=$budgetId count=${categories.length} '
-          'editable=$custom system=${categories.length - custom} '
-          'after ${_sinceOpen.elapsedMilliseconds}ms',
+          'editable=${categories.length - system - preset} preset=$preset '
+          'system=$system after ${_sinceOpen.elapsedMilliseconds}ms',
         );
       case AsyncError(:final error, :final stackTrace):
         final redacted = redactDbError(_unwrap(error));
@@ -109,6 +111,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     context.push(AppRoutes.newCategory);
   }
 
+  void _createFromButton(String budgetId) {
+    _log.fine('category create button tapped budgetId=$budgetId');
+    _add(budgetId);
+  }
+
   void _open(Category category, int index) {
     _log.fine(
       'category row #$index tap id=${category.id} → '
@@ -127,7 +134,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     if (budgetId == null) {
       body = budgetValue.isLoading
           ? const SizedBox.shrink()
-          : _ListBody(rows: const [], hint: l10n.categoriesOrderHint);
+          : _ListBody(
+              rows: const [],
+              hint: l10n.categoriesOrderHint,
+              createLabel: l10n.categoriesCreateButton,
+            );
     } else {
       final categories = ref.watch(categoriesProvider(budgetId));
       final countsValue = ref.watch(categoryExpenseCountsProvider(budgetId));
@@ -146,20 +157,32 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         case AsyncData(value: final list):
           body = _ListBody(
             hint: l10n.categoriesOrderHint,
+            createLabel: l10n.categoriesCreateButton,
+            onCreate: () => _createFromButton(budgetId),
             rows: [
               for (final (i, category) in list.indexed)
-                category.isSystem
-                    ? _CategoryRow(
-                        category: category,
-                        subtitle: l10n.categoriesOtherHint,
-                      )
-                    : _CategoryRow(
-                        category: category,
-                        subtitle: counts == null
-                            ? null
-                            : l10n.categoriesExpenses(counts[category.id] ?? 0),
-                        onTap: () => _open(category, i),
-                      ),
+                if (category.isSystem)
+                  _CategoryRow(
+                    category: category,
+                    subtitle: l10n.categoriesOtherHint,
+                  )
+                else if (category.isPreset)
+                  _CategoryRow(
+                    category: category,
+                    subtitle: counts == null
+                        ? null
+                        : l10n.categoriesPresetExpenses(
+                            counts[category.id] ?? 0,
+                          ),
+                  )
+                else
+                  _CategoryRow(
+                    category: category,
+                    subtitle: counts == null
+                        ? null
+                        : l10n.categoriesExpenses(counts[category.id] ?? 0),
+                    onTap: () => _open(category, i),
+                  ),
             ],
           );
         default:
@@ -191,10 +214,17 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 }
 
 class _ListBody extends StatelessWidget {
-  const _ListBody({required this.rows, required this.hint});
+  const _ListBody({
+    required this.rows,
+    required this.hint,
+    required this.createLabel,
+    this.onCreate,
+  });
 
   final List<Widget> rows;
   final String hint;
+  final String createLabel;
+  final VoidCallback? onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -220,6 +250,8 @@ class _ListBody extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          AppButton(label: createLabel, expand: true, onPressed: onCreate),
+          const SizedBox(height: 12),
           Text(
             hint,
             style: AppText.caption.copyWith(color: colors.textTertiary),

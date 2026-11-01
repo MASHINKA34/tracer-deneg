@@ -61,6 +61,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
   final TextEditingController _name = TextEditingController();
   String _closedBy = 'back';
   bool _nameFilled = false;
+  bool _closing = false;
   Category? _deleting;
 
   String? get _id => widget.categoryId;
@@ -101,6 +102,13 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     AsyncValue<Category?> next,
   ) {
     switch (next) {
+      case AsyncData(value: final Category category)
+          when category.isPreset && _deleting == null:
+        _log.warning(
+          'category editor $_target is a preset category: it cannot be '
+          'edited or deleted → screen closed',
+        );
+        _closeLater();
       case AsyncData(value: final category?):
         if (!_nameFilled) {
           _nameFilled = true;
@@ -149,6 +157,12 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
       default:
     }
   }
+
+  void _closeLater() => Future.microtask(() {
+    if (!mounted || _closing) return;
+    _closing = true;
+    _leave('preset category');
+  });
 
   void _leave(String reason) {
     _closedBy = reason;
@@ -292,6 +306,8 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
             text: l10n.categoryLoadFailedText,
             onBack: () => _leave('back button'),
           );
+        case AsyncData(value: final category?) when category.isPreset:
+          body = const SizedBox.shrink();
         case AsyncData(value: final category?) when category.isSystem:
           body = _MessageView(
             title: l10n.categorySystemTitle,

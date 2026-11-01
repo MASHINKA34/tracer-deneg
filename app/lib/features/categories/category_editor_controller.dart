@@ -254,6 +254,12 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
             '${sw.elapsedMilliseconds}ms: system category, nothing saved',
           );
           return CategorySave.system;
+        case RepositoryFailure.presetCategory:
+          _log.warning(
+            'category save rejected $_target fields=$names after '
+            '${sw.elapsedMilliseconds}ms: preset category, nothing saved',
+          );
+          return CategorySave.system;
         case RepositoryFailure.validation ||
             RepositoryFailure.otherCategoryMissing:
           _log.severe(
@@ -355,6 +361,12 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
           _log.warning(
             'category delete rejected id=${category.id} after '
             '${sw.elapsedMilliseconds}ms: system category',
+          );
+          return CategoryDelete.system;
+        case RepositoryFailure.presetCategory:
+          _log.warning(
+            'category delete rejected id=${category.id} after '
+            '${sw.elapsedMilliseconds}ms: preset category',
           );
           return CategoryDelete.system;
         case RepositoryFailure.validation ||

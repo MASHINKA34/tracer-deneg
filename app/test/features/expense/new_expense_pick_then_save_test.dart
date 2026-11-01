@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/data/current_user.dart';
+import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/categories_repository.dart';
 import 'package:milionchik/data/repositories/outbox_queue.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
@@ -396,11 +398,16 @@ void main() {
 
     var deleted = false;
     unawaited(
-      DriftCategoriesRepository(
-        h.db,
-        currentUser: LocalPrefsCurrentUser(DriftPrefsRepository(h.db)),
-        outbox: DriftOutboxQueue(h.db),
-      ).delete(sport.id).whenComplete(() => deleted = true),
+      (h.db.update(h.db.categories)..where((c) => c.id.equals(sport.id)))
+          .write(const CategoriesCompanion(isPreset: Value(false)))
+          .then(
+            (_) => DriftCategoriesRepository(
+              h.db,
+              currentUser: LocalPrefsCurrentUser(DriftPrefsRepository(h.db)),
+              outbox: DriftOutboxQueue(h.db),
+            ).delete(sport.id),
+          )
+          .whenComplete(() => deleted = true),
     );
     for (var i = 0; i < 250 && !deleted; i++) {
       await tester.pump(const Duration(milliseconds: 20));

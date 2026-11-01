@@ -4,6 +4,7 @@ enum RepositoryFailure {
   validation('validation'),
   notFound('not_found'),
   systemCategory('system_category'),
+  presetCategory('preset_category'),
   otherCategoryMissing('other_category_missing');
 
   const RepositoryFailure(this.code);

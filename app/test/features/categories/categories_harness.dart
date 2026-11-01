@@ -26,12 +26,14 @@ final class CategoriesHarness {
   static Future<CategoriesHarness> start(
     WidgetTester tester, {
     bool mockup = true,
+    bool lockPresets = false,
     Size size = const Size(360, 800),
   }) async {
     final db = openTestDatabase();
     final fixture = (await tester.runAsync(
-      () =>
-          mockup ? CategoriesFixture.mockup(db) : CategoriesFixture.presets(db),
+      () => mockup
+          ? CategoriesFixture.mockup(db, lockPresets: lockPresets)
+          : CategoriesFixture.presets(db, lockPresets: lockPresets),
     ))!;
     final shell = await ShellHarness.start(tester, db: db, size: size);
     return CategoriesHarness(shell, fixture);

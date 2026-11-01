@@ -63,7 +63,7 @@ void main() {
       contains(
         matches(
           'categories shown budgetId=${h.fixture.budgetId} count=11 '
-          r'editable=10 system=1 after \d+ms$',
+          r'editable=10 preset=0 system=1 after \d+ms$',
         ),
       ),
     );

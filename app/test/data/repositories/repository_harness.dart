@@ -95,6 +95,7 @@ final class RepositoryHarness {
   Future<SeededBudget> seedBudget({
     String? id,
     BudgetKind kind = BudgetKind.personal,
+    bool lockPresets = false,
   }) async {
     final budgetId = id ?? nextId('budget');
     final at = DateTime.utc(2026, 10, 1);
@@ -109,12 +110,15 @@ final class RepositoryHarness {
       updatedBy: serverUserId,
       seq: 1,
     );
-    final categories = buildPresetCategories(
-      budgetId: budgetId,
-      updatedBy: serverUserId,
-      now: at,
-      newId: () => nextId('$budgetId-cat'),
-    );
+    final categories = [
+      for (final category in buildPresetCategories(
+        budgetId: budgetId,
+        updatedBy: serverUserId,
+        now: at,
+        newId: () => nextId('$budgetId-cat'),
+      ))
+        lockPresets ? category : category.copyWith(isPreset: false),
+    ];
     await budgets.applyFromServer([budget]);
     await this.categories.applyFromServer(categories);
     return SeededBudget(budget, categories);

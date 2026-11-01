@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
 import '../current_user.dart';
@@ -7,6 +8,8 @@ import 'outbox_queue.dart';
 import 'records.dart';
 import 'repository_errors.dart';
 import 'repository_writer.dart';
+
+final _log = Logger('categories');
 
 final class CategoryDeletion {
   const CategoryDeletion({
@@ -110,10 +113,18 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     return categoryFromRow(row);
   }
 
-  void _rejectSystem(Category c) {
+  void _rejectProtected(Category c, String op) {
     if (c.isSystem) {
       throw RepositoryException(
         RepositoryFailure.systemCategory,
+        entity: _entity,
+        id: c.id,
+      );
+    }
+    if (c.isPreset) {
+      _log.warning('preset category edit rejected id=${c.id} op=$op');
+      throw RepositoryException(
+        RepositoryFailure.presetCategory,
         entity: _entity,
         id: c.id,
       );
@@ -183,7 +194,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
       describe: (c) => 'budget=${c.budgetId} outbox=upsert#$outboxId',
       body: (c) async {
         final current = await _live(id);
-        _rejectSystem(current);
+        _rejectProtected(current, 'update');
         final category = current.copyWith(
           name: name == null ? null : normalizeText(name),
           emoji: emoji == null ? null : normalizeText(emoji),
@@ -212,7 +223,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
         'outbox=${d.movedExpenses + d.movedRecurring + 1}',
     body: (c) async {
       final current = await _live(id);
-      _rejectSystem(current);
+      _rejectProtected(current, 'delete');
       final other =
           await (_db.select(_db.categories)
                 ..where(
