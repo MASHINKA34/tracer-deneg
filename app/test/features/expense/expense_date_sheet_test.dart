@@ -171,6 +171,7 @@ void main() {
     );
     await typeKeys(tester, '250');
     await tapCategory(tester, 'Кафе');
+    await saveExpense(tester);
     expect(find.byType(NewExpenseScreen), findsNothing);
     final after = await allExpenses(
       tester,
@@ -217,6 +218,7 @@ void main() {
 
     await typeKeys(tester, '300');
     await tapCategory(tester, 'Продукты');
+    await saveExpense(tester);
     final after = await allExpenses(tester, h.db, budgetId, day);
     expect(after, hasLength(before.length + 1));
     expect(
@@ -248,6 +250,7 @@ void main() {
 
     await typeKeys(tester, '99');
     await tapCategory(tester, 'Транспорт');
+    await saveExpense(tester);
     final saved = await allExpenses(
       tester,
       h.db,

@@ -15,6 +15,7 @@ import '../../core/router.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/button.dart';
 import '../../ui/components/category_tile.dart';
 import '../../ui/components/chip.dart';
 import '../../ui/components/dialog.dart';
@@ -44,6 +45,12 @@ const Duration amountShakeDuration = Duration(milliseconds: 420);
 const int newExpenseGridCategories = 7;
 
 const Duration amountRevealDuration = Duration(milliseconds: 250);
+
+Category? offGridCategory(List<Category> categories, String? categoryId) {
+  final grid = categories.take(newExpenseGridCategories);
+  if (grid.any((c) => c.id == categoryId)) return null;
+  return categories.where((c) => c.id == categoryId).firstOrNull;
+}
 
 String shortExpenseDate(LocalDate date, LocalDate today) {
   final pattern = date.year == today.year ? 'd MMM' : 'd MMM y';
@@ -86,6 +93,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   bool _leaving = false;
   bool _needAmount = false;
   final ScrollController _scroll = ScrollController();
+  final GlobalKey _saveRow = GlobalKey();
   bool _keypadPinned = false;
   bool? _wantPinned;
 
@@ -161,6 +169,26 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     }
   }
 
+  void _revealSaveRow() {
+    if (!_keypadPinned) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _saveRow.currentContext;
+      if (!mounted || row == null) return;
+      _log.fine(
+        'new expense keypad is pinned → keeping the save button above it'
+        '${_animate ? '' : ' without animation'}',
+      );
+      unawaited(
+        Scrollable.ensureVisible(
+          row,
+          duration: _animate ? amountRevealDuration : Duration.zero,
+          curve: Curves.easeOut,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
+    });
+  }
+
   void _startBlink() {
     _blink?.cancel();
     _blink = null;
@@ -192,7 +220,15 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     }
   }
 
-  Future<void> _pick(Category category, {required String from}) async {
+  void _pick(Category category, {required String from}) {
+    if (_controller.pickCategory(category.id, from: from)) _revealSaveRow();
+  }
+
+  Future<void> _save(Category category) async {
+    final input = ref.read(newExpenseControllerProvider(widget.date)).input;
+    _log.fine(
+      'save requested category=${category.id} amount>0=${input.canSave}',
+    );
     final result = await _controller.save(category);
     if (!mounted) return;
     switch (result) {
@@ -200,12 +236,10 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
         HapticFeedback.lightImpact();
         _leave('save');
       case NewExpenseSave.zeroAmount:
-        _log.fine(
-          'category tap from=$from category=${category.id} with zero amount → '
-          'shake and hint',
-        );
+        _log.info('save rejected: no amount');
         setState(() => _needAmount = true);
         _shakeAmount();
+        _revealSaveRow();
       case NewExpenseSave.failed || NewExpenseSave.noBudget:
         showAppSnackbar(
           context,
@@ -227,7 +261,11 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     if (!mounted) return;
     switch (choice) {
       case PickedCategory(:final category):
-        await _pick(category, from: 'all sheet');
+        final picked = ref
+            .read(newExpenseControllerProvider(widget.date))
+            .categoryId;
+        final onTile = offGridCategory(categories, picked) != null;
+        _pick(category, from: onTile ? 'all tile' : 'all sheet');
       case SetupCategories():
         _openSetup(from: 'all sheet');
       case null:
@@ -416,6 +454,9 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     final categories = categoriesValue == null || categoriesValue.hasError
         ? const <Category>[]
         : categoriesValue.value ?? const <Category>[];
+    final selected = categories
+        .where((c) => c.id == state.categoryId)
+        .firstOrNull;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final keypadMin = ExpenseKeypad.minHeightFor(context, bottomInset: bottom);
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
@@ -487,26 +528,22 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                         ),
                         _Categories(
                           categories: categories,
+                          selectedId: state.categoryId,
                           onPick: (c) => _pick(c, from: 'grid'),
                           onAll: () => _openAll(categories),
                           onSetup: () => _openSetup(from: 'grid'),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: FittingText(
-                              _needAmount
-                                  ? l10n.newExpenseNeedAmount
-                                  : l10n.newExpenseHint,
-                              textAlign: TextAlign.center,
-                              style: AppText.caption.copyWith(
-                                color: _needAmount
-                                    ? colors.statusDanger
-                                    : colors.textTertiary,
-                              ),
-                            ),
-                          ),
+                        _SaveRow(
+                          key: _saveRow,
+                          hint: selected == null
+                              ? l10n.newExpenseHint
+                              : _needAmount
+                              ? l10n.newExpenseNeedAmount
+                              : '',
+                          warn: selected != null && _needAmount,
+                          onSave: selected == null
+                              ? null
+                              : () => _save(selected),
                         ),
                       ],
                     ),
@@ -642,23 +679,37 @@ class _TopBar extends StatelessWidget {
 class _Categories extends StatelessWidget {
   const _Categories({
     required this.categories,
+    required this.selectedId,
     required this.onPick,
     required this.onAll,
     required this.onSetup,
   });
 
   final List<Category> categories;
+  final String? selectedId;
   final ValueChanged<Category> onPick;
   final VoidCallback onAll;
   final VoidCallback onSetup;
 
   static const double _side = 16;
+  static const double _tileBox = 62;
+  static const double _rowGap = 8;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final mood = context.mood;
+    final selectedName = AppText.labelS;
+    final tileHeight =
+        _tileBox +
+        MediaQuery.textScalerOf(context).scale(selectedName.fontSize!) *
+            selectedName.height!;
+    final offGrid = offGridCategory(categories, selectedId);
+    Widget tile(CategoryTile child) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tileHeight),
+      child: child,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final grid = categoryGridColumns * categoryTileWidth;
@@ -707,22 +758,28 @@ class _Categories extends StatelessWidget {
                 ],
               ),
               CategoryGrid(
-                rowGap: 10,
+                rowGap: _rowGap,
                 tiles: [
                   for (final category in categories.take(
                     newExpenseGridCategories,
                   ))
-                    CategoryTile(
-                      emoji: category.emoji,
-                      name: category.name,
-                      color: category.color,
-                      onTap: () => onPick(category),
+                    tile(
+                      CategoryTile(
+                        emoji: category.emoji,
+                        name: category.name,
+                        color: category.color,
+                        selected: category.id == selectedId,
+                        onTap: () => onPick(category),
+                      ),
                     ),
-                  CategoryTile(
-                    emoji: allCategoriesEmoji,
-                    name: l10n.newExpenseAll,
-                    color: null,
-                    onTap: onAll,
+                  tile(
+                    CategoryTile(
+                      emoji: offGrid?.emoji ?? allCategoriesEmoji,
+                      name: offGrid?.name ?? l10n.newExpenseAll,
+                      color: offGrid?.color,
+                      selected: offGrid != null,
+                      onTap: onAll,
+                    ),
                   ),
                 ],
               ),
@@ -730,6 +787,59 @@ class _Categories extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _SaveRow extends StatelessWidget {
+  const _SaveRow({
+    super.key,
+    required this.hint,
+    required this.warn,
+    required this.onSave,
+  });
+
+  final String hint;
+  final bool warn;
+  final VoidCallback? onSave;
+
+  static const EdgeInsets _padding = EdgeInsets.fromLTRB(16, 2, 16, 4);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    final style = AppText.caption.copyWith(
+      color: warn ? colors.statusDanger : colors.textTertiary,
+    );
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return Padding(
+      padding: _padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppButton(
+            label: l10n.newExpenseSave,
+            onPressed: onSave,
+            size: AppButtonSize.m,
+            expand: true,
+          ),
+          SizedBox(
+            height: line,
+            child: Semantics(
+              liveRegion: true,
+              child: FittingText(
+                hint,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

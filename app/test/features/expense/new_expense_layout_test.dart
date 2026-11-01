@@ -63,57 +63,58 @@ List<Rect> _neighbourAreas(WidgetTester tester) => [
 ];
 
 void main() {
-  testWidgets('360 × 800 под статус-баром 32 — раскладка как на 10:763: шапка '
-      '56, сумма, чипы, сетка 4 × 76, подсказка, клавиатура от 492 до низа', (
-    tester,
-  ) async {
-    await _open(tester);
+  testWidgets(
+    '360 × 800 под статус-баром 32 — раскладка как на 10:763: шапка '
+    '56, сумма, чипы, сетка 4 × 76, кнопка и подсказка, клавиатура от 520 до низа',
+    (tester) async {
+      await _open(tester);
 
-    final close = tester.getRect(find.bySemanticsLabel('Закрыть'));
-    expect(close.center, const Offset(30, _statusBar + 28));
-    expect(close.size, const Size(48, 48));
-    final title = tester.getRect(inNewExpense(find.text('Новая трата')));
-    expect(title.center.dy, _statusBar + 28);
-    expect(tester.getRect(inNewExpense(find.text('Сумма'))).top, 106);
+      final close = tester.getRect(find.bySemanticsLabel('Закрыть'));
+      expect(close.center, const Offset(30, _statusBar + 28));
+      expect(close.size, const Size(48, 48));
+      final title = tester.getRect(inNewExpense(find.text('Новая трата')));
+      expect(title.center.dy, _statusBar + 28);
+      expect(tester.getRect(inNewExpense(find.text('Сумма'))).top, 106);
 
-    final chips = inNewExpense(find.byType(AppChip));
-    expect(chips, findsNWidgets(3));
-    final date = tester.getRect(
-      find
-          .descendant(
-            of: find.widgetWithText(AppChip, 'Сегодня, 19 окт'),
-            matching: find.byType(Material),
-          )
-          .first,
-    );
-    expect(date.top, 196);
-    expect(date.height, 36);
+      final chips = inNewExpense(find.byType(AppChip));
+      expect(chips, findsNWidgets(3));
+      final date = tester.getRect(
+        find
+            .descendant(
+              of: find.widgetWithText(AppChip, 'Сегодня, 19 окт'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(date.top, 196);
+      expect(date.height, 36);
 
-    expect(tester.getRect(inNewExpense(find.text('Категория'))).top, 254);
-    final tiles = [
-      for (final e in inNewExpense(find.byType(CategoryTile)).evaluate())
-        tester.getRect(find.byWidget(e.widget)),
-    ];
-    expect({for (final r in tiles) r.left}, {16.0, 100.0, 184.0, 268.0});
-    expect({for (final r in tiles) r.top}, {286.0, 372.0});
-    expect({for (final r in tiles) r.width}, {76.0});
+      expect(tester.getRect(inNewExpense(find.text('Категория'))).top, 254);
+      final tiles = [
+        for (final e in inNewExpense(find.byType(CategoryTile)).evaluate())
+          tester.getRect(find.byWidget(e.widget)),
+      ];
+      expect({for (final r in tiles) r.left}, {16.0, 100.0, 184.0, 268.0});
+      expect({for (final r in tiles) r.top}, {286.0, 372.0});
+      expect({for (final r in tiles) r.width}, {76.0});
 
-    final hint = tester.getRect(
-      inNewExpense(find.text('Нажми на категорию — и трата сохранится')),
-    );
-    expect(hint.top, 462);
+      final hint = tester.getRect(inNewExpense(find.text('Выбери категорию')));
+      expect(hint.top, 500);
+      expect(tester.getRect(saveButton()).top, 452);
+      expect(tester.getRect(saveButton()).right, 344);
 
-    final keys = [
-      for (final e in inNewExpense(find.byType(KeypadKey)).evaluate())
-        tester.getRect(find.byWidget(e.widget)),
-    ];
-    expect(keys, hasLength(12));
-    expect(keys.first.topLeft, const Offset(12, 504));
-    expect(keys.first.height, 58);
-    expect(keys.first.width, moreOrLessEquals(106.67, epsilon: 0.01));
-    expect(keys.last.bottomRight.dy, 504 + 4 * 58 + 3 * 8);
-    expect(keys.last.right, 348);
-  });
+      final keys = [
+        for (final e in inNewExpense(find.byType(KeypadKey)).evaluate())
+          tester.getRect(find.byWidget(e.widget)),
+      ];
+      expect(keys, hasLength(12));
+      expect(keys.first.topLeft, const Offset(12, 532));
+      expect(keys.first.height, 58);
+      expect(keys.first.width, moreOrLessEquals(106.67, epsilon: 0.01));
+      expect(keys.last.bottomRight.dy, 532 + 4 * 58 + 3 * 8);
+      expect(keys.last.right, 348);
+    },
+  );
 
   for (final (width, scale) in const [
     (360.0, 1.0),
@@ -215,7 +216,7 @@ void main() {
     );
   });
 
-  for (final (top, bottom) in const [(48.0, 48.0), (24.0, 48.0)]) {
+  for (final (top, bottom) in const [(24.0, 48.0), (32.0, 24.0)]) {
     testWidgets('360 × 800, вырез $top и кнопки навигации $bottom, шрифт 1.0: '
         'всё помещается без прокрутки — клавиши ниже 58, но не ниже 48, '
         'нижний ряд над панелью навигации', (tester) async {
@@ -234,13 +235,7 @@ void main() {
       expect({for (final r in keys) r.height}, {height});
       expect(keys.last.bottom, lessThanOrEqualTo(800 - bottom - 12));
       expect(
-        tester
-            .getRect(
-              inNewExpense(
-                find.text('Нажми на категорию — и трата сохранится'),
-              ),
-            )
-            .bottom,
+        tester.getRect(inNewExpense(find.text('Выбери категорию'))).bottom,
         lessThanOrEqualTo(keys.first.top),
       );
     });

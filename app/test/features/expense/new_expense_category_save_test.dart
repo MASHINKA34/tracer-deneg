@@ -65,55 +65,56 @@ void main() {
     final all = tester.widget<CategoryTile>(categoryTile('Все'));
     expect(all.emoji, allCategoriesEmoji);
     expect(all.color, isNull);
-    expect(
-      inNewExpense(find.text('Нажми на категорию — и трата сохранится')),
-      findsOneWidget,
-    );
+    expect(inNewExpense(find.text('Выбери категорию')), findsOneWidget);
   });
 
-  testWidgets('«+» → 643 → «Кафе»: трата на сегодня в личном бюджете, лёгкая '
-      'вибрация, экран закрылся, трата сразу на карточке и в «Сегодня»', (
-    tester,
-  ) async {
-    final (h, budgetId) = await _start(tester);
-    final before = await allExpenses(tester, h.db, budgetId, _today);
-    final total = Money.sum([for (final e in before) e.amount]);
-    final categories = await budgetCategories(tester, h.db, budgetId);
-    final cafe = categories.firstWhere((c) => c.name == 'Кафе');
+  testWidgets(
+    '«+» → 643 → «Кафе» → «Добавить трату»: трата на сегодня в личном бюджете, лёгкая '
+    'вибрация, экран закрылся, трата сразу на карточке и в «Сегодня»',
+    (tester) async {
+      final (h, budgetId) = await _start(tester);
+      final before = await allExpenses(tester, h.db, budgetId, _today);
+      final total = Money.sum([for (final e in before) e.amount]);
+      final categories = await budgetCategories(tester, h.db, budgetId);
+      final cafe = categories.firstWhere((c) => c.name == 'Кафе');
 
-    await h.tapPlus();
-    await typeKeys(tester, '643');
-    final haptics = hapticCount(h.platformCalls);
-    await tapCategory(tester, 'Кафе');
+      await h.tapPlus();
+      await typeKeys(tester, '643');
+      final haptics = hapticCount(h.platformCalls);
+      await tapCategory(tester, 'Кафе');
+      await saveExpense(tester);
 
-    expect(find.byType(NewExpenseScreen), findsNothing);
-    expect(hapticCount(h.platformCalls) - haptics, 1);
-    final after = await allExpenses(tester, h.db, budgetId, _today);
-    expect(after, hasLength(before.length + 1));
-    final saved = after.firstWhere((e) => !before.any((b) => b.id == e.id));
-    expect(saved.amount, const Money.rubles(643));
-    expect(saved.categoryId, cafe.id);
-    expect(saved.spentOn, _today);
-    expect(saved.budgetId, budgetId);
-    expect(saved.comment, '');
+      expect(find.byType(NewExpenseScreen), findsNothing);
+      expect(hapticCount(h.platformCalls) - haptics, 1);
+      final after = await allExpenses(tester, h.db, budgetId, _today);
+      expect(after, hasLength(before.length + 1));
+      final saved = after.firstWhere((e) => !before.any((b) => b.id == e.id));
+      expect(saved.amount, const Money.rubles(643));
+      expect(saved.categoryId, cafe.id);
+      expect(saved.spentOn, _today);
+      expect(saved.budgetId, budgetId);
+      expect(saved.comment, '');
 
-    final newTotal = total + const Money.rubles(643);
-    expect(
-      find.bySemanticsLabel(
-        RegExp('^19 октября, потрачено ${groupDigits(newTotal.roundedRubles)}'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(TodayBlock),
-        matching: find.text('643$nbspace₽'),
-      ),
-      findsOneWidget,
-    );
-    expect(h.navDebug(), contains('new expense closed by save'));
-    expect(h.systemPops, 0);
-  });
+      final newTotal = total + const Money.rubles(643);
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            '^19 октября, потрачено ${groupDigits(newTotal.roundedRubles)}',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(TodayBlock),
+          matching: find.text('643$nbspace₽'),
+        ),
+        findsOneWidget,
+      );
+      expect(h.navDebug(), contains('new expense closed by save'));
+      expect(h.systemPops, 0);
+    },
+  );
 
   testWidgets('шторка дня → «Добавить трату в этот день» → 250 → «Продукты»: '
       'трата на 17 октября, назад к шторке с тремя тратами', (tester) async {
@@ -129,6 +130,7 @@ void main() {
     expect(inNewExpense(find.text('17 окт')), findsOneWidget);
     await typeKeys(tester, '250');
     await tapCategory(tester, 'Продукты');
+    await saveExpense(tester);
 
     expect(find.byType(NewExpenseScreen), findsNothing);
     expect(find.byType(DaySheet), findsOneWidget);
@@ -196,17 +198,16 @@ void main() {
     );
   });
 
-  testWidgets('сумма 0: тап по категории встряхивает сумму, подсказка «Сначала '
-      'введи сумму», ничего не сохранено, экран открыт; после цифры подсказка '
-      'снова обычная, когда сумма больше нуля', (tester) async {
+  testWidgets('сумма 0: кнопка встряхивает сумму, подсказка «Сначала введи '
+      'сумму», ничего не сохранено, экран открыт; после цифры подсказка '
+      'пропадает, когда сумма больше нуля', (tester) async {
     final (h, budgetId) = await _start(tester);
     final before = await allExpenses(tester, h.db, budgetId, _today);
     await h.tapPlus();
+    await tapCategory(tester, 'Кафе');
     final haptics = hapticCount(h.platformCalls);
 
-    await tester.tap(
-      find.descendant(of: categoryTile('Кафе'), matching: find.byType(InkWell)),
-    );
+    await tester.tap(saveButton());
     await tester.pump();
     await tester.pump(amountShakeDuration ~/ 5);
     final shake = tester
@@ -226,10 +227,7 @@ void main() {
 
     expect(find.byType(NewExpenseScreen), findsOneWidget);
     expect(inNewExpense(find.text('Сначала введи сумму')), findsOneWidget);
-    expect(
-      inNewExpense(find.text('Нажми на категорию — и трата сохранится')),
-      findsNothing,
-    );
+    expect(inNewExpense(find.text('Выбери категорию')), findsNothing);
     expect(hapticCount(h.platformCalls), haptics);
     expect(await allExpenses(tester, h.db, budgetId, _today), before);
     expect(
@@ -246,19 +244,18 @@ void main() {
     expect(inNewExpense(find.text('Сначала введи сумму')), findsOneWidget);
     await typeKeys(tester, '5');
     expect(inNewExpense(find.text('Сначала введи сумму')), findsNothing);
-    expect(
-      inNewExpense(find.text('Нажми на категорию — и трата сохранится')),
-      findsOneWidget,
-    );
+    expect(inNewExpense(find.text('Выбери категорию')), findsNothing);
     await tester.longPress(keypadKey('Стереть'));
     await tester.pumpAndSettle();
-    await tapCategory(tester, 'Кафе');
+    await saveExpense(tester);
     expect(inNewExpense(find.text('Сначала введи сумму')), findsOneWidget);
     expect(await allExpenses(tester, h.db, budgetId, _today), before);
   });
 
   testWidgets('«Все» — шторка со всеми 11 категориями бюджета, тап по '
-      '«Подаркам» сохраняет трату и закрывает шторку и экран', (tester) async {
+      '«Подаркам» закрывает шторку, кнопка сохраняет трату и закрывает экран', (
+    tester,
+  ) async {
     final (h, budgetId) = await _start(tester);
     final before = await allExpenses(tester, h.db, budgetId, _today);
     await h.tapPlus();
@@ -293,6 +290,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AllCategoriesSheet), findsNothing);
+    expect(find.byType(NewExpenseScreen), findsOneWidget);
+    await saveExpense(tester);
     expect(find.byType(NewExpenseScreen), findsNothing);
     final after = await allExpenses(tester, h.db, budgetId, _today);
     final saved = after.firstWhere((e) => !before.any((b) => b.id == e.id));
@@ -304,8 +303,8 @@ void main() {
     );
   });
 
-  testWidgets('«Все» при сумме 0: выбор в шторке — подсказка, ничего не '
-      'сохранено; шторка закрывается «назад» без выбора', (tester) async {
+  testWidgets('«Все» при сумме 0: выбор в шторке и кнопка — подсказка, ничего '
+      'не сохранено; шторка закрывается «назад» без выбора', (tester) async {
     final (h, budgetId) = await _start(tester);
     final before = await allExpenses(tester, h.db, budgetId, _today);
     await h.tapPlus();
@@ -328,6 +327,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AllCategoriesSheet), findsNothing);
+    expect(inNewExpense(find.text('Сначала введи сумму')), findsNothing);
+    await saveExpense(tester);
     expect(inNewExpense(find.text('Сначала введи сумму')), findsOneWidget);
     expect(await allExpenses(tester, h.db, budgetId, _today), before);
   });
@@ -372,25 +373,6 @@ void main() {
     );
   });
 
-  testWidgets('двойной тап по категории — одна трата', (tester) async {
-    final (h, budgetId) = await _start(tester);
-    final before = await allExpenses(tester, h.db, budgetId, _today);
-    await h.tapPlus();
-    await typeKeys(tester, '77');
-
-    final ink = find.descendant(
-      of: categoryTile('Дом'),
-      matching: find.byType(InkWell),
-    );
-    await tester.tap(ink);
-    await tester.tap(ink, warnIfMissed: false);
-    await tester.pumpAndSettle();
-
-    final after = await allExpenses(tester, h.db, budgetId, _today);
-    expect(after.length, before.length + 1);
-    expect(find.byType(NewExpenseScreen), findsNothing);
-  });
-
   testWidgets('успех в логе: info [expense] с id, бюджетом, категорией, датой '
       'и мс без суммы; сумма — только на debug', (tester) async {
     final (h, budgetId) = await _start(tester);
@@ -399,6 +381,7 @@ void main() {
     await h.tapPlus();
     await typeKeys(tester, '4321,5');
     await tapCategory(tester, 'Транспорт');
+    await saveExpense(tester);
 
     final saved = (await allExpenses(
       tester,
@@ -445,6 +428,7 @@ void main() {
     await h.tapPlus();
     await typeKeys(tester, '98765,43');
     await tapCategory(tester, 'Здоровье');
+    await saveExpense(tester);
 
     expect(find.byType(NewExpenseScreen), findsOneWidget);
     expect(amountText(tester), '98${nbspace}765,43');
@@ -479,7 +463,7 @@ void main() {
     await tester.runAsync(
       () => h.db.customStatement('DROP TRIGGER expenses_fail'),
     );
-    await tapCategory(tester, 'Здоровье');
+    await saveExpense(tester);
     expect(find.byType(NewExpenseScreen), findsNothing);
   });
 }

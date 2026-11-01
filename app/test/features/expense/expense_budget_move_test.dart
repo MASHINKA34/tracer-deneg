@@ -279,6 +279,7 @@ void main() {
 
     await typeKeys(tester, '250');
     await tapCategory(tester, 'Дача');
+    await saveExpense(tester);
 
     final family = (await tester.runAsync(
       () => DriftMonthQueries(db).watchDayExpenses(familyId, _october19).first,

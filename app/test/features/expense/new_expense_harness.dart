@@ -8,6 +8,7 @@ import 'package:milionchik/data/current_user.dart';
 import 'package:milionchik/data/repositories/outbox_queue.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/features/expense/new_expense_screen.dart';
+import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/components/category_tile.dart';
 import 'package:shared/shared.dart';
 
@@ -49,6 +50,22 @@ Future<void> tapCategory(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
   await tester.tap(find.descendant(of: tile, matching: find.byType(InkWell)));
   await tester.pumpAndSettle();
+}
+
+Finder saveButton() =>
+    inNewExpense(find.widgetWithText(AppButton, 'Добавить трату'));
+
+Future<void> saveExpense(WidgetTester tester) async {
+  final button = saveButton();
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> pickAndSave(WidgetTester tester, String name) async {
+  await tapCategory(tester, name);
+  await saveExpense(tester);
 }
 
 Future<List<Expense>> allExpenses(

@@ -224,6 +224,7 @@ void main() {
     final before = await allExpenses(tester, h.db, budgetId, today);
     await typeKeys(tester, '1250');
     await tapCategory(tester, 'Кафе');
+    await saveExpense(tester);
     expect(find.byType(NewExpenseScreen), findsNothing);
     final after = await allExpenses(tester, h.db, budgetId, today);
     final saved = after.firstWhere((e) => !before.any((b) => b.id == e.id));
@@ -329,6 +330,7 @@ void main() {
     final before = await allExpenses(tester, h.db, budgetId, today);
     await typeKeys(tester, '70');
     await tapCategory(tester, 'Транспорт');
+    await saveExpense(tester);
     final after = await allExpenses(tester, h.db, budgetId, today);
     final saved = after.firstWhere((e) => !before.any((b) => b.id == e.id));
     expect(saved.comment, '');
@@ -350,6 +352,7 @@ void main() {
     await _done(tester);
     await typeKeys(tester, '5000');
     await tapCategory(tester, 'Кафе');
+    await saveExpense(tester);
 
     expect(find.byType(NewExpenseScreen), findsOneWidget);
     expect(find.byType(AppSnackbar), findsOneWidget);

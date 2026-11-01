@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
+import 'package:milionchik/data/providers.dart';
 import 'package:milionchik/features/expense/new_expense_controller.dart';
+import 'package:shared/shared.dart';
 
 import '../../data/provider_harness.dart';
 
@@ -62,6 +64,49 @@ void main() {
     controller.digit(0);
     controller.setComment('Чай');
     expect(screen.state.categoryId, 'cafe');
+  });
+
+  test('пока трата сохраняется, выбор не меняется', () async {
+    final screen = _Screen(
+      ProviderHarness(
+        overrides: [
+          selectedBudgetIdProvider.overrideWith(
+            (ref) => Stream<String?>.value(null),
+          ),
+        ],
+      ),
+    );
+    final budget = screen.h.container.listen(
+      selectedBudgetIdProvider,
+      (_, _) {},
+    );
+    addTearDown(budget.close);
+    final controller = screen.controller;
+    final category = Category(
+      id: 'cafe',
+      budgetId: 'personal',
+      name: 'Кафе',
+      emoji: '☕',
+      color: CategoryColor.values.first,
+      sortOrder: 0,
+      isSystem: false,
+      updatedAt: DateTime.utc(2026, 10, 19),
+      updatedBy: 'user',
+    );
+    controller.digit(5);
+    controller.pickCategory('cafe', from: 'grid');
+
+    final saving = controller.save(category);
+    expect(controller.pickCategory('gifts', from: 'grid'), isFalse);
+    expect(screen.state.categoryId, 'cafe');
+    await saving;
+
+    expect(
+      screen.debug,
+      contains(
+        'category pick id=gifts from=grid ignored: expense is being saved',
+      ),
+    );
   });
 
   test('смена бюджета сбрасывает выбор, тот же бюджет — нет', () {
