@@ -1378,6 +1378,41 @@ class $CategoriesTable extends Categories
       'CHECK ("is_system" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _isPresetMeta = const VerificationMeta(
+    'isPreset',
+  );
+  @override
+  late final GeneratedColumn<bool> isPreset = GeneratedColumn<bool>(
+    'is_preset',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_preset" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _colorHexMeta = const VerificationMeta(
+    'colorHex',
+  );
+  @override
+  late final GeneratedColumn<String> colorHex = GeneratedColumn<String>(
+    'color_hex',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _iconMeta = const VerificationMeta('icon');
+  @override
+  late final GeneratedColumn<String> icon = GeneratedColumn<String>(
+    'icon',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     updatedAt,
@@ -1392,6 +1427,9 @@ class $CategoriesTable extends Categories
     color,
     sortOrder,
     isSystem,
+    isPreset,
+    colorHex,
+    icon,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1472,6 +1510,24 @@ class $CategoriesTable extends Categories
     } else if (isInserting) {
       context.missing(_isSystemMeta);
     }
+    if (data.containsKey('is_preset')) {
+      context.handle(
+        _isPresetMeta,
+        isPreset.isAcceptableOrUnknown(data['is_preset']!, _isPresetMeta),
+      );
+    }
+    if (data.containsKey('color_hex')) {
+      context.handle(
+        _colorHexMeta,
+        colorHex.isAcceptableOrUnknown(data['color_hex']!, _colorHexMeta),
+      );
+    }
+    if (data.containsKey('icon')) {
+      context.handle(
+        _iconMeta,
+        icon.isAcceptableOrUnknown(data['icon']!, _iconMeta),
+      );
+    }
     return context;
   }
 
@@ -1535,6 +1591,18 @@ class $CategoriesTable extends Categories
         DriftSqlType.bool,
         data['${effectivePrefix}is_system'],
       )!,
+      isPreset: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_preset'],
+      )!,
+      colorHex: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_hex'],
+      ),
+      icon: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon'],
+      ),
     );
   }
 
@@ -1568,6 +1636,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
   final CategoryColor? color;
   final int sortOrder;
   final bool isSystem;
+  final bool isPreset;
+  final String? colorHex;
+  final String? icon;
   const CategoryEntry({
     required this.updatedAt,
     required this.updatedBy,
@@ -1581,6 +1652,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     this.color,
     required this.sortOrder,
     required this.isSystem,
+    required this.isPreset,
+    this.colorHex,
+    this.icon,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1611,6 +1685,13 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     }
     map['sort_order'] = Variable<int>(sortOrder);
     map['is_system'] = Variable<bool>(isSystem);
+    map['is_preset'] = Variable<bool>(isPreset);
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
+    if (!nullToAbsent || icon != null) {
+      map['icon'] = Variable<String>(icon);
+    }
     return map;
   }
 
@@ -1634,6 +1715,11 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
           : Value(color),
       sortOrder: Value(sortOrder),
       isSystem: Value(isSystem),
+      isPreset: Value(isPreset),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
+      icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
     );
   }
 
@@ -1657,6 +1743,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
       ),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isSystem: serializer.fromJson<bool>(json['isSystem']),
+      isPreset: serializer.fromJson<bool>(json['isPreset']),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
+      icon: serializer.fromJson<String?>(json['icon']),
     );
   }
   @override
@@ -1677,6 +1766,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
       ),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'isSystem': serializer.toJson<bool>(isSystem),
+      'isPreset': serializer.toJson<bool>(isPreset),
+      'colorHex': serializer.toJson<String?>(colorHex),
+      'icon': serializer.toJson<String?>(icon),
     };
   }
 
@@ -1693,6 +1785,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     Value<CategoryColor?> color = const Value.absent(),
     int? sortOrder,
     bool? isSystem,
+    bool? isPreset,
+    Value<String?> colorHex = const Value.absent(),
+    Value<String?> icon = const Value.absent(),
   }) => CategoryEntry(
     updatedAt: updatedAt ?? this.updatedAt,
     updatedBy: updatedBy ?? this.updatedBy,
@@ -1706,6 +1801,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     color: color.present ? color.value : this.color,
     sortOrder: sortOrder ?? this.sortOrder,
     isSystem: isSystem ?? this.isSystem,
+    isPreset: isPreset ?? this.isPreset,
+    colorHex: colorHex.present ? colorHex.value : this.colorHex,
+    icon: icon.present ? icon.value : this.icon,
   );
   CategoryEntry copyWithCompanion(CategoriesCompanion data) {
     return CategoryEntry(
@@ -1723,6 +1821,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
       color: data.color.present ? data.color.value : this.color,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       isSystem: data.isSystem.present ? data.isSystem.value : this.isSystem,
+      isPreset: data.isPreset.present ? data.isPreset.value : this.isPreset,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
+      icon: data.icon.present ? data.icon.value : this.icon,
     );
   }
 
@@ -1740,7 +1841,10 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
           ..write('emoji: $emoji, ')
           ..write('color: $color, ')
           ..write('sortOrder: $sortOrder, ')
-          ..write('isSystem: $isSystem')
+          ..write('isSystem: $isSystem, ')
+          ..write('isPreset: $isPreset, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('icon: $icon')
           ..write(')'))
         .toString();
   }
@@ -1759,6 +1863,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     color,
     sortOrder,
     isSystem,
+    isPreset,
+    colorHex,
+    icon,
   );
   @override
   bool operator ==(Object other) =>
@@ -1775,7 +1882,10 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
           other.emoji == this.emoji &&
           other.color == this.color &&
           other.sortOrder == this.sortOrder &&
-          other.isSystem == this.isSystem);
+          other.isSystem == this.isSystem &&
+          other.isPreset == this.isPreset &&
+          other.colorHex == this.colorHex &&
+          other.icon == this.icon);
 }
 
 class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
@@ -1791,6 +1901,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   final Value<CategoryColor?> color;
   final Value<int> sortOrder;
   final Value<bool> isSystem;
+  final Value<bool> isPreset;
+  final Value<String?> colorHex;
+  final Value<String?> icon;
   final Value<int> rowid;
   const CategoriesCompanion({
     this.updatedAt = const Value.absent(),
@@ -1805,6 +1918,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     this.color = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isSystem = const Value.absent(),
+    this.isPreset = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.icon = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CategoriesCompanion.insert({
@@ -1820,6 +1936,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     this.color = const Value.absent(),
     required int sortOrder,
     required bool isSystem,
+    this.isPreset = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.icon = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : updatedAt = Value(updatedAt),
        updatedBy = Value(updatedBy),
@@ -1843,6 +1962,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     Expression<String>? color,
     Expression<int>? sortOrder,
     Expression<bool>? isSystem,
+    Expression<bool>? isPreset,
+    Expression<String>? colorHex,
+    Expression<String>? icon,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1858,6 +1980,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
       if (color != null) 'color': color,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (isSystem != null) 'is_system': isSystem,
+      if (isPreset != null) 'is_preset': isPreset,
+      if (colorHex != null) 'color_hex': colorHex,
+      if (icon != null) 'icon': icon,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1875,6 +2000,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     Value<CategoryColor?>? color,
     Value<int>? sortOrder,
     Value<bool>? isSystem,
+    Value<bool>? isPreset,
+    Value<String?>? colorHex,
+    Value<String?>? icon,
     Value<int>? rowid,
   }) {
     return CategoriesCompanion(
@@ -1890,6 +2018,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
       color: color ?? this.color,
       sortOrder: sortOrder ?? this.sortOrder,
       isSystem: isSystem ?? this.isSystem,
+      isPreset: isPreset ?? this.isPreset,
+      colorHex: colorHex ?? this.colorHex,
+      icon: icon ?? this.icon,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1939,6 +2070,15 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     if (isSystem.present) {
       map['is_system'] = Variable<bool>(isSystem.value);
     }
+    if (isPreset.present) {
+      map['is_preset'] = Variable<bool>(isPreset.value);
+    }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
+    if (icon.present) {
+      map['icon'] = Variable<String>(icon.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1960,6 +2100,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
           ..write('color: $color, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isSystem: $isSystem, ')
+          ..write('isPreset: $isPreset, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('icon: $icon, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5711,6 +5854,9 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   Value<CategoryColor?> color,
   required int sortOrder,
   required bool isSystem,
+  Value<bool> isPreset,
+  Value<String?> colorHex,
+  Value<String?> icon,
   Value<int> rowid,
 });
 typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
@@ -5726,6 +5872,9 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<CategoryColor?> color,
   Value<int> sortOrder,
   Value<bool> isSystem,
+  Value<bool> isPreset,
+  Value<String?> colorHex,
+  Value<String?> icon,
   Value<int> rowid,
 });
 
@@ -5800,6 +5949,21 @@ class $$CategoriesTableFilterComposer
     column: $table.isSystem,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<bool> get isPreset => $composableBuilder(
+    column: $table.isPreset,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$CategoriesTableOrderingComposer
@@ -5870,6 +6034,21 @@ class $$CategoriesTableOrderingComposer
     column: $table.isSystem,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isPreset => $composableBuilder(
+    column: $table.isPreset,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get colorHex => $composableBuilder(
+    column: $table.colorHex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get icon => $composableBuilder(
+    column: $table.icon,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CategoriesTableAnnotationComposer
@@ -5918,6 +6097,15 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<bool> get isSystem =>
       $composableBuilder(column: $table.isSystem, builder: (column) => column);
+
+  GeneratedColumn<bool> get isPreset =>
+      $composableBuilder(column: $table.isPreset, builder: (column) => column);
+
+  GeneratedColumn<String> get colorHex =>
+      $composableBuilder(column: $table.colorHex, builder: (column) => column);
+
+  GeneratedColumn<String> get icon =>
+      $composableBuilder(column: $table.icon, builder: (column) => column);
 }
 
 class $$CategoriesTableTableManager
@@ -5963,6 +6151,9 @@ class $$CategoriesTableTableManager
                 Value<CategoryColor?> color = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> isSystem = const Value.absent(),
+                Value<bool> isPreset = const Value.absent(),
+                Value<String?> colorHex = const Value.absent(),
+                Value<String?> icon = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CategoriesCompanion(
                 updatedAt: updatedAt,
@@ -5977,6 +6168,9 @@ class $$CategoriesTableTableManager
                 color: color,
                 sortOrder: sortOrder,
                 isSystem: isSystem,
+                isPreset: isPreset,
+                colorHex: colorHex,
+                icon: icon,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5993,6 +6187,9 @@ class $$CategoriesTableTableManager
                 Value<CategoryColor?> color = const Value.absent(),
                 required int sortOrder,
                 required bool isSystem,
+                Value<bool> isPreset = const Value.absent(),
+                Value<String?> colorHex = const Value.absent(),
+                Value<String?> icon = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CategoriesCompanion.insert(
                 updatedAt: updatedAt,
@@ -6007,6 +6204,9 @@ class $$CategoriesTableTableManager
                 color: color,
                 sortOrder: sortOrder,
                 isSystem: isSystem,
+                isPreset: isPreset,
+                colorHex: colorHex,
+                icon: icon,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

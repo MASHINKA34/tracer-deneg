@@ -75,8 +75,8 @@ void main() {
     return [for (final r in rows) r.read<String>('name')];
   }
 
-  test('схема версии 1 создаётся в памяти: девять таблиц', () async {
-    expect(db.schemaVersion, 1);
+  test('схема версии 2 создаётся в памяти: девять таблиц', () async {
+    expect(db.schemaVersion, 2);
     expect(await names('table'), unorderedEquals(_tables));
   });
 
@@ -255,7 +255,7 @@ void main() {
         .where((m) => m.startsWith('schema created'))
         .toList();
     expect(created, hasLength(1));
-    expect(created.single, contains('version=1'));
+    expect(created.single, contains('version=2'));
     expect(created.single, contains('tables=${_tables.join(',')}'));
     expect(created.single, matches(RegExp(r'in \d+ms$')));
   });

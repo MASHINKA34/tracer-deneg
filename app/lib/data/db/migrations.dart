@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import 'app_database.steps.dart';
+
 final _log = Logger('db');
 
 typedef SchemaMigrationSteps = Future<int> Function(
@@ -23,6 +25,44 @@ class UnknownSchemaVersionException implements Exception {
 
   @override
   String toString() => 'UnknownSchemaVersionException: $message';
+}
+
+final SchemaMigrationSteps appSchemaSteps = migrationSteps(
+  from1To2: _addCategoryPresetsAndLook,
+);
+
+Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
+  final categories = schema.categories;
+  return m.database.transaction(() async {
+    await m.addColumn(categories, categories.isPreset);
+    await m.addColumn(categories, categories.colorHex);
+    await m.addColumn(categories, categories.icon);
+    await _backfillPresets(m.database);
+    await m.database.customStatement('PRAGMA user_version = 2');
+  });
+}
+
+Future<void> _backfillPresets(GeneratedDatabase db) async {
+  final presets = presetCategories.where((p) => !p.isSystem).toList();
+  final pairs = List.filled(presets.length, '(?, ?)').join(', ');
+  final marked = await db.customUpdate(
+    'UPDATE categories SET is_preset = 1 '
+    'WHERE deleted_at IS NULL AND is_system = 0 '
+    'AND (name, emoji) IN (VALUES $pairs)',
+    variables: [
+      for (final preset in presets) ...[
+        Variable.withString(preset.name),
+        Variable.withString(preset.emoji),
+      ],
+    ],
+  );
+  final candidates = await db
+      .customSelect(
+        'SELECT count(*) AS n FROM categories '
+        'WHERE deleted_at IS NULL AND is_system = 0',
+      )
+      .getSingle();
+  _log.info('preset backfill marked n=$marked of ${candidates.read<int>('n')}');
 }
 
 Future<void> migrateSchema(

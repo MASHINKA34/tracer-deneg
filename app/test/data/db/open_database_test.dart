@@ -50,7 +50,7 @@ void main() {
       opened.single,
       matches(
         RegExp(
-          '^database opened path=${RegExp.escape(path)} schema=1 '
+          '^database opened path=${RegExp.escape(path)} schema=2 '
           r'created=true sqlite=3\.\d+\.\d+ in \d+ms$',
         ),
       ),
@@ -65,7 +65,7 @@ void main() {
     expect(prefs.map((p) => p.value), ['dark']);
     expect(messages(Level.INFO), [
       'opening database path=$path',
-      matches(RegExp(r'schema=1 created=false sqlite=\S+ in \d+ms$')),
+      matches(RegExp(r'schema=2 created=false sqlite=\S+ in \d+ms$')),
     ]);
   });
 

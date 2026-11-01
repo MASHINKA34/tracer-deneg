@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   OpeningDetails? _opening;
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,7 +63,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> _upgradeSchema(Migrator m, int from, int to) =>
-      migrateSchema(m, from: from, to: to);
+      migrateSchema(m, from: from, to: to, steps: appSchemaSteps);
 
   Future<void> _beforeOpen(OpeningDetails details) async {
     _opening = details;

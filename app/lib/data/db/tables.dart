@@ -51,6 +51,9 @@ class Categories extends Table with SyncColumns {
   TextColumn get color => textEnum<CategoryColor>().nullable()();
   IntColumn get sortOrder => integer()();
   BoolColumn get isSystem => boolean()();
+  BoolColumn get isPreset => boolean().withDefault(const Constant(false))();
+  TextColumn get colorHex => text().nullable()();
+  TextColumn get icon => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
