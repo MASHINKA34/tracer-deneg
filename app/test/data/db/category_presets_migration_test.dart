@@ -188,6 +188,29 @@ void main() {
     expect(prefs.value, 'dark');
   });
 
+  test(
+    'курсор pull сбрасывается: прошлая версия не хранила colorHex и icon, '
+    'без полного перечитывания новая затёрла бы их первой же правкой',
+    () async {
+      final schema = await verifier.schemaAt(1);
+      schema.rawDatabase.execute(
+        "INSERT INTO sync_state (id, cursor, last_sync_at) "
+        "VALUES (0, 57, '$_updatedAt')",
+      );
+
+      final db = AppDatabase(schema.newConnection());
+      addTearDown(db.close);
+      final state = await db.select(db.syncStates).getSingle();
+
+      expect(state.cursor, 0);
+      expect(state.lastSyncAt, DateTime.utc(2026, 10, 1, 10));
+      expect(
+        dbMessages('pull cursor rewound').single,
+        startsWith('INFO pull cursor rewound from=57 to=0:'),
+      );
+    },
+  );
+
   test('итоговая схема совпадает со снимком версии 2', () async {
     final schema = await verifier.schemaAt(1);
     final db = AppDatabase(schema.newConnection());

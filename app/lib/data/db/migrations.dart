@@ -38,6 +38,7 @@ Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
     await m.addColumn(categories, categories.colorHex);
     await m.addColumn(categories, categories.icon);
     await _backfillPresets(m.database);
+    await _rewindPullCursor(m.database);
     await m.database.customStatement('PRAGMA user_version = 2');
   });
 }
@@ -63,6 +64,17 @@ Future<void> _backfillPresets(GeneratedDatabase db) async {
       )
       .getSingle();
   _log.info('preset backfill marked n=$marked of ${candidates.read<int>('n')}');
+}
+
+Future<void> _rewindPullCursor(GeneratedDatabase db) async {
+  final rows = await db.customSelect('SELECT cursor FROM sync_state').get();
+  final cursor = rows.isEmpty ? 0 : rows.single.read<int>('cursor');
+  await db.customStatement('UPDATE sync_state SET cursor = 0');
+  _log.info(
+    'pull cursor rewound from=$cursor to=0: the previous version dropped '
+    'colorHex and icon of categories from pull, they come back with a full '
+    're-read',
+  );
 }
 
 Future<void> migrateSchema(
