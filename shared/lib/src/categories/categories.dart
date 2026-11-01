@@ -111,6 +111,7 @@ List<Category> buildPresetCategories({
       color: preset.color,
       sortOrder: preset.sortOrder,
       isSystem: preset.isSystem,
+      isPreset: !preset.isSystem,
       updatedAt: now,
       updatedBy: updatedBy,
     ),

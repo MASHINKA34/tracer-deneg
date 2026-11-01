@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:characters/characters.dart';
 
 import '../holidays/holidays.dart';
@@ -30,7 +32,10 @@ enum ValidationError {
   emojiEmpty('emoji_empty'),
   emojiInvalid('emoji_invalid'),
   birthdayInvalid('birthday_invalid'),
-  holidayKeyUnknown('holiday_key_unknown');
+  holidayKeyUnknown('holiday_key_unknown'),
+  colorHexInvalid('color_hex_invalid'),
+  categoryIconInvalid('category_icon_invalid'),
+  categoryIconTooLarge('category_icon_too_large');
 
   const ValidationError(this.code);
 
@@ -55,9 +60,13 @@ const int categoryNameMaxLength = 24;
 const int budgetNameMaxLength = 30;
 const int recurringTitleMaxLength = 40;
 const int commentMaxLength = 100;
+const int categoryIconMaxBytes = 32768;
+
+const int _categoryIconMaxBase64 = (categoryIconMaxBytes + 2) ~/ 3 * 4;
 
 final RegExp _loginChars = RegExp(r'^[a-z0-9_.]+$');
 final RegExp _emojiSymbol = RegExp(r'[\p{So}⃣]', unicode: true);
+final RegExp _colorHex = RegExp(r'^#[0-9A-F]{6}$');
 
 /// Длина текста в видимых символах (графемах) — как счётчик `maxLength`
 /// в поле Flutter: 👨‍👩‍👧 — один символ.
@@ -163,6 +172,39 @@ ValidationError? validateEmoji(String emoji) {
     return ValidationError.emojiInvalid;
   }
   return null;
+}
+
+ValidationError? validateColorHex(String? hex) =>
+    hex == null || _colorHex.hasMatch(hex)
+    ? null
+    : ValidationError.colorHexInvalid;
+
+bool _startsWith(List<int> bytes, List<int> signature) {
+  if (bytes.length < signature.length) return false;
+  for (var i = 0; i < signature.length; i++) {
+    if (bytes[i] != signature[i]) return false;
+  }
+  return true;
+}
+
+ValidationError? validateCategoryIcon(String? icon) {
+  if (icon == null) return null;
+  if (icon.length > _categoryIconMaxBase64) {
+    return ValidationError.categoryIconTooLarge;
+  }
+  final List<int> bytes;
+  try {
+    bytes = base64.decode(icon);
+  } on FormatException {
+    return ValidationError.categoryIconInvalid;
+  }
+  if (bytes.length > categoryIconMaxBytes) {
+    return ValidationError.categoryIconTooLarge;
+  }
+  final isImage =
+      _startsWith(bytes, const [0xFF, 0xD8, 0xFF]) ||
+      _startsWith(bytes, const [0x89, 0x50, 0x4E, 0x47]);
+  return isImage ? null : ValidationError.categoryIconInvalid;
 }
 
 /// Дата рождения: оба поля `null` (нет даты) или существующий день

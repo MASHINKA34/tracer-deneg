@@ -71,6 +71,7 @@ final class JsonReader {
   int integer(String key) => _required<int>(key, 'int');
   int? optInteger(String key) => _optional<int>(key, 'int or null');
   bool boolean(String key) => _required<bool>(key, 'bool');
+  bool? optBoolean(String key) => _optional<bool>(key, 'bool or null');
 
   T _parsed<T>(String key, String expected, T Function(String) parse) {
     final text = string(key);

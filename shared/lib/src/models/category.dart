@@ -16,6 +16,9 @@ final class Category implements SyncRecord {
     required this.updatedBy,
     DateTime? deletedAt,
     this.seq,
+    this.isPreset = false,
+    this.colorHex,
+    this.icon,
   }) : updatedAt = normalizeInstant(updatedAt),
        deletedAt = deletedAt == null ? null : normalizeInstant(deletedAt);
 
@@ -33,6 +36,9 @@ final class Category implements SyncRecord {
       updatedBy: r.string('updatedBy'),
       deletedAt: r.optInstant('deletedAt'),
       seq: r.optInteger('seq'),
+      isPreset: r.optBoolean('isPreset') ?? false,
+      colorHex: r.optString('colorHex'),
+      icon: r.optString('icon'),
     );
   }
 
@@ -52,6 +58,9 @@ final class Category implements SyncRecord {
 
   /// Системная «Другое»: нельзя удалить и переименовать.
   final bool isSystem;
+  final bool isPreset;
+  final String? colorHex;
+  final String? icon;
   @override
   final DateTime updatedAt;
   @override
@@ -76,6 +85,9 @@ final class Category implements SyncRecord {
     String? updatedBy,
     Object? deletedAt = keep,
     Object? seq = keep,
+    bool? isPreset,
+    Object? colorHex = keep,
+    Object? icon = keep,
   }) => Category(
     id: id,
     budgetId: budgetId,
@@ -90,6 +102,9 @@ final class Category implements SyncRecord {
         ? this.deletedAt
         : deletedAt as DateTime?,
     seq: identical(seq, keep) ? this.seq : seq as int?,
+    isPreset: isPreset ?? this.isPreset,
+    colorHex: identical(colorHex, keep) ? this.colorHex : colorHex as String?,
+    icon: identical(icon, keep) ? this.icon : icon as String?,
   );
 
   @override
@@ -105,6 +120,9 @@ final class Category implements SyncRecord {
     'updatedBy': updatedBy,
     'deletedAt': deletedAt == null ? null : encodeInstant(deletedAt!),
     'seq': seq,
+    'isPreset': isPreset,
+    'colorHex': colorHex,
+    'icon': icon,
   };
 
   @override
@@ -120,7 +138,10 @@ final class Category implements SyncRecord {
       other.updatedAt == updatedAt &&
       other.updatedBy == updatedBy &&
       other.deletedAt == deletedAt &&
-      other.seq == seq;
+      other.seq == seq &&
+      other.isPreset == isPreset &&
+      other.colorHex == colorHex &&
+      other.icon == icon;
 
   @override
   int get hashCode => Object.hash(
@@ -135,6 +156,9 @@ final class Category implements SyncRecord {
     updatedBy,
     deletedAt,
     seq,
+    isPreset,
+    colorHex,
+    icon,
   );
 
   @override
