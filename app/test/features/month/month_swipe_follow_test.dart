@@ -431,7 +431,8 @@ void main() {
     setUpAll(() => initializeDateFormatting('ru'));
 
     testUnmounting('Новый год: анимация декора идёт, пока карточку ведут, и '
-        'не замирает после возврата, свайпа в ноябрь и обратно', (
+        'не замирает после возврата, свайпа в ноябрь и обратно; плашка '
+        'праздника над карточкой не сбивает доезд и не перезапускает декор', (
       tester,
     ) async {
       DecorPainter.clearCache();
@@ -454,6 +455,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(_card(tester, december).mood, Mood.newyear);
+      final rest = tester.getRect(_page(december));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       expect(await _decorFrames(tester, december), 12);
 
@@ -472,11 +474,42 @@ void main() {
       await _drag(tester, const Offset(200, 0));
       await _frames(tester);
       expect(_card(tester, november).month, november);
+      final backFrom = logs.records.length;
       await _drag(tester, const Offset(-200, 0));
+      await tester.pump(_frame);
+      expect(find.byType(MonthCard), findsNWidgets(2));
+      expect(tester.getRect(_page(december)).left, greaterThan(rest.left));
       await _frames(tester);
       expect(find.byType(MonthCard), findsOneWidget);
+      expect(tester.getRect(_page(december)).topLeft, rest.topLeft);
       expect(_card(tester, december).mood, Mood.newyear);
       expect(await _decorFrames(tester, december), 12);
+      expect(
+        [
+          for (final r in logs.records.skip(backFrom))
+            if (r.loggerName == 'decor' &&
+                r.message.contains('holiday=newyear') &&
+                RegExp(r'^decor animation (started|paused|stopped) ')
+                    .hasMatch(r.message))
+              r.message,
+        ],
+        [
+          'decor animation started holiday=newyear layer=newyear '
+              'cycle=6000ms trigger=card shown',
+        ],
+      );
+
+      await tester.tap(find.bySemanticsLabel('Предыдущий месяц'));
+      await _frames(tester);
+      expect(_card(tester, november).month, november);
+      await tester.tap(find.bySemanticsLabel('Следующий месяц'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(MonthCard), findsNWidgets(2));
+      expect(tester.getRect(_page(december)).left, greaterThan(rest.left + 20));
+      await _frames(tester);
+      expect(tester.getRect(_page(december)).topLeft, rest.topLeft);
 
       final decor = [
         for (final r in logs.records)

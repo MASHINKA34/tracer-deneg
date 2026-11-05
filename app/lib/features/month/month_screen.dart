@@ -239,6 +239,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
         members = ref.watch(memberBirthdayBannersProvider);
       }
       card = _MonthPager(
+        key: const ValueKey<String>('month-pager'),
         month: displayed,
         today: today,
         onSwiped: _onSwiped,
@@ -351,6 +352,7 @@ class _MonthPage extends ConsumerWidget {
 
 class _MonthPager extends StatefulWidget {
   const _MonthPager({
+    super.key,
     required this.month,
     required this.today,
     required this.onSwiped,
