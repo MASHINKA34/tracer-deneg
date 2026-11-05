@@ -6,23 +6,49 @@ import 'package:shared/shared.dart';
 import '../../core/clock.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
+import '../holidays/mood_controller.dart';
 
 final _log = Logger('month');
 
 enum MonthStepSource { arrow, swipe }
 
 final class MonthController extends Notifier<YearMonth> {
+  LocalDate? _changedOn;
+
   @override
   YearMonth build() {
     final today = ref.watch(clockProvider).today();
     final month = YearMonth.of(today);
+    _changedOn = today;
+    ref.listen<LocalDate>(
+      moodControllerProvider.select((mood) => mood.date),
+      _dayChanged,
+    );
     _log.fine('selected month=$month (current) today=$today');
     return month;
+  }
+
+  void _dayChanged(LocalDate? previous, LocalDate next) {
+    if (previous == null || previous == next) return;
+    final changedOn = _changedOn;
+    if (changedOn == next) {
+      _log.fine(
+        'day changed $previous → $next: month $state was chosen on $next, '
+        'staying on it',
+      );
+      return;
+    }
+    _log.fine(
+      'day changed $previous → $next: month $state was chosen on '
+      '${changedOn ?? '-'} → current month',
+    );
+    openCurrent(by: 'new day');
   }
 
   void previous(MonthStepSource source) {
     final from = state;
     state = from.previous;
+    _changedOn = ref.read(clockProvider).today();
     _log.fine('month $from → $state by=${source.name}');
   }
 
@@ -37,6 +63,7 @@ final class MonthController extends Notifier<YearMonth> {
       return false;
     }
     state = from.next;
+    _changedOn = today;
     _log.fine('month $from → $state by=${source.name}');
     return true;
   }
@@ -56,6 +83,7 @@ final class MonthController extends Notifier<YearMonth> {
       return true;
     }
     state = month;
+    _changedOn = today;
     _log.fine('month $from → $state by=picker');
     return true;
   }
@@ -69,6 +97,7 @@ final class MonthController extends Notifier<YearMonth> {
       return;
     }
     state = current;
+    _changedOn = today;
     _log.fine('month $from → $state by=$by (current month) today=$today');
   }
 }

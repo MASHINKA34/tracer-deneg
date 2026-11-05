@@ -73,8 +73,10 @@ void main() {
   }
 
   testUnmounting('полночь 31.10 → 1.11 при открытом приложении: акцент '
-      'Хеллоуина плавно сменяется осенью без перезапуска, карточка октября '
-      'перестаёт быть праздничной', (tester) async {
+      'Хеллоуина плавно сменяется осенью без перезапуска, главная переходит '
+      'на текущий ноябрь, карточка октября перестаёт быть праздничной', (
+    tester,
+  ) async {
     final logs = LogCapture();
     addTearDown(logs.dispose);
     now = DateTime(2026, 10, 31, 23, 59, 50);
@@ -101,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(appAccent(tester), accentOf(Mood.autumn));
-    expect(card(tester).month, YearMonth(2026, 10));
+    expect(card(tester).month, YearMonth(2026, 11));
     expect(card(tester).mood, Mood.autumn);
     expect(
       logs.linesOf('mood', Level.INFO).last,
@@ -110,6 +112,12 @@ void main() {
         'reason=season',
       ),
     );
+
+    await tester.tap(find.bySemanticsLabel('Предыдущий месяц'));
+    await tester.pumpAndSettle();
+
+    expect(card(tester).month, YearMonth(2026, 10));
+    expect(card(tester).mood, Mood.autumn);
   });
 
   testUnmounting('Хеллоуин только у карточки текущего месяца: сентябрь - '

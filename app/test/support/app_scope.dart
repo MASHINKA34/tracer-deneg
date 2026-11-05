@@ -35,11 +35,12 @@ Widget withDatabase(
   AppDatabase db,
   Widget child, {
   DateTime? now,
+  DateTime Function()? clock,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
     appDatabaseProvider.overrideWithValue(db),
-    clockProvider.overrideWithValue(Clock(now: () => now ?? testNow)),
+    clockProvider.overrideWithValue(Clock(now: clock ?? () => now ?? testNow)),
     ...overrides,
   ],
   child: child,

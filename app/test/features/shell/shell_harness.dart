@@ -25,6 +25,7 @@ final class ShellHarness {
     double topInset = 0,
     AppDatabase? db,
     DateTime? now,
+    DateTime Function()? clock,
     List<Override> overrides = const [],
   }) async {
     final harness = ShellHarness._(tester, db ?? openTestDatabase());
@@ -61,8 +62,11 @@ final class ShellHarness {
     await tester.pumpWidget(
       withDatabase(
         harness.db,
-        MilionchikApp(today: LocalDate.fromDateTime(now ?? testNow)),
+        MilionchikApp(
+          today: LocalDate.fromDateTime(clock?.call() ?? now ?? testNow),
+        ),
         now: now,
+        clock: clock,
         overrides: overrides,
       ),
     );
