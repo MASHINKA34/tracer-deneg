@@ -130,6 +130,8 @@ class AllCategoriesSheet extends StatelessWidget {
                     name: category.name,
                     color: category.color,
                     colorHex: category.colorHex,
+                    icon: category.icon,
+                    categoryId: category.id,
                     onTap: () => navigator.pop(PickedCategory(category)),
                   ),
               ],

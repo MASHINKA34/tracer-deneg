@@ -294,6 +294,8 @@ class _CategoryRow extends StatelessWidget {
                   emoji: category.emoji,
                   color: category.color,
                   colorHex: category.colorHex,
+                  icon: category.icon,
+                  categoryId: category.id,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

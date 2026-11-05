@@ -487,6 +487,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                   AppChip(
                     emoji: single?.emoji,
+                    icon: single?.icon,
+                    categoryId: single?.id,
                     label: _categoryIds.isEmpty
                         ? l10n.searchCategoriesAll
                         : single?.name ??

@@ -812,6 +812,8 @@ class _FieldRow extends StatelessWidget {
           emoji: category.emoji,
           color: category.color,
           colorHex: category.colorHex,
+          icon: category.icon,
+          categoryId: category.id,
         ),
         if (text != null) ...[
           const SizedBox(width: _badgeGap),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
+import '../tokens/tokens.g.dart';
+import 'category_icon.dart';
 import 'tap_target.dart';
 import 'fitting_text.dart';
 
@@ -15,6 +17,8 @@ class AppChip extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.dropdown = false,
+    this.icon,
+    this.categoryId,
   });
 
   final String label;
@@ -24,6 +28,10 @@ class AppChip extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final bool dropdown;
+  final String? icon;
+  final String? categoryId;
+
+  static const double _photo = 20;
 
   @override
   Widget build(BuildContext context) {
@@ -53,12 +61,24 @@ class AppChip extends StatelessWidget {
                   children: [
                     if (emoji != null) ...[
                       ExcludeSemantics(
-                        child: Text(
-                          emoji!,
-                          style: AppText.bodyM.copyWith(
-                            color: colors.textPrimary,
-                          ),
-                        ),
+                        child: icon == null
+                            ? Text(
+                                emoji!,
+                                style: AppText.bodyM.copyWith(
+                                  color: colors.textPrimary,
+                                ),
+                              )
+                            : CategoryIcon(
+                                emoji: emoji!,
+                                icon: icon,
+                                categoryId: categoryId,
+                                size: MediaQuery.textScalerOf(context)
+                                    .scale(_photo),
+                                radius: RadiusTokens.xs,
+                                emojiStyle: AppText.bodyM.copyWith(
+                                  color: colors.textPrimary,
+                                ),
+                              ),
                       ),
                       const SizedBox(width: 6),
                     ],

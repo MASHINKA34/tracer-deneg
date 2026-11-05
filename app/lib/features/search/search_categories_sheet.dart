@@ -116,6 +116,8 @@ class _SearchCategoriesSheetState extends State<SearchCategoriesSheet> {
                           emoji: category.emoji,
                           color: category.color,
                           colorHex: category.colorHex,
+                          icon: category.icon,
+                          categoryId: category.id,
                         ),
                         checked: _selected.contains(category.id),
                         onTap: () => _toggle(category),

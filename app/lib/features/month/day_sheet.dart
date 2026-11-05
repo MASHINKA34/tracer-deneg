@@ -172,6 +172,8 @@ class DayExpenseRow extends StatelessWidget {
           emoji: category?.emoji ?? other.emoji,
           color: category == null ? other.color : category.color,
           colorHex: category?.colorHex,
+          icon: category?.icon,
+          categoryId: category?.id,
           title: title,
           subtitle: expenseSubtitle(expense),
           amount: expense.amount.format(),

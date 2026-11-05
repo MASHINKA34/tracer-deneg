@@ -4,6 +4,7 @@ import 'package:shared/shared.dart' show CategoryColor;
 import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
 import '../tokens/tokens.g.dart';
+import 'category_icon.dart';
 import 'fitting_text.dart';
 
 /// Плитка категории в «Новой трате» (Figma CategoryTile `4:43`): квадрат
@@ -20,6 +21,8 @@ class CategoryTile extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.colorHex,
+    this.icon,
+    this.categoryId,
   });
 
   final String emoji;
@@ -30,12 +33,22 @@ class CategoryTile extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
   final String? colorHex;
+  final String? icon;
+  final String? categoryId;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final mood = context.mood;
     final radius = BorderRadius.circular(RadiusTokens.md);
+    final picture = CategoryIcon(
+      emoji: emoji,
+      icon: icon,
+      categoryId: categoryId,
+      size: 56,
+      radius: RadiusTokens.md,
+      emojiStyle: AppText.titleL.copyWith(color: colors.textPrimary),
+    );
 
     final box = Container(
       width: 56,
@@ -53,17 +66,22 @@ class CategoryTile extends StatelessWidget {
       child: Material(
         color: colors.categorySoft(color, hex: colorHex),
         borderRadius: radius,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Center(
-            child: Text(
-              emoji,
-              style: AppText.titleL.copyWith(color: colors.textPrimary),
-              textScaler: TextScaler.noScaling,
-            ),
-          ),
-        ),
+        child: icon == null
+            ? InkWell(
+                borderRadius: radius,
+                onTap: onTap,
+                child: Center(child: picture),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  picture,
+                  Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(borderRadius: radius, onTap: onTap),
+                  ),
+                ],
+              ),
       ),
     );
 

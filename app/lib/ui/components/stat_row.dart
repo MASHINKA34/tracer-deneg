@@ -20,6 +20,8 @@ class StatRow extends StatelessWidget {
     required this.fraction,
     this.onTap,
     this.colorHex,
+    this.icon,
+    this.categoryId,
   });
 
   final String emoji;
@@ -38,6 +40,8 @@ class StatRow extends StatelessWidget {
   final double fraction;
   final VoidCallback? onTap;
   final String? colorHex;
+  final String? icon;
+  final String? categoryId;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,13 @@ class StatRow extends StatelessWidget {
           children: [
             Row(
               children: [
-                CategoryBadge(emoji: emoji, color: color, colorHex: colorHex),
+                CategoryBadge(
+                  emoji: emoji,
+                  color: color,
+                  colorHex: colorHex,
+                  icon: icon,
+                  categoryId: categoryId,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

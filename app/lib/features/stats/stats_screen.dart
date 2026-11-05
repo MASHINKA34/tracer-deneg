@@ -706,6 +706,8 @@ class _CategoryRow extends StatelessWidget {
         emoji: category.emoji,
         color: category.color,
         colorHex: category.colorHex,
+        icon: category.icon,
+        categoryId: category.id,
         name: category.name,
         share: l10n.statsShare(category.percent, expenses),
         amount: category.total.formatTotal(),

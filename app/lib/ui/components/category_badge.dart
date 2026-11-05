@@ -4,6 +4,7 @@ import 'package:shared/shared.dart' show CategoryColor;
 import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
 import '../tokens/tokens.g.dart';
+import 'category_icon.dart';
 
 /// Значок категории (Figma CategoryBadge `4:33`): эмодзи на подложке
 /// `category/<цвет>-soft` 40 × 40, скругление 12. У «Другое» ([color] =
@@ -16,6 +17,8 @@ class CategoryBadge extends StatelessWidget {
     required this.color,
     this.background,
     this.colorHex,
+    this.icon,
+    this.categoryId,
   });
 
   /// Сторона значка.
@@ -27,6 +30,10 @@ class CategoryBadge extends StatelessWidget {
   final Color? background;
 
   final String? colorHex;
+
+  final String? icon;
+
+  final String? categoryId;
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +47,13 @@ class CategoryBadge extends StatelessWidget {
           color: background ?? colors.categorySoft(color, hex: colorHex),
           borderRadius: BorderRadius.circular(RadiusTokens.sm),
         ),
-        child: Text(
-          emoji,
-          style: AppText.titleM.copyWith(color: colors.textPrimary),
-          textScaler: TextScaler.noScaling,
+        child: CategoryIcon(
+          emoji: emoji,
+          icon: icon,
+          categoryId: categoryId,
+          size: size,
+          radius: RadiusTokens.sm,
+          emojiStyle: AppText.titleM.copyWith(color: colors.textPrimary),
         ),
       ),
     );
