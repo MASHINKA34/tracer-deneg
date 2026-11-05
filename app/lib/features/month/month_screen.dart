@@ -23,6 +23,8 @@ import '../holidays/holiday_banner_slot.dart';
 import '../holidays/member_birthday_banner_slot.dart';
 import '../holidays/member_birthdays.dart';
 import '../holidays/mood_controller.dart';
+import '../update/app_update.dart';
+import '../update/update_banner_slot.dart';
 import 'day_sheet.dart';
 import 'month_controller.dart';
 import 'month_header.dart';
@@ -225,6 +227,9 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     final requested = ref.watch(monthControllerProvider);
     final shown = ref.watch(shownMonthProvider(requested));
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final update = ref.watch(
+      appUpdateProvider.select((s) => s.status == AppUpdateStatus.banner),
+    );
     if (shown.hasValue || shown.hasError) _displayed = requested;
     final displayed = _displayed;
 
@@ -275,6 +280,12 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (update) ...[
+                        const UpdateBannerSlot(
+                          key: ValueKey<String>('app-update-banner'),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       if (banner != null) ...[
                         HolidayBannerSlot(phase: banner),
                         const SizedBox(height: 14),

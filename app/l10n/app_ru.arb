@@ -2081,6 +2081,23 @@
       "today": { "type": "String", "example": "1 100 рублей" }
     }
   },
+  "updateBannerTitle": "Вышла версия {version}",
+  "@updateBannerTitle": {
+    "description": "Плашка над карточкой месяца: на сервере новая версия приложения, тап открывает ссылку на APK во внешнем браузере",
+    "placeholders": {
+      "version": { "type": "String", "example": "1.1.0" }
+    }
+  },
+  "updateBannerSubtitle": "Нажми, чтобы скачать",
+  "@updateBannerSubtitle": { "description": "Плашка новой версии: подпись, когда у версии нет заметок о выпуске" },
+  "updateBannerLabel": "{title}. {subtitle}. Открыть ссылку на скачивание",
+  "@updateBannerLabel": {
+    "description": "TalkBack: вся плашка новой версии как кнопка, открывает ссылку на APK",
+    "placeholders": {
+      "title": { "type": "String", "example": "Вышла версия 1.1.0" },
+      "subtitle": { "type": "String", "example": "Нажми, чтобы скачать" }
+    }
+  },
   "updateRequiredTitle": "Эта версия Милиончика больше не поддерживается",
   "@updateRequiredTitle": { "description": "Экран «Обнови, чтобы продолжить»: заголовок, версия приложения ниже минимальной на сервере" },
   "updateRequiredText": "Обнови приложение, чтобы продолжить вести траты. Данные останутся на месте",
