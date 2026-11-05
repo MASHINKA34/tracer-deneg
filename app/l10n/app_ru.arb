@@ -2081,6 +2081,31 @@
       "today": { "type": "String", "example": "1 100 рублей" }
     }
   },
+  "updateRequiredTitle": "Эта версия Милиончика больше не поддерживается",
+  "@updateRequiredTitle": { "description": "Экран «Обнови, чтобы продолжить»: заголовок, версия приложения ниже минимальной на сервере" },
+  "updateRequiredText": "Обнови приложение, чтобы продолжить вести траты. Данные останутся на месте",
+  "@updateRequiredText": { "description": "Экран «Обнови, чтобы продолжить»: текст под заголовком" },
+  "updateRequiredDownload": "Скачать обновление",
+  "@updateRequiredDownload": { "description": "Экран «Обнови, чтобы продолжить»: кнопка, открывает ссылку на APK во внешнем браузере" },
+  "updateRequiredVersions": "Твоя версия {current} · нужна {needed}",
+  "@updateRequiredVersions": {
+    "description": "Экран «Обнови, чтобы продолжить»: строка под кнопкой — установленная версия и версия, которую надо поставить",
+    "placeholders": {
+      "current": { "type": "String", "example": "1.0.0" },
+      "needed": { "type": "String", "example": "1.1.0" }
+    }
+  },
+  "updateRequiredCurrentVersion": "Твоя версия {current}",
+  "@updateRequiredCurrentVersion": {
+    "description": "Экран «Обнови, чтобы продолжить»: строка под кнопкой, когда нужная версия ещё не известна (сервер ответил 426, проверка версии не прошла)",
+    "placeholders": {
+      "current": { "type": "String", "example": "1.0.0" }
+    }
+  },
   "apiErrorUpgradeRequired": "Эта версия Милиончика больше не поддерживается. Обнови приложение",
-  "@apiErrorUpgradeRequired": { "description": "Ошибка API upgrade_required (426): сервер не принимает эту версию приложения" }
+  "@apiErrorUpgradeRequired": { "description": "Ошибка API upgrade_required (426): сервер не принимает эту версию приложения" },
+  "syncUpgradeRequired": "Нужно обновление",
+  "@syncUpgradeRequired": { "description": "Статус синхронизации: сервер не принимает эту версию приложения (426), синхронизация остановлена до обновления" },
+  "syncPopoverUpgradeRequired": "Сервер больше не принимает эту версию приложения. Обнови его, чтобы синхронизация продолжилась. Данные останутся на месте.",
+  "@syncPopoverUpgradeRequired": { "description": "Плашка статуса синхронизации: пояснение, когда нужно обновление приложения" }
 }

@@ -23,6 +23,8 @@ import '../data/sync/background_sync.dart';
 import '../features/holidays/holiday_banner_controller.dart';
 import '../features/profile/theme_mode.dart';
 import '../features/reminders/reminder_settings.dart';
+import '../features/update/app_update.dart';
+import '../features/update/app_update_scope.dart';
 import '../features/startup/database_error_app.dart';
 import '../features/widget/widget_updater.dart';
 import 'app_version.dart';
@@ -65,6 +67,7 @@ final class DataReady extends DataStartup {
     this.holidaySettings,
     this.hiddenHolidayBanners = const {},
     this.reminders = ReminderSettings.standard,
+    this.appUpdate = StoredAppUpdate.empty,
   });
 
   final AppDatabase db;
@@ -75,6 +78,7 @@ final class DataReady extends DataStartup {
   final CachedHolidaySettings? holidaySettings;
   final Set<String> hiddenHolidayBanners;
   final ReminderSettings reminders;
+  final StoredAppUpdate appUpdate;
 
   bool get devSeedDemo =>
       seed.status == DevSeedStatus.seeded ||
@@ -151,6 +155,7 @@ Future<DataStartup> startData({
     DriftPrefsRepository(db),
   );
   final reminders = await loadReminderSettings(DriftPrefsRepository(db));
+  final appUpdate = await loadAppUpdate(DriftPrefsRepository(db));
   return DataReady(
     db,
     result,
@@ -160,6 +165,7 @@ Future<DataStartup> startData({
     holidaySettings: holidaySettings,
     hiddenHolidayBanners: hiddenHolidayBanners,
     reminders: reminders,
+    appUpdate: appUpdate,
   );
 }
 
@@ -257,6 +263,7 @@ Widget appRoot(
     :final holidaySettings,
     :final hiddenHolidayBanners,
     :final reminders,
+    :final appUpdate,
   ) =>
     ProviderScope(
       overrides: [
@@ -265,6 +272,7 @@ Widget appRoot(
         reminderSettingsProvider.overrideWithBuild((ref, _) => reminders),
         signInRequiredProvider.overrideWithValue(_signInRequired(data)),
         appVersionProvider.overrideWithValue(appVersion),
+        startupAppUpdateProvider.overrideWithValue(appUpdate),
         homeWidgetUpdateOverride(),
         if (session != null)
           sessionProvider.overrideWithBuild(
@@ -292,7 +300,9 @@ Widget appRoot(
         child: ErrorReportTriggersScope(
           child: SyncTriggersScope(
             child: ReminderTriggersScope(
-              child: WidgetTriggersScope(child: MilionchikApp()),
+              child: WidgetTriggersScope(
+                child: AppUpdateScope(child: MilionchikApp()),
+              ),
             ),
           ),
         ),

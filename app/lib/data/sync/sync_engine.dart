@@ -68,11 +68,17 @@ enum SyncReason {
   background,
 }
 
-enum SyncPhase { idle, sending, waitingNetwork, error }
+enum SyncPhase { idle, sending, waitingNetwork, error, upgradeRequired }
 
 enum SyncStage { push, pull }
 
-enum _Failure { network, transient, session, fatal }
+enum _Failure { network, transient, session, upgrade, fatal }
+
+SyncPhase _phaseOf(_Failure failure) => switch (failure) {
+  _Failure.network => SyncPhase.waitingNetwork,
+  _Failure.upgrade => SyncPhase.upgradeRequired,
+  _ => SyncPhase.error,
+};
 
 final class SyncEngineState {
   const SyncEngineState({
@@ -598,6 +604,14 @@ class SyncEngine implements SyncService {
           '${sw.elapsedMilliseconds}ms → session ended, no retry until the '
           'next sign-in, queue=${remaining ?? '?'} kept',
         );
+      case _Failure.upgrade:
+        _failures = 0;
+        _log.warning(
+          'sync cycle stopped $where $description rid=$rid after '
+          '${sw.elapsedMilliseconds}ms → server requires an app update '
+          '(426), no automatic retry, status «update needed», '
+          'queue=${remaining ?? '?'} kept on the phone',
+        );
       case _Failure.fatal:
         _failures = attempt;
         _log.severe(
@@ -610,9 +624,7 @@ class SyncEngine implements SyncService {
     }
     _setState(
       _state.copyWith(
-        phase: failure == _Failure.network
-            ? SyncPhase.waitingNetwork
-            : SyncPhase.error,
+        phase: _phaseOf(failure),
         queueSize: remaining,
         lastError: _short('${stage.name} $description rid=$rid'),
         retryAt: retryIn == null ? null : _now().add(retryIn),
@@ -706,9 +718,7 @@ class SyncEngine implements SyncService {
       );
       _setState(
         _state.copyWith(
-          phase: failure == _Failure.network
-              ? SyncPhase.waitingNetwork
-              : SyncPhase.error,
+          phase: _phaseOf(failure),
           queueSize: remaining,
           lastError: _short('push ${f.description} rid=${f.requestId ?? '-'}'),
         ),
@@ -782,9 +792,7 @@ class SyncEngine implements SyncService {
       final failure = _classify(f.error);
       _setState(
         _state.copyWith(
-          phase: failure == _Failure.network
-              ? SyncPhase.waitingNetwork
-              : SyncPhase.error,
+          phase: _phaseOf(failure),
           lastError: _short('pull ${f.description} rid=${f.requestId ?? '-'}'),
         ),
       );
@@ -976,6 +984,8 @@ _Failure _classify(Object error) => switch (error) {
   ApiSessionExpired() => _Failure.session,
   ApiErrorResponse(:final statusCode) when statusCode == 401 =>
     _Failure.session,
+  ApiErrorResponse(:final statusCode) when statusCode == 426 =>
+    _Failure.upgrade,
   _ => _Failure.fatal,
 };
 

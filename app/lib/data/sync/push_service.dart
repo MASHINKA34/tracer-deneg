@@ -316,6 +316,7 @@ class PushService {
       if (!keep) _inflight = null;
       final expected = switch (e) {
         ApiNetworkFailure() || ApiTimeout() || ApiSessionExpired() => true,
+        ApiErrorResponse(:final statusCode) => statusCode == 426,
         _ => false,
       };
       _log.log(

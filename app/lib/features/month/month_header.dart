@@ -243,6 +243,10 @@ class MonthHeaderView extends StatelessWidget {
         l10n.syncError,
         AppIcon(AppIcons.alertCircle, size: 20, color: colors.statusDanger),
       ),
+      SyncShown.upgradeRequired => (
+        l10n.syncUpgradeRequired,
+        AppIcon(AppIcons.alertCircle, size: 20, color: colors.statusDanger),
+      ),
     };
     final debugDay = debugToday;
     return ConstrainedBox(

@@ -32,7 +32,7 @@ SyncState syncStateOf(SyncShown shown) => switch (shown) {
   SyncShown.done => SyncState.done,
   SyncShown.waiting => SyncState.waiting,
   SyncShown.loading || SyncShown.sending => SyncState.syncing,
-  SyncShown.error => SyncState.error,
+  SyncShown.error || SyncShown.upgradeRequired => SyncState.error,
 };
 
 String syncPopoverMessage(AppLocalizations l10n, SyncStatusView view) {
@@ -47,6 +47,7 @@ String syncPopoverMessage(AppLocalizations l10n, SyncStatusView view) {
     SyncShown.waiting => l10n.syncPopoverWaitingEmpty,
     SyncShown.error when queue > 0 => l10n.syncPopoverError(queue),
     SyncShown.error => l10n.syncPopoverErrorEmpty,
+    SyncShown.upgradeRequired => l10n.syncPopoverUpgradeRequired,
   };
 }
 

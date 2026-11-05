@@ -11,6 +11,7 @@ import 'core/auth_gate.dart';
 import 'core/clock.dart';
 import 'core/router.dart';
 import 'core/system_ui.dart';
+import 'core/update_gate.dart';
 import 'data/holiday_settings.dart';
 import 'data/session/session_providers.dart';
 import 'data/session/session_state.dart';
@@ -20,6 +21,7 @@ import 'features/expense/expense_snackbar_layer.dart';
 import 'features/holidays/mood_controller.dart';
 import 'features/profile/theme_mode.dart';
 import 'features/reminders/reminder_scheduler.dart';
+import 'features/update/app_update.dart';
 import 'l10n/app_localizations.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -45,12 +47,19 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
   late final ValueNotifier<bool> _recoveryCodePending = ValueNotifier(
     ref.read(pendingRecoveryCodeProvider) != null,
   );
+  late final ValueNotifier<bool> _updateRequired = ValueNotifier(
+    ref.read(appUpdateProvider).status == AppUpdateStatus.required,
+  );
   late final GoRouter _router = buildRouter(
     auth: AuthGate(
       session: () => _session.value,
       changes: Listenable.merge([_session, _recoveryCodePending]),
       signInRequired: ref.read(signInRequiredProvider),
       recoveryCodePending: () => _recoveryCodePending.value,
+    ),
+    update: UpdateGate(
+      required: () => _updateRequired.value,
+      changes: _updateRequired,
     ),
   );
   late final AppLifecycleListener _lifecycle;
@@ -73,6 +82,16 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
         unawaited(ref.read(sessionEndServiceProvider).reportEnded(next));
       }
     });
+    ref.listenManual(
+      appUpdateProvider.select((s) => s.status == AppUpdateStatus.required),
+      (previous, next) {
+        _log.fine(
+          'update required ${previous ?? '-'} → $next: re-checking update '
+          'redirect',
+        );
+        _updateRequired.value = next;
+      },
+    );
     ref.listenManual(pendingRecoveryCodeProvider, (previous, next) {
       _log.fine(
         'recovery code ${previous == null ? 'none' : 'pending'} → '
@@ -89,6 +108,7 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
     _router.dispose();
     _session.dispose();
     _recoveryCodePending.dispose();
+    _updateRequired.dispose();
     super.dispose();
   }
 

@@ -9,7 +9,7 @@ import 'sync_engine.dart';
 
 final _log = Logger('sync');
 
-enum SyncShown { done, loading, sending, waiting, error }
+enum SyncShown { done, loading, sending, waiting, error, upgradeRequired }
 
 final class SyncStatusView {
   const SyncStatusView({required this.shown, this.queue = 0, this.lastSyncAt});
@@ -45,6 +45,7 @@ SyncShown shownSyncOf(
     SyncPhase.idle => SyncShown.done,
     SyncPhase.waitingNetwork => SyncShown.waiting,
     SyncPhase.error => SyncShown.error,
+    SyncPhase.upgradeRequired => SyncShown.upgradeRequired,
     SyncPhase.sending
         when previous == SyncShown.waiting &&
             engine.queueSize >= previousQueue =>

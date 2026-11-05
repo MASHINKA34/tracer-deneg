@@ -147,6 +147,7 @@ final class PushOnceSyncService implements SyncService {
       final error = e is ApiException ? e : redactDbError(e);
       final expected = switch (error) {
         ApiNetworkFailure() || ApiTimeout() || ApiSessionExpired() => true,
+        ApiErrorResponse(:final statusCode) => statusCode == 426,
         _ => false,
       };
       final remaining = await _remaining();

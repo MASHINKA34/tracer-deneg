@@ -18,6 +18,9 @@ abstract final class PrefKeys {
   static const String hiddenHolidayBanners = 'hiddenHolidayBanners';
   static const String remindersEnabled = 'remindersEnabled';
   static const String reminderMinutes = 'reminderMinutes';
+  static const String appUpdateInfo = 'appUpdateInfo';
+  static const String appUpdateCheckedAt = 'appUpdateCheckedAt';
+  static const String appUpdateBannerHidden = 'appUpdateBannerHidden';
 
   static const Set<String> phoneSettings = {
     themeMode,
@@ -25,6 +28,9 @@ abstract final class PrefKeys {
     todayOverride,
     remindersEnabled,
     reminderMinutes,
+    appUpdateInfo,
+    appUpdateCheckedAt,
+    appUpdateBannerHidden,
   };
 }
 

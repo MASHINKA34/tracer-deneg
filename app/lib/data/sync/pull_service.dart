@@ -214,7 +214,8 @@ final class PullFailure implements Exception {
 
   bool get expected => switch (error) {
     ApiNetworkFailure() || ApiTimeout() || ApiSessionExpired() => true,
-    ApiErrorResponse(:final statusCode) => statusCode == 401,
+    ApiErrorResponse(:final statusCode) =>
+      statusCode == 401 || statusCode == 426,
     _ => false,
   };
 

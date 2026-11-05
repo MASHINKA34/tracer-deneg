@@ -29,11 +29,13 @@ import '../features/reminders/reminders_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/stats/stats_screen.dart';
+import '../features/update/update_required_screen.dart';
 import '../ui/catalog/catalog_screen.dart';
 import 'app_frame.dart';
 import 'auth_gate.dart';
 import 'deep_link.dart';
 import 'logging/navigation_logger.dart';
+import 'update_gate.dart';
 
 final _log = Logger('nav');
 
@@ -65,6 +67,7 @@ abstract final class AppRoutes {
   static const String newBudget = '/budgets/new';
   static const String joinBudget = '/budgets/join';
   static const String budget = '/budgets/:id';
+  static const String updateRequired = '/update';
 
   static const String newExpenseName = 'newExpense';
   static const String searchName = 'search';
@@ -88,6 +91,7 @@ abstract final class AppRoutes {
   static const String newBudgetName = 'newBudget';
   static const String joinBudgetName = 'joinBudget';
   static const String budgetName = 'budget';
+  static const String updateRequiredName = 'updateRequired';
 
   static const String authStack = '/auth';
 
@@ -200,17 +204,26 @@ bool isAddExpenseLink(Uri uri) =>
 GoRouter buildRouter({
   String initialLocation = AppRoutes.month,
   AuthGate? auth,
+  UpdateGate? update,
 }) {
   final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
   late final GoRouter router;
   final links = DeepLinkRouting(rootKey: rootKey, router: () => router);
+  final changes = [?auth?.changes, ?update?.changes];
   return router = GoRouter(
     navigatorKey: rootKey,
     initialLocation: initialLocation,
     observers: [NavigationLogger()],
-    refreshListenable: auth?.changes,
+    refreshListenable: changes.isEmpty ? null : Listenable.merge(changes),
     redirect: (context, state) =>
-        links.redirect(state.uri, signIn: auth?.redirect(state.uri)),
+        switch (update?.redirect(state.uri) ?? const UpdateRedirectNone()) {
+          UpdateRedirectStay() => null,
+          UpdateRedirectTo(:final location) => location,
+          UpdateRedirectNone() => links.redirect(
+            state.uri,
+            signIn: auth?.redirect(state.uri),
+          ),
+        },
     onException: (context, state, router) {
       _log.warning(
         'no route for path=${state.uri.path} → opening ${AppRoutes.month}',
@@ -421,6 +434,13 @@ GoRouter buildRouter({
         name: AppRoutes.exportName,
         parentNavigatorKey: rootKey,
         builder: (context, state) => const AppFrame(child: ExportScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.updateRequired,
+        name: AppRoutes.updateRequiredName,
+        parentNavigatorKey: rootKey,
+        builder: (context, state) =>
+            const AppFrame(child: UpdateRequiredScreen()),
       ),
       GoRoute(
         path: AppRoutes.login,
