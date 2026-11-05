@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/animation.dart';
@@ -56,7 +57,11 @@ class DecorPainter extends CustomPainter {
   static int get cachedAnimations => _frames.length;
 
   static const int topDecisionCapacity = 64;
-  static final LinkedHashMap<String, bool> _topHidden = LinkedHashMap();
+  static final LinkedHashMap<String, _TopDecision> _topHidden = LinkedHashMap();
+
+  static const int topElementsCapacity = 16;
+  static final LinkedHashMap<String, List<DecorTopElement>> _topElements =
+      LinkedHashMap();
 
   /// Очистить кэш (тесты).
   static void clearCache() {
@@ -70,6 +75,7 @@ class DecorPainter extends CustomPainter {
     _frames.clear();
     _failedFrames.clear();
     _topHidden.clear();
+    _topElements.clear();
   }
 
   DecorLayer get layer =>
@@ -78,11 +84,11 @@ class DecorPainter extends CustomPainter {
   String _key(Size size) =>
       '${mood.name}|${brightness.name}|'
       '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}'
-      '${_hidesTop(size) ? '|no-top' : ''}';
+      '${_hidesTop(size).tag}';
 
-  bool _hidesTop(Size size) {
+  _TopDecision _hidesTop(Size size) {
     final clear = keepClear;
-    if (clear == null) return false;
+    if (clear == null) return _TopDecision.none;
     final area = clear.area;
     final design = clear.designArea;
     final key =
@@ -99,12 +105,24 @@ class DecorPainter extends CustomPainter {
       width: size.width,
       height: size.height,
     );
-    final hits = decorTopOverlaps(regions, area, beyond: design);
-    final hidden = hits > 0;
+    final decision = regions.topParts.isEmpty
+        ? _stripDecision(regions, size, area, design)
+        : _elementDecision(regions, size, clear);
     if (_topHidden.length >= topDecisionCapacity) {
       _topHidden.remove(_topHidden.keys.first);
     }
-    _topHidden[key] = hidden;
+    _topHidden[key] = decision;
+    return decision;
+  }
+
+  _TopDecision _stripDecision(
+    DecorRegions regions,
+    Size size,
+    Rect area,
+    Rect design,
+  ) {
+    final hits = decorTopOverlaps(regions, area, beyond: design);
+    final hidden = hits > 0;
     _log.fine(
       hidden
           ? 'decor top strip hidden layer=${layer.key} '
@@ -120,7 +138,70 @@ class DecorPainter extends CustomPainter {
                 'area ${_rectText(area)} beyond its font 1.0 area '
                 '${_rectText(design)}',
     );
-    return hidden;
+    return hidden ? _TopDecision.stripped : _TopDecision.none;
+  }
+
+  List<DecorTopElement> _topElementsOf(DecorRegions regions, Size size) {
+    final key =
+        '${layer.key}|${size.width.toStringAsFixed(1)}x'
+        '${size.height.toStringAsFixed(1)}';
+    final known = _topElements.remove(key);
+    if (known != null) {
+      _topElements[key] = known;
+      return known;
+    }
+    final sw = Stopwatch()..start();
+    final elements = decorTopElements(regions, cycle: decorCycleOf(layer));
+    if (_topElements.length >= topElementsCapacity) {
+      _topElements.remove(_topElements.keys.first);
+    }
+    _topElements[key] = elements;
+    _log.fine(
+      'decor top element bounds cached layer=${layer.key} '
+      'size=${size.width.toStringAsFixed(1)}x'
+      '${size.height.toStringAsFixed(1)} '
+      'elements=${elements.length} '
+      'animated=${elements.where((e) => e.animated).length} '
+      'in ${sw.elapsedMilliseconds}ms (cache miss)',
+    );
+    return elements;
+  }
+
+  _TopDecision _elementDecision(
+    DecorRegions regions,
+    Size size,
+    DecorKeepClear clear,
+  ) {
+    final sw = Stopwatch()..start();
+    final elements = _topElementsOf(regions, size);
+    final hidden = [
+      for (final e in elements)
+        if (decorTopHits(e.bounds, clear.area, clear.designArea)) e,
+    ];
+    for (final e in hidden) {
+      _log.fine(
+        'decor top element hidden kind=${e.part.kind.name} '
+        'slot=${e.part.slot} bounds=${_rectText(e.bounds)} '
+        'layer=${layer.key} shapes=${e.part.end - e.part.start}'
+        '${e.animated ? ' animated: bounds of all frames' : ''}',
+      );
+    }
+    _log.fine(
+      'decor top elements hidden n=${hidden.length} of ${elements.length} '
+      'layer=${layer.key} scale=${clear.textScale.toStringAsFixed(2)} '
+      'size=${size.width.toStringAsFixed(1)}x'
+      '${size.height.toStringAsFixed(1)} month title area '
+      '${_rectText(clear.area)} font 1.0 area ${_rectText(clear.designArea)} '
+      'in ${sw.elapsedMilliseconds}ms',
+    );
+    if (hidden.isEmpty) return _TopDecision.none;
+    return _TopDecision(
+      '|no-top=${hidden.map((e) => e.part.id).join('.')}',
+      shapes: {
+        for (final e in hidden)
+          for (var i = e.part.start; i < e.part.end; i++) i,
+      },
+    );
   }
 
   @override
@@ -167,7 +248,14 @@ class DecorPainter extends CustomPainter {
           Radius.circular(cornerRadius),
         ),
       );
-    paintDecorRegions(canvas, regions, palette, top: !_hidesTop(size));
+    final top = _hidesTop(size);
+    paintDecorRegions(
+      canvas,
+      regions,
+      palette,
+      top: !top.strip,
+      hiddenTop: top.shapes,
+    );
     final picture = recorder.endRecording();
     _log.fine(
       'decor picture cached layer=${layer.key} theme=${brightness.name} '
@@ -224,9 +312,10 @@ class DecorPainter extends CustomPainter {
     final units = <_DecorUnit>[];
     var still = 0;
     var moving = 0;
-    final hideTop = _hidesTop(size);
+    final top = _hidesTop(size);
     for (final region in DecorRegion.values) {
-      if (hideTop && region == DecorRegion.top) continue;
+      if (top.strip && region == DecorRegion.top) continue;
+      final hidden = region == DecorRegion.top ? top.shapes : const <int>{};
       final offset = switch (region) {
         DecorRegion.top => Offset.zero,
         DecorRegion.left => const Offset(0, decorTop),
@@ -267,6 +356,7 @@ class DecorPainter extends CustomPainter {
       }
 
       for (var i = 0; i < elements.length; i++) {
+        if (hidden.contains(i)) continue;
         final active = [
           for (final s in spans)
             if (s.covers(region, i)) s,
@@ -329,37 +419,243 @@ String _rectText(Rect r) =>
     '(${r.right.toStringAsFixed(1)},${r.bottom.toStringAsFixed(1)})';
 
 final class DecorKeepClear {
-  const DecorKeepClear({required this.area, required this.designArea});
+  const DecorKeepClear({
+    required this.area,
+    required this.designArea,
+    this.textScale = 1,
+  });
 
   final Rect area;
   final Rect designArea;
+  final double textScale;
 
   @override
   bool operator ==(Object other) =>
       other is DecorKeepClear &&
       other.area == area &&
-      other.designArea == designArea;
+      other.designArea == designArea &&
+      other.textScale == textScale;
 
   @override
-  int get hashCode => Object.hash(area, designArea);
+  int get hashCode => Object.hash(area, designArea, textScale);
 
   @override
   String toString() =>
-      'DecorKeepClear(${_rectText(area)} font 1.0 ${_rectText(designArea)})';
+      'DecorKeepClear(${_rectText(area)} font 1.0 ${_rectText(designArea)} '
+      'scale ${textScale.toStringAsFixed(2)})';
+}
+
+final class _TopDecision {
+  const _TopDecision(this.tag, {this.strip = false, this.shapes = const {}});
+
+  static const none = _TopDecision('');
+  static const stripped = _TopDecision('|no-top', strip: true);
+
+  final String tag;
+  final bool strip;
+  final Set<int> shapes;
+}
+
+final class DecorTopElement {
+  const DecorTopElement(this.part, this.bounds, {required this.animated});
+
+  final DecorTopPart part;
+  final Rect bounds;
+  final bool animated;
+
+  @override
+  String toString() =>
+      'DecorTopElement(${part.kind.name} ${part.slot} ${_rectText(bounds)}'
+      '${animated ? ' animated' : ''})';
+}
+
+bool decorTitleGrown(Rect area, Rect design) =>
+    area.left < design.left ||
+    area.top < design.top ||
+    area.right > design.right ||
+    area.bottom > design.bottom;
+
+bool decorTopHits(Rect bounds, Rect area, Rect design) =>
+    decorTitleGrown(area, design) && bounds.overlaps(area);
+
+Rect decorElementBounds(DecorElement e) {
+  final stroke = e.stroke == null ? 0.0 : (e.strokeWidth ?? 1) / 2;
+  return e.isCircle
+      ? Rect.fromCircle(center: Offset(e.cx, e.cy), radius: e.r + stroke)
+      : e.toPath().getBounds().inflate(stroke);
 }
 
 int decorTopOverlaps(DecorRegions regions, Rect area, {Rect? beyond}) {
   var hits = 0;
   for (final e in regions.top) {
-    final stroke = e.stroke == null ? 0.0 : (e.strokeWidth ?? 1) / 2;
-    final bounds = e.isCircle
-        ? Rect.fromCircle(center: Offset(e.cx, e.cy), radius: e.r + stroke)
-        : e.toPath().getBounds().inflate(stroke);
+    final bounds = decorElementBounds(e);
     if (bounds.overlaps(area) && !(beyond?.overlaps(bounds) ?? false)) {
       hits++;
     }
   }
   return hits;
+}
+
+List<DecorTopElement> decorTopElements(
+  DecorRegions regions, {
+  Duration? cycle,
+}) {
+  final spans = [
+    for (final s in regions.motions)
+      if (s.region == DecorRegion.top && !_fadeOnly.contains(s.motion)) s,
+  ]..sort(_spanOrder);
+  final cycleSeconds = cycle == null
+      ? null
+      : cycle.inMicroseconds / Duration.microsecondsPerSecond;
+  final samples = <String, List<(double, double)>>{};
+  List<(double, double)> samplesFor(List<DecorMotionSpan> active) {
+    if (cycleSeconds == null) return const [];
+    if (active.length == 1) {
+      final motion = active.single.motion;
+      if (_openingOnly.contains(motion)) {
+        return samples.putIfAbsent('opening', () => _openingSamples(0));
+      }
+      final period = decorMotionPeriods[motion]!;
+      final ramped = _rampedTogether.contains(motion);
+      return samples.putIfAbsent(
+        '$period|$ramped',
+        () => _loopSamples(period, steps: _samplesPerPeriod, ramped: ramped),
+      );
+    }
+    final shortest = [
+      for (final s in active) decorMotionPeriods[s.motion] ?? cycleSeconds,
+    ].reduce(math.min);
+    final steps = (_samplesPerPeriod * cycleSeconds / shortest).ceil();
+    return samples.putIfAbsent(
+      'cycle|$steps',
+      () => _loopSamples(cycleSeconds, steps: steps, ramped: true),
+    );
+  }
+
+  return [
+    for (final part in regions.topParts)
+      _topElement(regions.top, part, spans, samplesFor),
+  ];
+}
+
+const Set<DecorMotion> _fadeOnly = {DecorMotion.blink, DecorMotion.twinkle};
+
+const Set<DecorMotion> _openingOnly = {DecorMotion.hop, DecorMotion.ring};
+
+const Set<DecorMotion> _rampedTogether = {
+  DecorMotion.fall,
+  DecorMotion.confetti,
+};
+
+const int _samplesPerPeriod = 120;
+
+int _spanOrder(DecorMotionSpan a, DecorMotionSpan b) =>
+    a.start != b.start ? a.start.compareTo(b.start) : b.end.compareTo(a.end);
+
+List<(double, double)> _loopSamples(
+  double seconds, {
+  required int steps,
+  required bool ramped,
+}) => [
+  for (var k = 0; k < steps; k++) (k * seconds / steps, double.infinity),
+  if (ramped) ...[
+    for (final since in const [0.15, 0.3, 0.45])
+      for (var k = 0; k < steps; k++) (k * seconds / steps, since),
+    ..._openingSamples(seconds),
+  ],
+];
+
+List<(double, double)> _openingSamples(double seconds) {
+  final last = (decorRampSeconds * 2 * _samplesPerPeriod).ceil();
+  return [
+    for (var k = 0; k <= last; k++)
+      (
+        seconds > 0 ? (k / _samplesPerPeriod) % seconds : k / _samplesPerPeriod,
+        k / _samplesPerPeriod,
+      ),
+  ];
+}
+
+DecorTopElement _topElement(
+  List<DecorElement> shapes,
+  DecorTopPart part,
+  List<DecorMotionSpan> spans,
+  List<(double, double)> Function(List<DecorMotionSpan> active) samplesFor,
+) {
+  final groups = <String, (List<DecorMotionSpan>, Rect)>{};
+  for (var i = part.start; i < part.end; i++) {
+    final active = [
+      for (final s in spans)
+        if (s.covers(DecorRegion.top, i)) s,
+    ];
+    final key = [for (final s in active) spans.indexOf(s)].join(',');
+    final bounds = decorElementBounds(shapes[i]);
+    final known = groups[key];
+    groups[key] = (
+      active,
+      known == null ? bounds : known.$2.expandToInclude(bounds),
+    );
+  }
+  Rect? union;
+  var animated = false;
+  for (final (active, rest) in groups.values) {
+    var bounds = rest;
+    if (active.isNotEmpty) {
+      final samples = samplesFor(active);
+      if (samples.isNotEmpty) {
+        animated = true;
+        bounds = _posedUnion(rest, active, samples);
+      }
+    }
+    union = union == null ? bounds : union.expandToInclude(bounds);
+  }
+  return DecorTopElement(part, union!, animated: animated);
+}
+
+Rect _posedUnion(
+  Rect r,
+  List<DecorMotionSpan> spans,
+  List<(double, double)> samples,
+) {
+  var left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+  for (final (t, since) in samples) {
+    var a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0;
+    for (final s in spans) {
+      final pose = decorPose(s, t: t, sinceStart: since);
+      if (!pose.moves) continue;
+      final px = s.pivotX + pose.dx;
+      final py = s.pivotY + pose.dy;
+      tx += a * px + c * py;
+      ty += b * px + d * py;
+      if (pose.angle != 0) {
+        final cos = math.cos(pose.angle);
+        final sin = math.sin(pose.angle);
+        final na = a * cos + c * sin;
+        final nb = b * cos + d * sin;
+        final nc = c * cos - a * sin;
+        final nd = d * cos - b * sin;
+        a = na;
+        b = nb;
+        c = nc;
+        d = nd;
+      }
+      final sx = pose.scale;
+      final sy = pose.scale * pose.scaleY;
+      a *= sx;
+      b *= sx;
+      c *= sy;
+      d *= sy;
+      tx -= a * s.pivotX + c * s.pivotY;
+      ty -= b * s.pivotX + d * s.pivotY;
+    }
+    final x1 = a * r.left, x2 = a * r.right, y1 = c * r.top, y2 = c * r.bottom;
+    left = math.min(left, math.min(x1, x2) + math.min(y1, y2) + tx);
+    right = math.max(right, math.max(x1, x2) + math.max(y1, y2) + tx);
+    final u1 = b * r.left, u2 = b * r.right, v1 = d * r.top, v2 = d * r.bottom;
+    top = math.min(top, math.min(u1, u2) + math.min(v1, v2) + ty);
+    bottom = math.max(bottom, math.max(u1, u2) + math.max(v1, v2) + ty);
+  }
+  return Rect.fromLTRB(left, top, right, bottom);
 }
 
 bool _sameSpans(List<DecorMotionSpan> a, List<DecorMotionSpan> b) {
@@ -534,6 +830,7 @@ void paintDecorRegions(
   DecorRegions regions,
   MoodTokens palette, {
   bool top = true,
+  Set<int> hiddenTop = const {},
 }) {
   Color ink(DecorInk i) => switch (i) {
     DecorInk.c1 => palette.decor1,
@@ -542,11 +839,16 @@ void paintDecorRegions(
     DecorInk.c4 => palette.decor4,
   };
 
-  void draw(List<DecorElement> elements, Offset offset) {
+  void draw(
+    List<DecorElement> elements,
+    Offset offset, [
+    Set<int> hidden = const {},
+  ]) {
     canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-    for (final e in elements) {
+    for (final (i, e) in elements.indexed) {
+      if (hidden.contains(i)) continue;
       final fill = e.fill;
       final stroke = e.stroke;
       if (e.isCircle) {
@@ -583,7 +885,7 @@ void paintDecorRegions(
     canvas.restore();
   }
 
-  if (top) draw(regions.top, Offset.zero);
+  if (top) draw(regions.top, Offset.zero, hiddenTop);
   draw(regions.left, const Offset(0, decorTop));
   draw(regions.right, Offset(regions.width - decorSide, decorTop));
   draw(regions.bottom, Offset(0, regions.height - decorSide));

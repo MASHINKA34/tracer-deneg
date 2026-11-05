@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/ui/components/month_card.dart';
 import 'package:milionchik/ui/decor/decor_generator.dart';
+import 'package:milionchik/ui/decor/decor_motion.dart';
 import 'package:milionchik/ui/decor/decor_painter.dart';
 import 'package:milionchik/ui/icons/app_icon.dart';
 import 'package:shared/shared.dart';
@@ -47,22 +48,28 @@ void main() {
     expect(winterTouches, greaterThan(0));
   });
 
-  testWidgets('шрифт 2.0, экран 320: призрак и тыквы Хеллоуина задевают '
-      '«ОКТЯБРЬ» сверх раскладки 1.0 — верхняя полоса убирается', (
-    tester,
-  ) async {
+  testWidgets('шрифт 2.0, экран 320: призрак и тыквы Хеллоуина у '
+      '«ОКТЯБРЬ» скрываются, тыквы у краёв карточки остаются', (tester) async {
     await loadTestFonts();
     final october = YearMonth(2026, 10);
     final regions = generateDecor(DecorLayer.halloweenCute, width: 296);
-
-    expect(
-      decorTopOverlaps(
-        regions,
-        _area(october, 296, 2),
-        beyond: _area(october, 296, 1),
-      ),
-      greaterThan(0),
+    final elements = decorTopElements(
+      regions,
+      cycle: decorCycleOf(DecorLayer.halloweenCute),
     );
+    final hidden = {
+      for (final e in elements)
+        if (decorTopHits(
+          e.bounds,
+          _area(october, 296, 2),
+          _area(october, 296, 1),
+        ))
+          e.part.id,
+    };
+
+    expect(hidden, containsAll(<String>['g0', 'g1', 'e3']));
+    expect(hidden, isNot(contains('e0')));
+    expect(hidden, isNot(contains('e6')));
   });
 
   testWidgets('шрифт 2.0, экран 360: зимние снежинки задевают «ЯНВАРЬ» '
@@ -162,22 +169,56 @@ void main() {
       debugDisableShadows = true;
     }
 
-    expect(lines, hasLength(2));
+    final summaries = [
+      for (final l in lines)
+        if (l.startsWith('decor top elements hidden')) l,
+    ];
+    final elements = [
+      for (final l in lines)
+        if (l.startsWith('decor top element hidden')) l,
+    ];
+    const rect = r'\(-?\d+\.\d,-?\d+\.\d\)-\(-?\d+\.\d,-?\d+\.\d\)';
+    expect(summaries, hasLength(2));
     expect(
-      lines.first,
+      summaries.first,
       matches(
         RegExp(
-          r'^decor top strip hidden layer=halloween-cute size=296\.0x\d+\.\d: '
-          r'\d+ of \d+ top shapes overlap the month title area '
-          r'\(-?\d+\.\d,-?\d+\.\d\)-\(-?\d+\.\d,-?\d+\.\d\) beyond its font 1\.0 '
-          r'area \(-?\d+\.\d,-?\d+\.\d\)-\(-?\d+\.\d,-?\d+\.\d\) → sides and bottom '
-          r'only$',
+          r'^decor top elements hidden n=9 of 13 layer=halloween-cute '
+          r'scale=2\.00 size=296\.0x\d+\.\d month title area '
+          '$rect font 1\\.0 area $rect in \\d+ms\$',
         ),
       ),
     );
     expect(
-      lines.last,
-      startsWith('decor top strip kept layer=halloween-cute size=296.0x'),
+      summaries.last,
+      startsWith(
+        'decor top elements hidden n=0 of 13 layer=halloween-cute '
+        'scale=1.00 size=296.0x',
+      ),
+    );
+    expect(elements, hasLength(9));
+    for (final line in elements) {
+      expect(
+        line,
+        matches(
+          RegExp(
+            r'^decor top element hidden kind=(top|edge|gap) slot=\d+ '
+            'bounds=$rect layer=halloween-cute shapes=\\d+'
+            r'( animated: bounds of all frames)?$',
+          ),
+        ),
+      );
+    }
+    expect(
+      elements,
+      contains(
+        matches(
+          RegExp(
+            r'^decor top element hidden kind=gap slot=0 .* animated: '
+            r'bounds of all frames$',
+          ),
+        ),
+      ),
     );
   });
 }

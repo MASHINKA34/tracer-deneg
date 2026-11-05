@@ -113,6 +113,7 @@ final class DecorRegions {
     required this.width,
     required this.height,
     this.motions = const [],
+    this.topParts = const [],
   });
 
   final List<DecorElement> top;
@@ -122,6 +123,7 @@ final class DecorRegions {
   final double width;
   final double height;
   final List<DecorMotionSpan> motions;
+  final List<DecorTopPart> topParts;
 
   int get elementCount =>
       top.length + left.length + right.length + bottom.length;
@@ -132,6 +134,24 @@ final class DecorRegions {
     DecorRegion.right => right,
     DecorRegion.bottom => bottom,
   };
+}
+
+enum DecorTopKind { top, edge, gap }
+
+final class DecorTopPart {
+  const DecorTopPart(this.kind, this.slot, this.start, this.end);
+
+  final DecorTopKind kind;
+  final int slot;
+  final int start;
+  final int end;
+
+  String get id => '${kind.name[0]}$slot';
+
+  bool covers(int index) => index >= start && index < end;
+
+  @override
+  String toString() => 'DecorTopPart(${kind.name} $slot [$start..$end))';
 }
 
 /// Ширина карточки, под которую нарисован декор в Figma.
@@ -176,6 +196,7 @@ final class _Gen {
   final Map<List<DecorElement>, DecorRegion> _regions = Map.identity();
   final List<DecorMotionSpan> _motions = [];
   final Map<DecorMotion, int> _orders = {};
+  final List<DecorTopPart> _parts = [];
 
   double rnd() => _random.next();
 
@@ -205,6 +226,21 @@ final class _Gen {
       width: w,
       height: h,
       motions: List.unmodifiable(_motions),
+      topParts: List.unmodifiable(_parts),
+    );
+  }
+
+  void part(DecorTopKind kind, void Function() body, {int? slot}) {
+    final start = _out.length;
+    body();
+    if (_out.length == start) return;
+    _parts.add(
+      DecorTopPart(
+        kind,
+        slot ?? _parts.where((p) => p.kind == kind).length,
+        start,
+        _out.length,
+      ),
     );
   }
 
@@ -1502,35 +1538,37 @@ final class _Gen {
           for (double x = -6; x <= 342; x += 6)
             PathCommand(x == -6 ? 'M' : 'L', [f2(sx(x)), f2(wy(x))]),
         ];
-        _out.add(
-          DecorElement.path(
-            d,
-            stroke: DecorInk.c1,
-            strokeWidth: 1.3,
-            roundCap: true,
-            explicitNoFill: true,
-          ),
-        );
-        var j = 0;
-        for (double x = 10; x < 336; x += 21, j++) {
-          final y = wy(x) + 4.6;
-          rect(sx(x), y - 3.4, 2.4, 1.8, DecorInk.c1);
-          moving(
-            DecorMotion.blink,
-            (sx(x), y),
-            () => ell(
-              sx(x),
-              y,
-              2.6,
-              3.6,
-              const [DecorInk.c2, DecorInk.c4, DecorInk.c3][j % 3],
-              (rnd() - 0.5) * 0.5,
+        part(DecorTopKind.top, () {
+          _out.add(
+            DecorElement.path(
+              d,
+              stroke: DecorInk.c1,
+              strokeWidth: 1.3,
+              roundCap: true,
+              explicitNoFill: true,
             ),
           );
-        }
+          var j = 0;
+          for (double x = 10; x < 336; x += 21, j++) {
+            final y = wy(x) + 4.6;
+            rect(sx(x), y - 3.4, 2.4, 1.8, DecorInk.c1);
+            moving(
+              DecorMotion.blink,
+              (sx(x), y),
+              () => ell(
+                sx(x),
+                y,
+                2.6,
+                3.6,
+                const [DecorInk.c2, DecorInk.c4, DecorInk.c3][j % 3],
+                (rnd() - 0.5) * 0.5,
+              ),
+            );
+          }
+        });
       case DecorLayer.halloweenSpooky:
-        hWeb(0, 0, 32, 1, 1);
-        hWeb(w, 0, 32, -1, 1);
+        part(DecorTopKind.top, () => hWeb(0, 0, 32, 1, 1));
+        part(DecorTopKind.top, () => hWeb(w, 0, 32, -1, 1));
       default:
         break;
     }
@@ -1670,108 +1708,125 @@ final class _Gen {
   }
 
   void hGap() {
+    void item(void Function() body) => part(DecorTopKind.gap, body);
     switch (layer) {
       case DecorLayer.newyear:
-        hTree(212, 40, 12);
-        hBall(240, 27, 4.2, DecorInk.c2);
-        hTangerine(188, 50, 4);
-        sparkle(232, 47, 3, DecorInk.c4);
-        sparkle(196, 24, 2.4, DecorInk.c4);
+        item(() => hTree(212, 40, 12));
+        item(() => hBall(240, 27, 4.2, DecorInk.c2));
+        item(() => hTangerine(188, 50, 4));
+        item(() => sparkle(232, 47, 3, DecorInk.c4));
+        item(() => sparkle(196, 24, 2.4, DecorInk.c4));
       case DecorLayer.valentine:
-        hEnvelope(212, 37, 24, -0.15);
-        heart(238, 21, 5.5, DecorInk.c3, 0.3);
-        heart(190, 50, 3.6, DecorInk.c2, -0.3);
-        heart(228, 53, 2.6, DecorInk.c1, 0.2);
+        item(() => hEnvelope(212, 37, 24, -0.15));
+        item(() => heart(238, 21, 5.5, DecorInk.c3, 0.3));
+        item(() => heart(190, 50, 3.6, DecorInk.c2, -0.3));
+        item(() => heart(228, 53, 2.6, DecorInk.c1, 0.2));
       case DecorLayer.defender:
-        moving(DecorMotion.twinkle, (
-          212,
-          36,
-        ), () => star5(212, 36, 13, DecorInk.c4));
-        moving(DecorMotion.twinkle, (
-          212,
-          37,
-        ), () => star5(212, 37, 5.5, DecorInk.c2));
-        hRibbon(240, 21, 18, 6, -0.3, DecorInk.c1);
-        moving(DecorMotion.twinkle, (
-          188,
-          50,
-        ), () => star5(188, 50, 4, DecorInk.c2, 0.3));
+        item(
+          () => moving(DecorMotion.twinkle, (
+            212,
+            36,
+          ), () => star5(212, 36, 13, DecorInk.c4)),
+        );
+        item(
+          () => moving(DecorMotion.twinkle, (
+            212,
+            37,
+          ), () => star5(212, 37, 5.5, DecorInk.c2)),
+        );
+        item(() => hRibbon(240, 21, 18, 6, -0.3, DecorInk.c1));
+        item(
+          () => moving(DecorMotion.twinkle, (
+            188,
+            50,
+          ), () => star5(188, 50, 4, DecorInk.c2, 0.3)),
+        );
       case DecorLayer.maslenitsa:
-        moving(DecorMotion.hop, (212, 47), () {
-          for (var j = 0; j < 4; j++) {
-            ell(
-              212,
-              47 - j * 4.2,
-              14,
-              3.6,
-              j.isOdd ? DecorInk.c2 : DecorInk.c4,
-            );
-          }
-          dot(212, 30, 2.8, DecorInk.c1);
-        });
-        hSun(240, 20, 7.5, DecorInk.c4);
-        hDiamond(188, 50, 3.4, DecorInk.c1);
+        item(
+          () => moving(DecorMotion.hop, (212, 47), () {
+            for (var j = 0; j < 4; j++) {
+              ell(
+                212,
+                47 - j * 4.2,
+                14,
+                3.6,
+                j.isOdd ? DecorInk.c2 : DecorInk.c4,
+              );
+            }
+            dot(212, 30, 2.8, DecorInk.c1);
+          }),
+        );
+        item(() => hSun(240, 20, 7.5, DecorInk.c4));
+        item(() => hDiamond(188, 50, 3.4, DecorInk.c1));
       case DecorLayer.women:
-        moving(
-          DecorMotion.sway,
-          at(204, 30, 0, 1.3 * 10, -0.18),
-          () => hTulip(204, 30, 10, DecorInk.c1, -0.18),
+        item(
+          () => moving(
+            DecorMotion.sway,
+            at(204, 30, 0, 1.3 * 10, -0.18),
+            () => hTulip(204, 30, 10, DecorInk.c1, -0.18),
+          ),
         );
-        moving(
-          DecorMotion.sway,
-          at(220, 34, 0, 1.3 * 8.5, 0.2),
-          () => hTulip(220, 34, 8.5, DecorInk.c3, 0.2),
+        item(
+          () => moving(
+            DecorMotion.sway,
+            at(220, 34, 0, 1.3 * 8.5, 0.2),
+            () => hTulip(220, 34, 8.5, DecorInk.c3, 0.2),
+          ),
         );
-        hMimosa(241, 21, 5);
-        hMimosa(187, 50, 3.4);
+        item(() => hMimosa(241, 21, 5));
+        item(() => hMimosa(187, 50, 3.4));
       case DecorLayer.labour:
-        hHammer(213, 35, 17, -0.6);
-        hPlank(239, 22, 18, 5.5, 0.25);
-        hNail(188, 48, 7, 0.4);
-        hNail(232, 51, 6, -0.3);
+        item(() => hHammer(213, 35, 17, -0.6));
+        item(() => hPlank(239, 22, 18, 5.5, 0.25));
+        item(() => hNail(188, 48, 7, 0.4));
+        item(() => hNail(232, 51, 6, -0.3));
       case DecorLayer.victory:
-        hCarnation(203, 33, 8.5, -0.3);
-        hCarnation(216, 31, 9, 0.02);
-        hCarnation(229, 34, 8.5, 0.32);
-        hSalute(188, 47, 5, DecorInk.c4);
+        item(() => hCarnation(203, 33, 8.5, -0.3));
+        item(() => hCarnation(216, 31, 9, 0.02));
+        item(() => hCarnation(229, 34, 8.5, 0.32));
+        item(() => hSalute(188, 47, 5, DecorInk.c4));
       case DecorLayer.children:
-        hBalloon(203, 30, 8, DecorInk.c1, -0.25);
-        hBalloon(217, 25, 9, DecorInk.c4, 0);
-        hBalloon(231, 31, 8, DecorInk.c3, 0.25);
-        hConfetti(190, 50, 3.4, DecorInk.c2, 0.6);
-        hConfetti(242, 50, 3, DecorInk.c1, 1.2);
+        item(() => hBalloon(203, 30, 8, DecorInk.c1, -0.25));
+        item(() => hBalloon(217, 25, 9, DecorInk.c4, 0));
+        item(() => hBalloon(231, 31, 8, DecorInk.c3, 0.25));
+        item(() => hConfetti(190, 50, 3.4, DecorInk.c2, 0.6));
+        item(() => hConfetti(242, 50, 3, DecorInk.c1, 1.2));
       case DecorLayer.knowledge:
-        hBell(212, 35, 12);
-        moving(
-          DecorMotion.fall,
-          (239, 22),
-          () => hLeaf(239, 22, 6, 0.8, DecorInk.c1),
-          amount: fallDistance,
+        item(() => hBell(212, 35, 12));
+        item(
+          () => moving(
+            DecorMotion.fall,
+            (239, 22),
+            () => hLeaf(239, 22, 6, 0.8, DecorInk.c1),
+            amount: fallDistance,
+          ),
         );
-        moving(
-          DecorMotion.fall,
-          (189, 49),
-          () => hLeaf(189, 49, 4, 2.1, DecorInk.c2),
-          amount: fallDistance,
+        item(
+          () => moving(
+            DecorMotion.fall,
+            (189, 49),
+            () => hLeaf(189, 49, 4, 2.1, DecorInk.c2),
+            amount: fallDistance,
+          ),
         );
-        hPencil(236, 50, 12, -0.4);
+        item(() => hPencil(236, 50, 12, -0.4));
       case DecorLayer.halloweenCute:
-        hGhost(212, 34, 13);
-        hPumpkin(240, 24, 6.5);
-        hCandy(189, 50, 4.2, 0.4);
-        hCandy(234, 50, 3.4, -0.5);
+        item(() => hGhost(212, 34, 13));
+        item(() => hPumpkin(240, 24, 6.5));
+        item(() => hCandy(189, 50, 4.2, 0.4));
+        item(() => hCandy(234, 50, 3.4, -0.5));
       case DecorLayer.halloweenSpooky:
-        hMoon(214, 30, 11);
-        hBat(243, 19, 8, -0.25);
-        hSpider(188, 42, 4.6, 0);
-        hEyes(230, 51, 3);
-        hBat(198, 52, 4.5, 0.3);
+        item(() => hMoon(214, 30, 11));
+        item(() => hBat(243, 19, 8, -0.25));
+        item(() => hSpider(188, 42, 4.6, 0));
+        item(() => hEyes(230, 51, 3));
+        item(() => hBat(198, 52, 4.5, 0.3));
       case DecorLayer.birthday:
-        hCake(212, 39, 11);
-        hBalloon(240, 21, 7, DecorInk.c1, 0.15);
-        hConfetti(190, 48, 3.4, DecorInk.c4, 0.5);
-        hConfetti(198, 26, 3, DecorInk.c2, 1.1);
-        hConfetti(236, 50, 3, DecorInk.c3, 2.0);
+        item(() => hCake(212, 39, 11));
+        item(() => hBalloon(240, 21, 7, DecorInk.c1, 0.15));
+        item(() => hConfetti(190, 48, 3.4, DecorInk.c4, 0.5));
+        item(() => hConfetti(198, 26, 3, DecorInk.c2, 1.1));
+        item(() => hConfetti(236, 50, 3, DecorInk.c3, 2.0));
       default:
         throw StateError('${layer.key} has no gap composition');
     }
@@ -1925,7 +1980,7 @@ final class _Gen {
           final ex = sx(x) + (rnd() - 0.5) * 8;
           final ey = 3 + rnd() * 5;
           final es = 7 + rnd() * 2.5;
-          hEdge(ex, ey, es, i);
+          part(DecorTopKind.edge, () => hEdge(ex, ey, es, i), slot: i);
         }
       }
       shifted(hGap);

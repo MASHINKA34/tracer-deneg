@@ -104,6 +104,10 @@ class MonthCard extends StatelessWidget {
                         cardWidth: box.maxWidth,
                         textScaler: TextScaler.noScaling,
                       ),
+                      textScale:
+                          MediaQuery.textScalerOf(context)
+                              .scale(TextStyleTokens.displayMonth.size) /
+                          TextStyleTokens.displayMonth.size,
                     ),
                   ),
                 ),
