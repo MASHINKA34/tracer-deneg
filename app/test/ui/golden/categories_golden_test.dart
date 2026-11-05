@@ -1,12 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/core/router.dart';
+import 'package:milionchik/features/categories/category_photo_codec.dart';
 import 'package:milionchik/l10n/app_localizations.dart';
 import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
 import 'package:shared/shared.dart';
 
 import '../../features/categories/categories_fixture.dart';
+import '../../features/categories/photo_fixture.dart' show landscapeJpeg;
 import '../../support/app_scope.dart';
 import '../../support/golden.dart';
 import '../../support/test_fonts.dart';
@@ -119,6 +123,18 @@ Future<String> _cafeCustom(CategoriesFixture f, Category cafe) async {
     color: CategoryColor.blue,
     colorHex: '#1E90FF',
   );
+  return AppRoutes.categoryOf(cafe.id);
+}
+
+Future<String> _cafePhoto(CategoriesFixture f, Category cafe) async {
+  final photo = prepareCategoryPhoto(landscapeJpeg());
+  final encoded = encodeCategoryPhoto(
+    PhotoEncodeRequest(
+      photo: photo,
+      crop: const PhotoCrop(left: 80, top: 0, side: 480),
+    ),
+  );
+  await f.categories.update(cafe.id, icon: base64Encode(encoded.bytes!));
   return AppRoutes.categoryOf(cafe.id);
 }
 
@@ -259,6 +275,25 @@ void main() {
         tester,
         'categories',
         'editor_custom_${brightness.name}_360',
+      );
+    });
+
+    testWidgets('«Категория» Кафе с фото: превью и плитка «Фото» с фото, '
+        'плитка выделена, эмодзи ☕ остаётся выбранным '
+        '${brightness.name}_360', (tester) async {
+      await _pump(
+        tester,
+        brightness: brightness,
+        width: 360,
+        scale: 1,
+        height: 800,
+        location: _cafePhoto,
+      );
+
+      await expectGolden(
+        tester,
+        'categories',
+        'editor_photo_${brightness.name}_360',
       );
     });
 
