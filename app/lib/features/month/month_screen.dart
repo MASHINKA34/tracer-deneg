@@ -44,6 +44,7 @@ class MonthScreen extends ConsumerStatefulWidget {
 
 class _MonthScreenState extends ConsumerState<MonthScreen> {
   double _dragDx = 0;
+  YearMonth? _displayed;
 
   @override
   void initState() {
@@ -241,48 +242,36 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
       _onBudgetRemoved,
     );
     final requested = ref.watch(monthControllerProvider);
-    final shown = ref.watch(shownMonthProvider);
-    final sheetDay = ref.watch(openDaySheetProvider);
-    final moodToday = ref.watch(moodControllerProvider);
-    final data = shown.hasError ? null : shown.value;
+    final shown = ref.watch(shownMonthProvider(requested));
     final bottom = MediaQuery.paddingOf(context).bottom;
+    if (shown.hasValue || shown.hasError) _displayed = requested;
+    final displayed = _displayed;
 
     Widget? card;
     var current = false;
     HolidayPhase? banner;
     MemberBirthdayBanners? members;
-    if (data != null || shown.hasError) {
-      final month = data?.month ?? requested;
-      current = month == YearMonth.of(today);
+    if (displayed != null) {
+      current = displayed == YearMonth.of(today);
       if (current) {
         banner = ref.watch(holidayBannerProvider);
         members = ref.watch(memberBirthdayBannersProvider);
       }
-      card = MonthCard(
-        month: month,
-        today: today,
-        dayTotals: data?.dayTotals ?? const {},
-        mood: monthCardMood(month, moodToday),
-        holidayMarks: monthMarkEmojis(
-          month,
-          birthday: moodToday.settings.birthday,
-        ),
-        selectedDay: sheetDay != null && month.contains(sheetDay)
-            ? sheetDay.day
-            : null,
-        onMonthTap: () => _openPicker(month),
-        onPrevious: () => _controller.previous(MonthStepSource.arrow),
-        onNext: canGoToNextMonth(month, today)
-            ? () => _controller.next(MonthStepSource.arrow)
-            : null,
-        onDayTap: (day) => _openDay(month.dayOf(day)),
-      );
       card = GestureDetector(
         dragStartBehavior: DragStartBehavior.down,
         onHorizontalDragStart: (_) => _dragDx = 0,
         onHorizontalDragUpdate: (details) => _dragDx += details.delta.dx,
         onHorizontalDragEnd: _onDragEnd,
-        child: _MonthSlide(month: month, child: card),
+        child: _MonthSlide(
+          month: displayed,
+          child: _MonthPage(
+            month: displayed,
+            onMonthTap: _openPicker,
+            onPrevious: () => _controller.previous(MonthStepSource.arrow),
+            onNext: () => _controller.next(MonthStepSource.arrow),
+            onDayTap: _openDay,
+          ),
+        ),
       );
     }
 
@@ -337,6 +326,48 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MonthPage extends ConsumerWidget {
+  const _MonthPage({
+    required this.month,
+    required this.onMonthTap,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onDayTap,
+  });
+
+  final YearMonth month;
+  final ValueChanged<YearMonth> onMonthTap;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final ValueChanged<LocalDate> onDayTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(clockProvider).today();
+    final shown = ref.watch(shownMonthProvider(month));
+    final sheetDay = ref.watch(openDaySheetProvider);
+    final moodToday = ref.watch(moodControllerProvider);
+    final data = shown.hasError ? null : shown.value;
+    return MonthCard(
+      month: month,
+      today: today,
+      dayTotals: data?.dayTotals ?? const {},
+      mood: monthCardMood(month, moodToday),
+      holidayMarks: monthMarkEmojis(
+        month,
+        birthday: moodToday.settings.birthday,
+      ),
+      selectedDay: sheetDay != null && month.contains(sheetDay)
+          ? sheetDay.day
+          : null,
+      onMonthTap: () => onMonthTap(month),
+      onPrevious: onPrevious,
+      onNext: canGoToNextMonth(month, today) ? onNext : null,
+      onDayTap: (day) => onDayTap(month.dayOf(day)),
     );
   }
 }

@@ -130,14 +130,14 @@ final class ShownMonth {
 
 Duration? _noRetry(int retryCount, Object error) => null;
 
-final shownMonthProvider = StreamProvider.autoDispose<ShownMonth>(
-  _watchShownMonth,
-  name: 'shownMonth',
-  retry: _noRetry,
-);
+final shownMonthProvider = StreamProvider.autoDispose
+    .family<ShownMonth, YearMonth>(
+      _watchShownMonth,
+      name: 'shownMonth',
+      retry: _noRetry,
+    );
 
-Stream<ShownMonth> _watchShownMonth(Ref ref) async* {
-  final month = ref.watch(monthControllerProvider);
+Stream<ShownMonth> _watchShownMonth(Ref ref, YearMonth month) async* {
   final queries = ref.watch(monthQueriesProvider);
   final selected = ref.watch(selectedBudgetIdProvider.future);
   final sw = Stopwatch()..start();
