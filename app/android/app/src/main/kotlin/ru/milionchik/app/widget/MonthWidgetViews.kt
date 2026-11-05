@@ -83,7 +83,7 @@ internal class MonthWidgetViews(private val context: Context) {
                 is WidgetData.SignedOut ->
                     signedOut(views, size) { id, surface ->
                         tint(views, id, data.theme, data.light, data.dark) {
-                            if (surface) it.bgSurface else it.textPrimary
+                            if (surface) it.background else it.textPrimary
                         }
                     }
                 WidgetData.Missing ->
@@ -130,7 +130,7 @@ internal class MonthWidgetViews(private val context: Context) {
         views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, totalScale).bitmap)
         views.setImageViewBitmap(R.id.widget_today, text.line(data.today, WidgetStyles.caption, todayScale).bitmap)
 
-        tint(views, R.id.widget_card, data.theme, data.light, data.dark) { it.bgSurface }
+        tint(views, R.id.widget_card, data.theme, data.light, data.dark) { it.background }
         tint(views, R.id.widget_month, data.theme, data.light, data.dark) { it.onSoft }
         tint(views, R.id.widget_total, data.theme, data.light, data.dark) { it.textPrimary }
         tint(views, R.id.widget_today, data.theme, data.light, data.dark) { it.textSecondary }

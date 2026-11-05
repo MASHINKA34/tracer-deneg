@@ -17,10 +17,10 @@ Map<String, String> _colors(String file) {
 }
 
 void main() {
-  test('цвета виджета до первых данных в светлой теме - bg/surface и '
+  test('цвета виджета до первых данных в светлой теме - кремовый bg/app и '
       'text/primary из neutralLight', () {
     expect(_colors('$_res/values/widget_colors.xml'), {
-      'widget_fallback_surface': homeWidgetColor(neutralLight.bgSurface),
+      'widget_fallback_surface': homeWidgetColor(neutralLight.bgApp),
       'widget_fallback_text': homeWidgetColor(neutralLight.textPrimary),
     });
   });

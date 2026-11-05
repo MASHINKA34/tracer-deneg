@@ -70,8 +70,14 @@ class MonthWidgetProvider : HomeWidgetProvider() {
                     )
                 } else {
                     WidgetLog.debug {
-                        "widget data read: ${it.javaClass.simpleName} ${it.bytes} bytes " +
+                        "widget data read: ${it.javaClass.simpleName} v=${it.version} ${it.bytes} bytes " +
                             "in ${SystemClock.elapsedRealtime() - started}ms"
+                    }
+                    if (it.version < WIDGET_DATA_VERSION) {
+                        WidgetLog.info(
+                            "widget data v=${it.version} saved by an older app version → background from " +
+                                "bgSurface until the app writes v=$WIDGET_DATA_VERSION",
+                        )
                     }
                 }
             }

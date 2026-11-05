@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart' show Brightness, Color, ThemeMode;
+import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -8,9 +9,11 @@ import '../../ui/tokens/tokens.g.dart';
 import '../month/day_sheet.dart' show spokenAmount;
 import '../month/month_picker_sheet.dart' show monthName;
 
+final _log = Logger('widget');
+
 const String homeWidgetDataKey = 'milionchik.widget';
 
-const int homeWidgetDataVersion = 1;
+const int homeWidgetDataVersion = 2;
 
 const String homeWidgetAndroidProvider =
     'ru.milionchik.app.widget.MonthWidgetProvider';
@@ -22,7 +25,7 @@ String homeWidgetColor(Color color) =>
 
 final class HomeWidgetPalette {
   const HomeWidgetPalette({
-    required this.bgSurface,
+    required this.background,
     required this.textPrimary,
     required this.textSecondary,
     required this.onSoft,
@@ -35,7 +38,7 @@ final class HomeWidgetPalette {
     final neutral = light ? neutralLight : neutralDark;
     final colors = (light ? moodLight : moodDark)[mood]!;
     return HomeWidgetPalette(
-      bgSurface: neutral.bgSurface,
+      background: light ? neutral.bgApp : neutral.bgSurface,
       textPrimary: neutral.textPrimary,
       textSecondary: neutral.textSecondary,
       onSoft: colors.onSoft,
@@ -44,7 +47,7 @@ final class HomeWidgetPalette {
     );
   }
 
-  final Color bgSurface;
+  final Color background;
   final Color textPrimary;
   final Color textSecondary;
   final Color onSoft;
@@ -52,7 +55,7 @@ final class HomeWidgetPalette {
   final Color onAccent;
 
   Map<String, String> toJson() => {
-    'bgSurface': homeWidgetColor(bgSurface),
+    'background': homeWidgetColor(background),
     'textPrimary': homeWidgetColor(textPrimary),
     'textSecondary': homeWidgetColor(textSecondary),
     'onSoft': homeWidgetColor(onSoft),
@@ -106,14 +109,23 @@ sealed class HomeWidgetData {
 
   HomeWidgetPalette get dark => HomeWidgetPalette.of(mood, Brightness.dark);
 
-  Map<String, Object> toJson() => {
-    'v': homeWidgetDataVersion,
-    'state': state.name,
-    'theme': theme.name,
-    'mood': mood.name,
-    'colors': {'light': light.toJson(), 'dark': dark.toJson()},
-    ..._content(),
-  };
+  Map<String, Object> toJson() {
+    final light = this.light;
+    final dark = this.dark;
+    _log.fine(
+      'palette light bg=bgApp ${homeWidgetColor(light.background)}, dark '
+      'bg=bgSurface ${homeWidgetColor(dark.background)} mood=${mood.name} '
+      'v=$homeWidgetDataVersion',
+    );
+    return {
+      'v': homeWidgetDataVersion,
+      'state': state.name,
+      'theme': theme.name,
+      'mood': mood.name,
+      'colors': {'light': light.toJson(), 'dark': dark.toJson()},
+      ..._content(),
+    };
+  }
 
   Map<String, Object> _content();
 

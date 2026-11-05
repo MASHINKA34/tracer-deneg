@@ -8,7 +8,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 internal const val WIDGET_DATA_KEY = "milionchik.widget"
-internal const val WIDGET_DATA_VERSION = 1
+internal const val WIDGET_DATA_VERSION = 2
+internal const val WIDGET_DATA_OLDEST_VERSION = 1
 
 internal enum class WidgetTheme(val key: String) {
     SYSTEM("system"),
@@ -17,7 +18,7 @@ internal enum class WidgetTheme(val key: String) {
 }
 
 internal class WidgetPalette(
-    val bgSurface: Int,
+    val background: Int,
     val textPrimary: Int,
     val textSecondary: Int,
     val onSoft: Int,
@@ -27,9 +28,11 @@ internal class WidgetPalette(
 
 internal sealed interface WidgetData {
     val bytes: Int
+    val version: Int
 
     data class Month(
         override val bytes: Int,
+        override val version: Int,
         val theme: WidgetTheme,
         val mood: String,
         val light: WidgetPalette,
@@ -44,6 +47,7 @@ internal sealed interface WidgetData {
 
     data class SignedOut(
         override val bytes: Int,
+        override val version: Int,
         val theme: WidgetTheme,
         val mood: String,
         val light: WidgetPalette,
@@ -52,6 +56,7 @@ internal sealed interface WidgetData {
 
     data object Missing : WidgetData {
         override val bytes = 0
+        override val version = 0
     }
 }
 
@@ -74,8 +79,10 @@ internal object WidgetDataReader {
         val bytes = raw.toByteArray(Charsets.UTF_8).size
         val json = root(raw, bytes)
         val version = integer(json, "v", bytes)
-        if (version != WIDGET_DATA_VERSION) {
-            throw WidgetDataException("data version v=$version, this build reads v=$WIDGET_DATA_VERSION ($bytes bytes)")
+        if (version < WIDGET_DATA_OLDEST_VERSION || version > WIDGET_DATA_VERSION) {
+            throw WidgetDataException(
+                "data version v=$version, this build reads v=$WIDGET_DATA_OLDEST_VERSION..$WIDGET_DATA_VERSION ($bytes bytes)",
+            )
         }
         val themeKey = text(json, "theme", "theme", bytes)
         val theme =
@@ -89,6 +96,7 @@ internal object WidgetDataReader {
             "month" ->
                 WidgetData.Month(
                     bytes = bytes,
+                    version = version,
                     theme = theme,
                     mood = mood,
                     light = light,
@@ -100,7 +108,7 @@ internal object WidgetDataReader {
                     label = text(json, "label", "label", bytes),
                     addLabel = text(json, "addLabel", "addLabel", bytes),
                 )
-            "signedOut" -> WidgetData.SignedOut(bytes, theme, mood, light, dark)
+            "signedOut" -> WidgetData.SignedOut(bytes, version, theme, mood, light, dark)
             else -> throw WidgetDataException("field state holds an unknown state ($bytes bytes)")
         }
     }
@@ -118,13 +126,20 @@ internal object WidgetDataReader {
 
     private fun palette(json: JSONObject, path: String, bytes: Int) =
         WidgetPalette(
-            bgSurface = color(json, "bgSurface", "$path.bgSurface", bytes),
+            background = background(json, path, bytes),
             textPrimary = color(json, "textPrimary", "$path.textPrimary", bytes),
             textSecondary = color(json, "textSecondary", "$path.textSecondary", bytes),
             onSoft = color(json, "onSoft", "$path.onSoft", bytes),
             accent = color(json, "accent", "$path.accent", bytes),
             onAccent = color(json, "onAccent", "$path.onAccent", bytes),
         )
+
+    private fun background(json: JSONObject, path: String, bytes: Int): Int =
+        if (json.has("background")) {
+            color(json, "background", "$path.background", bytes)
+        } else {
+            color(json, "bgSurface", "$path.bgSurface", bytes)
+        }
 
     private fun color(json: JSONObject, key: String, path: String, bytes: Int): Int {
         val value = text(json, key, path, bytes)

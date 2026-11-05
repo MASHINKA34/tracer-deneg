@@ -106,7 +106,12 @@ void main() {
         .join('\n');
     expect(text, isNot(contains('987')));
     expect(text, isNot(contains('876')));
-    expect(widgetLines(Level.FINE).single, contains('987'));
+    expect(
+      widgetLines(Level.FINE)
+          .where((l) => l.startsWith('home widget data reason='))
+          .single,
+      contains('987'),
+    );
   });
 
   test('хранилище упало - severe с ключом и причиной, ошибка выше, '

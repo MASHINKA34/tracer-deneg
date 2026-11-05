@@ -9,6 +9,7 @@ const _reader =
 const _allowedInterpolations = {
   'WIDGET_DATA_KEY',
   'WIDGET_DATA_VERSION',
+  'WIDGET_DATA_OLDEST_VERSION',
   'bytes',
   'character',
   'path',

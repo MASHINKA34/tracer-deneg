@@ -38,13 +38,13 @@ void main() {
   test('месяц как в макете 46:5638/46:5651: тексты, цвета обеих тем и '
       'версия формата', () {
     expect(october().toJson(), {
-      'v': 1,
+      'v': 2,
       'state': 'month',
       'theme': 'system',
       'mood': 'autumn',
       'colors': {
         'light': {
-          'bgSurface': '#FFFFFFFF',
+          'background': '#FFF6F2EB',
           'textPrimary': '#FF1E1A15',
           'textSecondary': '#FF6B6257',
           'onSoft': '#FF8A3A10',
@@ -52,7 +52,7 @@ void main() {
           'onAccent': '#FFFFFFFF',
         },
         'dark': {
-          'bgSurface': '#FF1E1B17',
+          'background': '#FF1E1B17',
           'textPrimary': '#FFF4EFE7',
           'textSecondary': '#FFB5AC9F',
           'onSoft': '#FFF6B48A',
@@ -106,7 +106,9 @@ void main() {
             : moodDark)[mood]!;
         expect(palette.values, everyElement(matches(hex)), reason: '$mood');
         expect(palette, {
-          'bgSurface': homeWidgetColor(neutral.bgSurface),
+          'background': homeWidgetColor(
+            brightness == Brightness.light ? neutral.bgApp : neutral.bgSurface,
+          ),
           'textPrimary': homeWidgetColor(neutral.textPrimary),
           'textSecondary': homeWidgetColor(neutral.textSecondary),
           'onSoft': homeWidgetColor(tokens.onSoft),
