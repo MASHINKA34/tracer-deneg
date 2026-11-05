@@ -482,7 +482,9 @@ class _CategoryPhotoScreenState extends ConsumerState<CategoryPhotoScreen> {
                       hole: geometry.hole,
                       radius: _maskRadius(mask, geometry.hole.width),
                       shade: colors.scrim,
-                      border: colors.bgSurface,
+                      border: Theme.of(context).brightness == Brightness.dark
+                          ? colors.textPrimary
+                          : colors.bgSurface,
                     ),
                   ),
                 ),
