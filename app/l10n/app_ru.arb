@@ -2080,5 +2080,7 @@
       "total": { "type": "String", "example": "18 300 рублей" },
       "today": { "type": "String", "example": "1 100 рублей" }
     }
-  }
+  },
+  "apiErrorUpgradeRequired": "Эта версия Милиончика больше не поддерживается. Обнови приложение",
+  "@apiErrorUpgradeRequired": { "description": "Ошибка API upgrade_required (426): сервер не принимает эту версию приложения" }
 }

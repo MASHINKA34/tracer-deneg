@@ -5,13 +5,16 @@ import 'package:dio/dio.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 
+import '../../core/app_version.dart';
 import '../../core/isolate_lock.dart';
 import 'api_config.dart';
 import 'api_exception.dart';
+import 'app_version_interceptor.dart';
 import 'auth_interceptor.dart';
 import 'api_log_interceptor.dart';
 import 'request_id_interceptor.dart';
 import 'token_store.dart';
+import 'upgrade_required.dart';
 
 final _log = Logger('api');
 
@@ -48,6 +51,7 @@ class ApiClient {
     HttpClientAdapter? adapter,
     String Function()? newRequestId,
     IsolateLock? refreshLock,
+    this.appVersion = AppVersion.unknown,
   }) : _newRequestId = newRequestId ?? generateRequestId,
        _dio = Dio(
          BaseOptions(
@@ -68,6 +72,7 @@ class ApiClient {
     );
     _dio.interceptors.addAll([
       RequestIdInterceptor(generate: _newRequestId),
+      AppVersionInterceptor(appVersion),
       const ApiLogInterceptor(),
       _auth,
     ]);
@@ -75,18 +80,41 @@ class ApiClient {
       'api client ready baseUrl=${config.baseUrlText} '
       'source=${config.fromDefine ? 'API_URL' : 'debug-default'} '
       'connectTimeout=${apiConnectTimeout.inSeconds}s '
-      'receiveTimeout=${apiReceiveTimeout.inSeconds}s',
+      'receiveTimeout=${apiReceiveTimeout.inSeconds}s '
+      'app=${appVersion.known ? '$appVersion' : 'unknown → no X-App-Version, server counts it as 1'}',
     );
   }
 
   final ApiConfig config;
+  final AppVersion appVersion;
   final Dio _dio;
   final String Function() _newRequestId;
   late final AuthInterceptor _auth;
   final StreamController<SessionExpired> _sessionExpired =
       StreamController<SessionExpired>.broadcast();
+  final StreamController<UpgradeRequired> _upgradeRequired =
+      StreamController<UpgradeRequired>.broadcast();
 
   Stream<SessionExpired> get sessionExpired => _sessionExpired.stream;
+
+  Stream<UpgradeRequired> get upgradeRequired => _upgradeRequired.stream;
+
+  void _reportUpgradeRequired(ApiErrorResponse error) {
+    _log.warning(
+      'server rejected app=$appVersion on ${error.method} ${error.path} '
+      '${error.details} rid=${error.requestId ?? '-'} → update required, '
+      'listeners=${_upgradeRequired.hasListener}',
+    );
+    if (_upgradeRequired.isClosed) return;
+    _upgradeRequired.add(
+      UpgradeRequired(
+        method: error.method,
+        path: error.path,
+        requestId: error.requestId,
+        at: DateTime.now(),
+      ),
+    );
+  }
 
   void _reportSessionExpired(SessionExpired event) {
     _log.info(
@@ -137,6 +165,9 @@ class ApiClient {
         '$method $path ${e.type.name} → ${mapped.runtimeType}: '
         '${mapped.details} rid=$rid',
       );
+      if (mapped is ApiErrorResponse && mapped.statusCode == 426) {
+        _reportUpgradeRequired(mapped);
+      }
       Error.throwWithStackTrace(mapped, e.stackTrace);
     }
     return ApiResponse(
@@ -220,5 +251,6 @@ class ApiClient {
     _log.fine('api client closed baseUrl=${config.baseUrlText}');
     _dio.close(force: true);
     unawaited(_sessionExpired.close());
+    unawaited(_upgradeRequired.close());
   }
 }

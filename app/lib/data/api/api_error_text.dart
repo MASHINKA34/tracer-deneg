@@ -31,6 +31,7 @@ String apiErrorCodeText(AppLocalizations l10n, ApiErrorCode code) =>
       ApiErrorCode.conflict => l10n.apiErrorConflict,
       ApiErrorCode.payloadTooLarge => l10n.apiErrorPayloadTooLarge,
       ApiErrorCode.internalError => l10n.apiErrorServer,
+      ApiErrorCode.upgradeRequired => l10n.apiErrorUpgradeRequired,
     };
 
 String _serverMessage(AppLocalizations l10n, ApiError error) {

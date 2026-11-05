@@ -25,6 +25,7 @@ import '../features/profile/theme_mode.dart';
 import '../features/reminders/reminder_settings.dart';
 import '../features/startup/database_error_app.dart';
 import '../features/widget/widget_updater.dart';
+import 'app_version.dart';
 import 'auth_gate.dart';
 import 'clock.dart';
 import 'isolate_lock.dart';
@@ -246,6 +247,7 @@ Widget appRoot(
   DataStartup data, {
   ErrorReporting? reporting,
   bool background = false,
+  AppVersion appVersion = AppVersion.unknown,
 }) => switch (data) {
   DataReady(
     :final db,
@@ -262,6 +264,7 @@ Widget appRoot(
         themeModeProvider.overrideWithBuild((ref, _) => themeMode),
         reminderSettingsProvider.overrideWithBuild((ref, _) => reminders),
         signInRequiredProvider.overrideWithValue(_signInRequired(data)),
+        appVersionProvider.overrideWithValue(appVersion),
         homeWidgetUpdateOverride(),
         if (session != null)
           sessionProvider.overrideWithBuild(

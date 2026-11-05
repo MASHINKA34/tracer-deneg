@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared/logging.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'core/app_version.dart';
 import 'core/background_entry.dart';
 import 'core/data_startup.dart';
 import 'core/logging/app_logging.dart';
@@ -39,9 +40,14 @@ Future<void> main() async {
   // 2. Версия и устройство.
   final device = DeviceInfo.read();
   var version = '?';
+  var appVersion = AppVersion.unknown;
   try {
     final info = await PackageInfo.fromPlatform();
     version = '${info.version}+${info.buildNumber}';
+    appVersion = AppVersion.fromPackage(
+      version: info.version,
+      buildNumber: info.buildNumber,
+    );
   } catch (e, st) {
     _log.warning('package info unavailable: ${describeError(e)}', e, st);
   }
@@ -145,7 +151,14 @@ Future<void> main() async {
     _log.info('first frame in ${startup.elapsedMilliseconds}ms');
   });
   _log.fine('runApp after ${startup.elapsedMilliseconds}ms');
-  runApp(appRoot(data, reporting: reporting, background: background));
+  runApp(
+    appRoot(
+      data,
+      reporting: reporting,
+      background: background,
+      appVersion: appVersion,
+    ),
+  );
 
   // 6. Шрифты на месте (в фоне, не задерживает первый кадр).
   unawaited(checkFontAssets(rootBundle));

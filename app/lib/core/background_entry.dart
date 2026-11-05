@@ -23,6 +23,7 @@ import '../data/sync/background_job.dart';
 import '../data/sync/background_task_runner.dart';
 import '../features/profile/theme_mode.dart';
 import '../features/widget/widget_updater.dart';
+import 'app_version.dart';
 import 'clock.dart';
 import 'isolate_lock.dart';
 import 'logging/app_logging.dart';
@@ -95,6 +96,7 @@ final class BackgroundIsolate {
   final Future<Directory> Function() _logsDir;
   final IsolateLock _logLock;
   Future<ErrorReporting>? _prepared;
+  AppVersion _appVersion = AppVersion.unknown;
 
   Future<bool> run(String task, Map<String, dynamic>? input) async {
     final sw = Stopwatch()..start();
@@ -187,6 +189,10 @@ final class BackgroundIsolate {
     try {
       final info = await PackageInfo.fromPlatform();
       version = '${info.version}+${info.buildNumber}';
+      _appVersion = AppVersion.fromPackage(
+        version: info.version,
+        buildNumber: info.buildNumber,
+      );
     } catch (e, st) {
       _log.warning('package info unavailable: ${describeError(e)}', e, st);
     }
@@ -259,6 +265,7 @@ final class BackgroundIsolate {
             IsolateCoordination.background(),
           ),
           errorReportingProvider.overrideWithValue(reporting),
+          appVersionProvider.overrideWithValue(_appVersion),
           ...backgroundWidgetOverrides(
             themeMode: themeMode,
             holidaySettings: holidaySettings,

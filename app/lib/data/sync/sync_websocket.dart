@@ -10,6 +10,7 @@ import 'package:shared/shared.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/app_version.dart';
 import '../../core/network_status.dart';
 import '../api/api_config.dart';
 import '../api/api_exception.dart';
@@ -140,6 +141,7 @@ final class SyncWebSocket {
     WebSocketTimer? timer,
     math.Random? random,
     MonotonicClock? clock,
+    this._headers = const {},
   }) : _connect = connect ?? connectWebSocket,
        _timer = timer ?? Timer.new,
        _random = random ?? math.Random(),
@@ -153,6 +155,7 @@ final class SyncWebSocket {
   final WebSocketTimer _timer;
   final math.Random _random;
   final MonotonicClock _clock;
+  final Map<String, String> _headers;
 
   bool _started = false;
   bool _disposed = false;
@@ -348,10 +351,14 @@ final class SyncWebSocket {
       );
       return;
     }
-    _log.info('ws connecting url=$url attempt=$attempt ($why)');
+    _log.info(
+      'ws connecting url=$url attempt=$attempt ($why)'
+      '${_headers.isEmpty ? '' : ' app=${_headers.values.join('/')}'}',
+    );
     final WebSocketChannel channel;
     try {
       channel = await _connect(url, {
+        ..._headers,
         'Authorization': 'Bearer ${tokens.accessToken}',
       });
     } catch (e, st) {
@@ -743,6 +750,7 @@ final syncWebSocketProvider = Provider<SyncWebSocket>((ref) {
         ),
     changed: () => ref.read(syncTriggersProvider).websocketChanged(),
     connect: ref.watch(webSocketConnectProvider),
+    headers: ref.watch(appVersionProvider).headers,
   );
   ref.onDispose(socket.dispose);
   return socket;
