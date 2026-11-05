@@ -13,6 +13,7 @@ import 'config/config.dart';
 import 'config/dotenv.dart';
 import 'db/database.dart';
 import 'db/migrator.dart';
+import 'http/app_version.dart';
 import 'http/router.dart';
 import 'jobs/daily_job_list.dart';
 import 'jobs/daily_jobs.dart';
@@ -152,6 +153,8 @@ Future<RunningServer> startServer(
     );
   }
 
+  logAppVersionConfig(config.appVersion);
+
   final sw = Stopwatch()..start();
   _log.info('starting HTTP server on ${config.host}:${config.port}');
   try {
@@ -164,6 +167,7 @@ Future<RunningServer> startServer(
         notifier: ws,
         ws: ws,
         privacy: privacy,
+        appVersion: config.appVersion,
       ),
       config.host,
       config.port,

@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 import 'package:shelf/shelf.dart';
 
+import 'app_version.dart';
 import 'json.dart';
 
 final _log = Logger('http');
@@ -44,9 +45,12 @@ Middleware accessLogMiddleware() =>
       final method = request.method;
       final path = request.requestedUri.path;
       final ip = _remoteIp(request);
+      final appVersion = appVersionForLog(request.headers);
+      final app = appVersion == null ? '' : ' app=$appVersion';
       _log.fine(
         'request $method $path '
-        '${formatContext({'ip': ip, 'ua': request.headers['user-agent']})}',
+        '${formatContext({'ip': ip, 'ua': request.headers['user-agent']})}'
+        '$app',
       );
       try {
         final response = await inner(request);
@@ -54,20 +58,20 @@ Middleware accessLogMiddleware() =>
         _log.log(
           status >= 500 ? Level.WARNING : Level.INFO,
           '$method $path $status in ${sw.elapsedMilliseconds}ms '
-          'size=${response.contentLength ?? '?'} ip=$ip',
+          'size=${response.contentLength ?? '?'} ip=$ip$app',
         );
         return response;
       } on HijackException {
         _log.info(
           '$method $path 101 upgraded to websocket '
-          'in ${sw.elapsedMilliseconds}ms ip=$ip',
+          'in ${sw.elapsedMilliseconds}ms ip=$ip$app',
         );
         rethrow;
       } catch (e, st) {
         // Сюда доходят только ошибки, которые не поймал
         // errorMiddleware; пишем и пробрасываем дальше в shelf.
         _log.warning(
-          '$method $path aborted in ${sw.elapsedMilliseconds}ms ip=$ip: '
+          '$method $path aborted in ${sw.elapsedMilliseconds}ms ip=$ip$app: '
           '${describeError(e)}',
           e,
           st,

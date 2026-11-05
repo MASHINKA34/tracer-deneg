@@ -619,3 +619,39 @@ flutter build apk --release --split-per-abi --dart-define=API_URL=https://<до�
 ```
 
 Перед раздачей APK проверить с Windows, что `curl.exe -sS https://<домен>/api/v1/health` отвечает `"status":"ok"`.
+
+## Версия приложения
+
+Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при запуске и при возврате на экран не чаще раза в 6 часов, показывает плашку «Вышла версия …» над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
+
+| Переменная | Что это |
+|---|---|
+| `APP_LATEST_VERSION_CODE` | versionCode последнего APK - число после `+` в `version` из `app/pubspec.yaml` (у `1.1.0+2` это `2`). Пусто - проверка выключена: плашки нет, при старте `WARN app version check disabled: APP_LATEST_VERSION_CODE is empty` |
+| `APP_LATEST_VERSION_NAME` | Имя этой версии, как `1.1.0`; обязательно, если задан код |
+| `APP_DOWNLOAD_URL` | Ссылка на APK, обязательна, если задан код. Для GitHub Releases - `https://github.com/MASHINKA34/tracer-deneg/releases/latest/download/milionchik.apk` (всегда последний релиз) |
+| `APP_MIN_VERSION_CODE` | Минимальная сборка, пусто - 1. Сборки ниже получают `426 upgrade_required` на `/api/v1/sync/*` и `/api/v1/me` и экран обязательного обновления |
+| `APP_RELEASE_NOTES` | Что нового, до 500 символов, необязательно; первая строка видна на плашке. Кириллица и пробелы без кавычек допустимы, `$` - нет |
+
+Неверное значение (не число, нет имени или ссылки при заданном коде, заметки длиннее 500 символов) - сервер не стартует и пишет `config invalid: …` с названием переменной.
+
+`deploy/docker-compose.yml` передаёт серверу только перечисленные в нём переменные, `APP_*` среди них нет. Один раз добавить в `environment` сервиса `server` (в `docker-compose.yml` или в свой override-файл compose) пять строк:
+
+```yaml
+      APP_LATEST_VERSION_CODE: ${APP_LATEST_VERSION_CODE:-}
+      APP_LATEST_VERSION_NAME: ${APP_LATEST_VERSION_NAME:-}
+      APP_MIN_VERSION_CODE: ${APP_MIN_VERSION_CODE:-}
+      APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-}
+      APP_RELEASE_NOTES: ${APP_RELEASE_NOTES:-}
+```
+
+Порядок выпуска новой версии: сначала сервер (обновление 13.1, новые миграции применятся сами), потом APK в GitHub Releases, потом в `deploy/.env` новые `APP_LATEST_*` и перезапуск сервера:
+
+```bash
+cd /opt/milionchik/deploy
+nano .env
+docker compose up -d --wait server
+docker compose logs --no-color server | grep 'app version'
+curl -fsS https://<домен>/api/v1/app/version
+```
+
+В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com …`, в ответе - новые `latestVersionCode` и `latestVersionName`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.

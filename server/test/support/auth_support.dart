@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:server/auth/auth_service.dart';
 import 'package:server/auth/password_hasher.dart';
 import 'package:server/auth/tokens.dart';
+import 'package:server/config/app_version_settings.dart';
 import 'package:server/config/config.dart';
 import 'package:server/db/database.dart';
 import 'package:server/db/migrator.dart';
@@ -42,6 +43,7 @@ class AuthHarness {
     SyncNotifier notifier = const NoopSyncNotifier(),
     DateTime Function()? now,
     String? databaseUrl,
+    AppVersionSettings appVersion = AppVersionSettings.disabled,
   }) async {
     final Database db;
     if (databaseUrl == null) {
@@ -64,6 +66,7 @@ class AuthHarness {
         auth: auth,
         inviteCodeSecret: testInviteCodeSecret,
         notifier: notifier,
+        appVersion: appVersion,
         now: now ?? DateTime.now,
       ),
     );
@@ -105,6 +108,7 @@ class AuthHarness {
     Object? body,
     String? rawBody,
     String? bearer,
+    Map<String, String> headers = const {},
   }) async {
     final response = await handler(
       Request(
@@ -114,6 +118,7 @@ class AuthHarness {
         headers: {
           'content-type': 'application/json',
           'authorization': ?(bearer == null ? null : 'Bearer $bearer'),
+          ...headers,
         },
       ),
     );

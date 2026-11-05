@@ -6,6 +6,7 @@ import '../auth/auth_middleware.dart';
 import '../auth/auth_service.dart';
 import '../budgets/budget_service.dart';
 import '../client_errors/client_error_store.dart';
+import '../config/app_version_settings.dart';
 import '../db/database.dart';
 import '../limits/request_limits.dart';
 import '../sync/pull_service.dart';
@@ -18,6 +19,7 @@ import '../ws/ws_handler.dart';
 import '../ws/ws_hub.dart';
 import '../ws/ws_protocol.dart';
 import 'account_handlers.dart';
+import 'app_version.dart';
 import 'auth_handlers.dart';
 import 'budget_handlers.dart';
 import 'client_error_handlers.dart';
@@ -36,6 +38,7 @@ Handler buildHandler({
   SyncNotifier notifier = const NoopSyncNotifier(),
   WsHub? ws,
   PrivacySettings privacy = const PrivacySettings(),
+  AppVersionSettings appVersion = AppVersionSettings.disabled,
   DateTime Function() now = DateTime.now,
 }) {
   final requestLimits = limits ?? RequestLimits();
@@ -50,8 +53,10 @@ Handler buildHandler({
     notifier: notifier,
   );
   final clientErrors = ClientErrorStore(db);
+  final upgradeRequired = upgradeRequiredMiddleware(appVersion);
   final router = Router(notFoundHandler: _notFound)
     ..get('/api/v1/health', healthHandler(db))
+    ..get(appVersionPath, appVersionHandler(appVersion))
     ..post('/api/v1/auth/register', registerHandler(auth))
     ..post(
       '/api/v1/auth/login',
@@ -81,12 +86,14 @@ Handler buildHandler({
     ..get(
       '/api/v1/me',
       const Pipeline()
+          .addMiddleware(upgradeRequired)
           .addMiddleware(requireAuth)
           .addHandler(meHandler(account)),
     )
     ..patch(
       '/api/v1/me',
       const Pipeline()
+          .addMiddleware(upgradeRequired)
           .addMiddleware(requireAuth)
           .addHandler(updateMeHandler(account)),
     )
@@ -98,11 +105,17 @@ Handler buildHandler({
     )
     ..get(
       '/api/v1/sync/pull',
-      const Pipeline().addMiddleware(requireAuth).addHandler(pullHandler(pull)),
+      const Pipeline()
+          .addMiddleware(upgradeRequired)
+          .addMiddleware(requireAuth)
+          .addHandler(pullHandler(pull)),
     )
     ..post(
       '/api/v1/sync/push',
-      const Pipeline().addMiddleware(requireAuth).addHandler(pushHandler(push)),
+      const Pipeline()
+          .addMiddleware(upgradeRequired)
+          .addMiddleware(requireAuth)
+          .addHandler(pushHandler(push)),
     )
     ..post(
       '/api/v1/budgets',

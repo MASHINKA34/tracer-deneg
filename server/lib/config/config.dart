@@ -2,6 +2,7 @@ import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 
 import '../limits/trusted_proxies.dart';
+import 'app_version_settings.dart';
 
 /// Конфиг не прошёл проверку. [problems] — все найденные ошибки сразу,
 /// чтобы не чинить их по одной за запуск.
@@ -102,6 +103,7 @@ class ServerConfig {
     this.trustedProxies = TrustedProxies.none,
     this.privacyContact,
     this.privacyOperator,
+    this.appVersion = AppVersionSettings.disabled,
   });
 
   static const defaultHost = '0.0.0.0';
@@ -120,6 +122,7 @@ class ServerConfig {
   final TrustedProxies trustedProxies;
   final String? privacyContact;
   final String? privacyOperator;
+  final AppVersionSettings appVersion;
 
   /// Разбирает и проверяет конфиг. [environment] (переменные окружения)
   /// важнее [dotEnv] (значения из файла `.env`).
@@ -208,6 +211,8 @@ class ServerConfig {
       problems.add('TRUSTED_PROXIES is invalid: ${e.message}');
     }
 
+    final appVersion = AppVersionSettings.parse(value, problems);
+
     if (problems.isNotEmpty) throw ConfigException(problems);
     return ServerConfig(
       host: host,
@@ -220,6 +225,7 @@ class ServerConfig {
       trustedProxies: trustedProxies,
       privacyContact: value('PRIVACY_CONTACT'),
       privacyOperator: value('PRIVACY_OPERATOR'),
+      appVersion: appVersion,
     );
   }
 
@@ -235,5 +241,6 @@ class ServerConfig {
     'trustedProxies': trustedProxies.describe(),
     'privacyContact': privacyContact == null ? 'empty' : 'set',
     'privacyOperator': privacyOperator == null ? 'empty' : 'set',
+    ...appVersion.toLogContext(),
   };
 }
