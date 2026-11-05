@@ -11,4 +11,15 @@
     <dimen name="widget_add_size">52dp</dimen>
     <dimen name="widget_add_icon_size">26dp</dimen>
     <dimen name="widget_card_radius">26dp</dimen>
+    <dimen name="widget_gap_max">8dp</dimen>
+    <dimen name="widget_today_gap">12dp</dimen>
+    <dimen name="widget_row_padding_start">18dp</dimen>
+    <dimen name="widget_row_padding_end">14dp</dimen>
+    <dimen name="widget_row_padding_vertical">10dp</dimen>
+    <dimen name="widget_narrow_padding_start">14dp</dimen>
+    <dimen name="widget_narrow_padding_end">10dp</dimen>
+    <dimen name="widget_narrow_padding_vertical">6dp</dimen>
+    <dimen name="widget_narrow_add_gap">8dp</dimen>
+    <dimen name="widget_compact_add_size">40dp</dimen>
+    <dimen name="widget_compact_add_icon_size">20dp</dimen>
 </resources>

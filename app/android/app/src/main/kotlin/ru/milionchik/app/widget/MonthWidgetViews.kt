@@ -7,32 +7,64 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import ru.milionchik.app.MainActivity
 import ru.milionchik.app.R
 
 internal const val MONTH_LINK = "milionchik://month"
 internal const val ADD_LINK = "milionchik://add"
 
-internal class WidgetDrawing(
-    val views: RemoteViews,
-    val sizes: List<SizeF>,
-    val night: Boolean,
-    val textScale: Float,
-    val missingFonts: Set<String>,
+internal enum class WidgetLayout(val key: String) {
+    NARROW("narrow"),
+    ROW("row"),
+    TALL("tall"),
+    ;
+
+    companion object {
+        const val NARROW_BELOW_WIDTH_DP = 160f
+        const val ROW_FROM_HEIGHT_DP = 70f
+        const val TALL_FROM_HEIGHT_DP = 110f
+        const val TODAY_IN_ROW_FROM_WIDTH_DP = 220f
+
+        fun of(size: SizeF): WidgetLayout =
+            when {
+                size.width < NARROW_BELOW_WIDTH_DP || size.height < ROW_FROM_HEIGHT_DP -> NARROW
+                size.height < TALL_FROM_HEIGHT_DP -> ROW
+                else -> TALL
+            }
+    }
+}
+
+internal class SizeDrawing(
+    val size: SizeF,
+    val layout: WidgetLayout,
+    val scale: Float,
+    val hidden: List<String>,
 )
 
+internal class WidgetDrawing(
+    val views: RemoteViews,
+    val drawn: List<SizeDrawing>,
+    val night: Boolean,
+    val missingFonts: Set<String>,
+) {
+    val sizes: List<SizeF>
+        get() = drawn.map { it.size }
+}
+
 internal object WidgetSizes {
-    val fallback = SizeF(272f, 150f)
+    val fallback = SizeF(242f, 80f)
 
     fun of(manager: AppWidgetManager, id: Int): List<SizeF> {
         val options = manager.getAppWidgetOptions(id) ?: return emptyList()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            val exact = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            val exact = exactSizes(options)
             if (!exact.isNullOrEmpty()) return exact.distinct()
         }
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
@@ -47,6 +79,27 @@ internal object WidgetSizes {
 
     fun describe(sizes: List<SizeF>): String =
         sizes.joinToString(",") { "${it.width.toInt()}x${it.height.toInt()}dp" }
+
+    fun describeOptions(options: Bundle?): String {
+        if (options == null) return "none"
+        val parts =
+            mutableListOf(
+                "minWidth=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)}dp",
+                "maxWidth=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)}dp",
+                "minHeight=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)}dp",
+                "maxHeight=${options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)}dp",
+            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val exact = exactSizes(options)
+            parts.add("sizes=${if (exact.isNullOrEmpty()) "none" else describe(exact)}")
+        }
+        return parts.joinToString(" ")
+    }
+
+    private fun exactSizes(options: Bundle): List<SizeF>? {
+        @Suppress("DEPRECATION")
+        return options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+    }
 }
 
 internal class MonthWidgetViews(private val context: Context) {
@@ -56,106 +109,284 @@ internal class MonthWidgetViews(private val context: Context) {
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
+    private class Frame(
+        val layoutRes: Int,
+        val start: Int,
+        val top: Int,
+        val end: Int,
+        val bottom: Int,
+        val add: Int,
+        val addGap: Int,
+    )
+
+    private class Fit(val scale: Float, val hidden: List<String>)
+
+    private class Built(val views: RemoteViews, val drawing: SizeDrawing)
+
     fun draw(data: WidgetData, sizes: List<SizeF>): WidgetDrawing {
         val drawn = sizes.ifEmpty { listOf(WidgetSizes.fallback) }
-        var textScale = 1f
-        val bySize =
-            drawn.map { size ->
-                val (views, scale) = build(data, size)
-                textScale = min(textScale, scale)
-                size to views
-            }
+        val bySize = drawn.map { size -> build(data, size) }
         val views =
             when {
-                bySize.size == 1 -> bySize[0].second
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RemoteViews(bySize.toMap())
-                else -> RemoteViews(bySize[1].second, bySize[0].second)
+                bySize.size == 1 -> bySize[0].views
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    RemoteViews(bySize.associate { it.drawing.size to it.views })
+                else -> RemoteViews(bySize[1].views, bySize[0].views)
             }
-        return WidgetDrawing(views, drawn, night, textScale, text.missing)
+        return WidgetDrawing(views, bySize.map { it.drawing }, night, text.missing)
     }
 
-    private fun build(data: WidgetData, size: SizeF): Pair<RemoteViews, Float> {
-        val views = RemoteViews(context.packageName, R.layout.widget_month)
-        views.setOnClickPendingIntent(R.id.widget_root, link(MONTH_LINK, 0))
-        val scale =
-            when (data) {
-                is WidgetData.Month -> month(views, data, size)
-                is WidgetData.SignedOut ->
-                    signedOut(views, size) { id, surface ->
-                        tint(views, id, data.theme, data.light, data.dark) {
-                            if (surface) it.background else it.textPrimary
+    private fun build(data: WidgetData, size: SizeF): Built {
+        val layout = WidgetLayout.of(size)
+        return when (data) {
+            is WidgetData.Month ->
+                month(data, size, layout)
+                    ?: run {
+                        WidgetLog.debug {
+                            "widget layout row at ${WidgetSizes.describe(listOf(size))}: month above the total " +
+                                "does not fit the height → narrow"
                         }
+                        month(data, size, WidgetLayout.NARROW)!!
                     }
-                WidgetData.Missing ->
-                    signedOut(views, size) { id, surface ->
-                        fallbackTint(views, id, if (surface) R.color.widget_fallback_surface else R.color.widget_fallback_text)
+            is WidgetData.SignedOut ->
+                signedOut(size, layout) { views, id, surface ->
+                    tint(views, id, data.theme, data.light, data.dark) {
+                        if (surface) it.background else it.textPrimary
                     }
-            }
-        return views to scale
+                }
+            WidgetData.Missing ->
+                signedOut(size, layout) { views, id, surface ->
+                    fallbackTint(
+                        views,
+                        id,
+                        if (surface) R.color.widget_fallback_surface else R.color.widget_fallback_text,
+                    )
+                }
+        }
     }
 
-    private fun month(views: RemoteViews, data: WidgetData.Month, size: SizeF): Float {
+    private fun frame(layout: WidgetLayout): Frame =
+        when (layout) {
+            WidgetLayout.NARROW ->
+                Frame(
+                    R.layout.widget_month_narrow,
+                    R.dimen.widget_narrow_padding_start,
+                    R.dimen.widget_narrow_padding_vertical,
+                    R.dimen.widget_narrow_padding_end,
+                    R.dimen.widget_narrow_padding_vertical,
+                    R.dimen.widget_compact_add_size,
+                    R.dimen.widget_narrow_add_gap,
+                )
+            WidgetLayout.ROW ->
+                Frame(
+                    R.layout.widget_month_row,
+                    R.dimen.widget_row_padding_start,
+                    R.dimen.widget_row_padding_vertical,
+                    R.dimen.widget_row_padding_end,
+                    R.dimen.widget_row_padding_vertical,
+                    R.dimen.widget_compact_add_size,
+                    R.dimen.widget_add_gap,
+                )
+            WidgetLayout.TALL ->
+                Frame(
+                    R.layout.widget_month,
+                    R.dimen.widget_padding_start,
+                    R.dimen.widget_padding_top,
+                    R.dimen.widget_padding_end,
+                    R.dimen.widget_padding_bottom,
+                    R.dimen.widget_add_size,
+                    R.dimen.widget_add_gap,
+                )
+        }
+
+    private fun month(data: WidgetData.Month, size: SizeF, layout: WidgetLayout): Built? {
+        val frame = frame(layout)
+        val views = RemoteViews(context.packageName, frame.layoutRes)
+        val density = resources.displayMetrics.density
+        val widthPx = size.width * density
+        val heightPx = size.height * density
+        var top = px(frame.top)
+        var bottom = px(frame.bottom)
+        val add = px(frame.add)
+        if (heightPx - top - bottom < add) {
+            val vertical = max(0f, (heightPx - add) / 2f)
+            top = min(top, vertical)
+            bottom = min(bottom, vertical)
+        }
+        views.setViewPadding(
+            R.id.widget_month_content,
+            px(frame.start).roundToInt(),
+            top.roundToInt(),
+            px(frame.end).roundToInt(),
+            bottom.roundToInt(),
+        )
+        val width = (widthPx - px(frame.start) - px(frame.end) - px(frame.addGap) - add).coerceAtLeast(1f)
+        val height = (heightPx - top - bottom).coerceAtLeast(1f)
+
+        val fit =
+            when (layout) {
+                WidgetLayout.NARROW -> narrow(views, data, width, height)
+                WidgetLayout.ROW -> row(views, data, width, height, size.width) ?: return null
+                WidgetLayout.TALL -> tall(views, data, width, height)
+            }
+
+        views.setOnClickPendingIntent(R.id.widget_root, link(MONTH_LINK, 0))
         views.setViewVisibility(R.id.widget_month_content, View.VISIBLE)
         views.setViewVisibility(R.id.widget_sign_in_content, View.GONE)
         views.setContentDescription(R.id.widget_root, data.label)
         views.setContentDescription(R.id.widget_add, data.addLabel)
         views.setOnClickPendingIntent(R.id.widget_add, link(ADD_LINK, 1))
 
-        val density = resources.displayMetrics.density
-        val columnWidth =
-            (size.width * density - px(R.dimen.widget_padding_start) - px(R.dimen.widget_padding_end) -
-                    px(R.dimen.widget_add_gap) - px(R.dimen.widget_add_size))
-                .coerceAtLeast(1f)
-        val columnHeight =
-            (size.height * density - px(R.dimen.widget_padding_top) - px(R.dimen.widget_padding_bottom))
-                .coerceAtLeast(1f)
-        val gaps = px(R.dimen.widget_column_gap) + px(R.dimen.widget_total_gap)
-        val natural =
-            text.lineHeightPx(WidgetStyles.labelM, 1f) + text.lineHeightPx(WidgetStyles.displayM, 1f) +
-                text.lineHeightPx(WidgetStyles.caption, 1f)
-        val scale = min(1f, (columnHeight - gaps) / natural).coerceAtLeast(MIN_SCALE)
-
-        val monthGap = px(R.dimen.widget_month_gap)
-        val rowWidth =
-            text.emWidth(WidgetStyles.emoji, scale) + monthGap +
-                text.width(data.month, WidgetStyles.labelM, scale)
-        val rowScale =
-            if (rowWidth <= columnWidth) scale
-            else (scale * (columnWidth - monthGap - 1f) / (rowWidth - monthGap)).coerceAtLeast(MIN_SCALE)
-        val totalScale = fit(data.total, WidgetStyles.displayM, scale, columnWidth)
-        val todayScale = fit(data.today, WidgetStyles.caption, scale, columnWidth)
-
-        views.setImageViewBitmap(R.id.widget_emoji, text.emoji(data.emoji, WidgetStyles.emoji, rowScale).bitmap)
-        views.setImageViewBitmap(R.id.widget_month, text.line(data.month, WidgetStyles.labelM, rowScale).bitmap)
-        views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, totalScale).bitmap)
-        views.setImageViewBitmap(R.id.widget_today, text.line(data.today, WidgetStyles.caption, todayScale).bitmap)
-
         tint(views, R.id.widget_card, data.theme, data.light, data.dark) { it.background }
-        tint(views, R.id.widget_month, data.theme, data.light, data.dark) { it.onSoft }
+        if (layout != WidgetLayout.NARROW) {
+            tint(views, R.id.widget_month, data.theme, data.light, data.dark) { it.onSoft }
+            tint(views, R.id.widget_today, data.theme, data.light, data.dark) { it.textSecondary }
+        }
         tint(views, R.id.widget_total, data.theme, data.light, data.dark) { it.textPrimary }
-        tint(views, R.id.widget_today, data.theme, data.light, data.dark) { it.textSecondary }
         tint(views, R.id.widget_add_circle, data.theme, data.light, data.dark) { it.accent }
         tint(views, R.id.widget_add_icon, data.theme, data.light, data.dark) { it.onAccent }
-        return minOf(rowScale, totalScale, todayScale)
+        return Built(views, SizeDrawing(size, layout, fit.scale, fit.hidden))
+    }
+
+    private fun narrow(views: RemoteViews, data: WidgetData.Month, width: Float, height: Float): Fit {
+        val hidden = mutableListOf("month", "today")
+        val heightScale = height / text.lineHeightPx(WidgetStyles.displayM, 1f)
+        val emojiScale = min(1f, height / text.lineHeightPx(WidgetStyles.emoji, 1f)).coerceAtLeast(MIN_SCALE)
+        val emojiWidth = text.emWidth(WidgetStyles.emoji, emojiScale) + px(R.dimen.widget_month_gap)
+        var emoji = true
+        var scale = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width - emojiWidth), heightScale)
+        if (scale < MIN_SCALE) {
+            emoji = false
+            hidden.add("emoji")
+            scale = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width), heightScale)
+        }
+        scale = scale.coerceAtLeast(MIN_SCALE)
+        if (emoji) {
+            views.setImageViewBitmap(
+                R.id.widget_emoji,
+                text.emoji(data.emoji, WidgetStyles.emoji, emojiScale).bitmap,
+            )
+        }
+        views.setViewVisibility(R.id.widget_emoji, if (emoji) View.VISIBLE else View.GONE)
+        views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
+        return Fit(scale, hidden)
+    }
+
+    private fun row(
+        views: RemoteViews,
+        data: WidgetData.Month,
+        width: Float,
+        height: Float,
+        widthDp: Float,
+    ): Fit? {
+        val headingScale = headingScale(data, width)
+        val scale = min(1f, widthScale(data.total, WidgetStyles.displayM, width)).coerceAtLeast(MIN_SCALE)
+        val gap = px(R.dimen.widget_column_gap)
+        val need =
+            text.lineHeightPx(WidgetStyles.labelM, headingScale) + gap +
+                text.lineHeightPx(WidgetStyles.displayM, scale)
+        if (need > height) return null
+
+        val todayGap = px(R.dimen.widget_today_gap)
+        val today =
+            widthDp >= WidgetLayout.TODAY_IN_ROW_FROM_WIDTH_DP &&
+                text.width(data.total, WidgetStyles.displayM, scale) + todayGap +
+                text.width(data.today, WidgetStyles.caption, 1f) <= width
+
+        setHeading(views, data, headingScale)
+        views.setViewVisibility(R.id.widget_heading, View.VISIBLE)
+        views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
+        views.setViewPadding(R.id.widget_total, 0, gap.roundToInt(), 0, 0)
+        if (today) {
+            val lift = text.belowBaselinePx(WidgetStyles.displayM, scale) - text.belowBaselinePx(WidgetStyles.caption, 1f)
+            views.setImageViewBitmap(R.id.widget_today, text.line(data.today, WidgetStyles.caption, 1f).bitmap)
+            views.setViewPadding(R.id.widget_today, 0, 0, 0, max(0f, lift).roundToInt())
+        }
+        views.setViewVisibility(R.id.widget_today, if (today) View.VISIBLE else View.GONE)
+        return Fit(scale, if (today) emptyList() else listOf("today"))
+    }
+
+    private fun tall(views: RemoteViews, data: WidgetData.Month, width: Float, height: Float): Fit {
+        val hidden = mutableListOf<String>()
+        val headingScale = headingScale(data, width)
+        val todayScale = min(1f, widthScale(data.today, WidgetStyles.caption, width)).coerceAtLeast(MIN_SCALE)
+        val totalWidthScale = widthScale(data.total, WidgetStyles.displayM, width)
+        val totalLine = text.lineHeightPx(WidgetStyles.displayM, 1f)
+        val headingHeight = text.lineHeightPx(WidgetStyles.labelM, headingScale)
+        val todayHeight = text.lineHeightPx(WidgetStyles.caption, todayScale)
+        var headingGap = px(R.dimen.widget_column_gap)
+        var todayGap = px(R.dimen.widget_total_gap)
+        var heading = true
+        var today = true
+        fun fixed() =
+            (if (heading) headingHeight + headingGap else 0f) + (if (today) todayGap + todayHeight else 0f)
+
+        val natural = min(1f, totalWidthScale)
+        if (fixed() + totalLine * natural > height) {
+            today = false
+            hidden.add("today")
+        }
+        if (fixed() + totalLine * natural > height) {
+            heading = false
+            hidden.add("month")
+        }
+        val scale = minOf(MAX_GROWTH, totalWidthScale, (height - fixed()) / totalLine).coerceAtLeast(MIN_SCALE)
+
+        var left = height - fixed() - totalLine * scale
+        val maxGap = px(R.dimen.widget_gap_max)
+        val gaps = (if (heading) 1 else 0) + (if (today) 1 else 0)
+        if (left > 0f && heading) {
+            val grown = min(maxGap, headingGap + left / gaps)
+            left -= grown - headingGap
+            headingGap = grown
+        }
+        if (left > 0f && today) {
+            val grown = min(maxGap, todayGap + left)
+            left -= grown - todayGap
+            todayGap = grown
+        }
+
+        if (heading) setHeading(views, data, headingScale)
+        views.setViewVisibility(R.id.widget_heading, if (heading) View.VISIBLE else View.GONE)
+        views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
+        views.setViewPadding(R.id.widget_total, 0, if (heading) headingGap.roundToInt() else 0, 0, 0)
+        if (today) {
+            views.setImageViewBitmap(R.id.widget_today, text.line(data.today, WidgetStyles.caption, todayScale).bitmap)
+            views.setViewPadding(R.id.widget_today, 0, todayGap.roundToInt(), 0, 0)
+        }
+        views.setViewVisibility(R.id.widget_today, if (today) View.VISIBLE else View.GONE)
+        return Fit(scale, hidden)
+    }
+
+    private fun setHeading(views: RemoteViews, data: WidgetData.Month, scale: Float) {
+        views.setImageViewBitmap(R.id.widget_emoji, text.emoji(data.emoji, WidgetStyles.emoji, scale).bitmap)
+        views.setImageViewBitmap(R.id.widget_month, text.line(data.month, WidgetStyles.labelM, scale).bitmap)
+    }
+
+    private fun headingScale(data: WidgetData.Month, width: Float): Float {
+        val monthGap = px(R.dimen.widget_month_gap)
+        val rowWidth =
+            text.emWidth(WidgetStyles.emoji, 1f) + monthGap + text.width(data.month, WidgetStyles.labelM, 1f)
+        if (rowWidth <= width) return 1f
+        return ((width - monthGap - 1f) / (rowWidth - monthGap)).coerceAtLeast(MIN_SCALE)
     }
 
     private fun signedOut(
-        views: RemoteViews,
         size: SizeF,
-        colors: (Int, Boolean) -> Unit,
-    ): Float {
+        layout: WidgetLayout,
+        colors: (RemoteViews, Int, Boolean) -> Unit,
+    ): Built {
+        val frame = frame(layout)
+        val views = RemoteViews(context.packageName, frame.layoutRes)
+        views.setOnClickPendingIntent(R.id.widget_root, link(MONTH_LINK, 0))
         views.setViewVisibility(R.id.widget_month_content, View.GONE)
         views.setViewVisibility(R.id.widget_sign_in_content, View.VISIBLE)
         val label = resources.getString(R.string.widget_sign_in)
         views.setContentDescription(R.id.widget_root, label)
 
         val density = resources.displayMetrics.density
-        val width =
-            (size.width * density - px(R.dimen.widget_padding_start) - px(R.dimen.widget_padding_end))
-                .coerceAtLeast(1f)
-        val height =
-            (size.height * density - px(R.dimen.widget_padding_top) - px(R.dimen.widget_padding_bottom))
-                .coerceAtLeast(1f)
+        val width = (size.width * density - px(frame.start) - px(frame.end)).coerceAtLeast(1f)
+        val height = (size.height * density - px(frame.top) - px(frame.bottom)).coerceAtLeast(1f)
         var scale = 1f
         var lines = text.lines(label, WidgetStyles.titleM, scale, width.toInt())
         while (scale > MIN_SCALE &&
@@ -166,16 +397,13 @@ internal class MonthWidgetViews(private val context: Context) {
             lines = text.lines(label, WidgetStyles.titleM, scale, width.toInt())
         }
         views.setImageViewBitmap(R.id.widget_sign_in, text.paragraph(lines, WidgetStyles.titleM, scale).bitmap)
-        colors(R.id.widget_card, true)
-        colors(R.id.widget_sign_in, false)
-        return scale
+        colors(views, R.id.widget_card, true)
+        colors(views, R.id.widget_sign_in, false)
+        return Built(views, SizeDrawing(size, layout, scale, emptyList()))
     }
 
-    private fun fit(value: String, style: TextStyleSpec, scale: Float, width: Float): Float {
-        val natural = text.width(value, style, scale)
-        if (natural <= width) return scale
-        return (scale * (width - 1f) / natural).coerceAtLeast(MIN_SCALE)
-    }
+    private fun widthScale(value: String, style: TextStyleSpec, width: Float): Float =
+        max(0f, width - 1f) / text.width(value, style, 1f).coerceAtLeast(1f)
 
     private fun tint(
         views: RemoteViews,
@@ -219,6 +447,7 @@ internal class MonthWidgetViews(private val context: Context) {
     private companion object {
         const val COLOR_FILTER = "setColorFilter"
         const val MIN_SCALE = 0.3f
+        const val MAX_GROWTH = 1.6f
         const val SCALE_STEP = 0.05f
     }
 }

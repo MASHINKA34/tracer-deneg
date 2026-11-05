@@ -16,7 +16,8 @@ class MonthWidgetProvider : HomeWidgetProvider() {
         reason =
             when {
                 intent.getBooleanExtra(HomeWidgetPlugin.TRIGGERED_FROM_HOME_WIDGET, false) -> "app"
-                intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE -> "system"
+                intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ->
+                    if (WidgetBoot.firstUpdateSinceBoot(context)) "boot" else "system"
                 else -> intent.action?.substringAfterLast('.') ?: "unknown"
             }
         WidgetLog.debug { "widget broadcast action=${intent.action} reason=$reason" }
@@ -41,7 +42,10 @@ class MonthWidgetProvider : HomeWidgetProvider() {
         newOptions: Bundle,
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        WidgetLog.debug { "widget $appWidgetId options changed → redrawing for the new size" }
+        WidgetLog.debug {
+            "widget $appWidgetId options changed → redrawing for the new size, " +
+                "options=${WidgetSizes.describeOptions(newOptions)}"
+        }
         draw(context, appWidgetManager, appWidgetId, read(HomeWidgetPlugin.getData(context)), "resize")
     }
 
@@ -96,6 +100,7 @@ class MonthWidgetProvider : HomeWidgetProvider() {
         val fontScale = context.resources.configuration.fontScale
         var sizes = "unknown"
         try {
+            WidgetLog.debug { "widget sizes options=${WidgetSizes.describeOptions(manager.getAppWidgetOptions(id))} id=$id" }
             val reported = WidgetSizes.of(manager, id)
             sizes = if (reported.isEmpty()) "unknown" else WidgetSizes.describe(reported)
             if (reported.isEmpty()) {
@@ -112,12 +117,15 @@ class MonthWidgetProvider : HomeWidgetProvider() {
                 )
             }
             manager.updateAppWidget(id, drawing.views)
-            WidgetLog.info(
-                "widget $id drawn reason=$reason ${describe(data)} night=${drawing.night} " +
-                    "size=${WidgetSizes.describe(drawing.sizes)} fontScale=$fontScale " +
-                    "textScale=${"%.2f".format(java.util.Locale.ROOT, drawing.textScale)} " +
-                    "in ${SystemClock.elapsedRealtime() - started}ms",
-            )
+            val elapsed = SystemClock.elapsedRealtime() - started
+            for (drawn in drawing.drawn) {
+                WidgetLog.info(
+                    "widget draw id=$id size=${WidgetSizes.describe(listOf(drawn.size))} " +
+                        "layout=${drawn.layout.key} scale=${"%.2f".format(java.util.Locale.ROOT, drawn.scale)} " +
+                        "reason=$reason ${describe(data)} hidden=${drawn.hidden.ifEmpty { listOf("none") }.joinToString(",")} " +
+                        "night=${drawing.night} fontScale=$fontScale in ${elapsed}ms",
+                )
+            }
         } catch (e: Exception) {
             WidgetLog.error(
                 "widget $id not drawn reason=$reason ${describe(data)} size=$sizes fontScale=$fontScale " +

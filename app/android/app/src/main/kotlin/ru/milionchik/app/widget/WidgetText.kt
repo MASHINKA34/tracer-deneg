@@ -72,6 +72,11 @@ internal class WidgetText(private val context: Context) {
 
     fun emWidth(style: TextStyleSpec, scale: Float): Float = sizePx(style) * scale
 
+    fun belowBaselinePx(style: TextStyleSpec, scale: Float): Float {
+        val lineHeight = lineHeightPx(style, scale)
+        return lineHeight - baseline(paint(style, scale), lineHeight)
+    }
+
     fun emoji(text: String, style: TextStyleSpec, scale: Float): TextLine {
         val paint = paint(style, scale)
         val lineHeight = lineHeightPx(style, scale)
