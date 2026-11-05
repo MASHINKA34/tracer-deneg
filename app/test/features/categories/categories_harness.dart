@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -28,6 +29,7 @@ final class CategoriesHarness {
     bool mockup = true,
     bool lockPresets = false,
     Size size = const Size(360, 800),
+    List<Override> overrides = const [],
   }) async {
     final db = openTestDatabase();
     final fixture = (await tester.runAsync(
@@ -35,7 +37,12 @@ final class CategoriesHarness {
           ? CategoriesFixture.mockup(db, lockPresets: lockPresets)
           : CategoriesFixture.presets(db, lockPresets: lockPresets),
     ))!;
-    final shell = await ShellHarness.start(tester, db: db, size: size);
+    final shell = await ShellHarness.start(
+      tester,
+      db: db,
+      size: size,
+      overrides: overrides,
+    );
     return CategoriesHarness(shell, fixture);
   }
 

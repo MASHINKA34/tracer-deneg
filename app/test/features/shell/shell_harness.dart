@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/app.dart';
@@ -24,6 +25,7 @@ final class ShellHarness {
     double topInset = 0,
     AppDatabase? db,
     DateTime? now,
+    List<Override> overrides = const [],
   }) async {
     final harness = ShellHarness._(tester, db ?? openTestDatabase());
     final previousLevel = Logger.root.level;
@@ -61,6 +63,7 @@ final class ShellHarness {
         harness.db,
         MilionchikApp(today: LocalDate.fromDateTime(now ?? testNow)),
         now: now,
+        overrides: overrides,
       ),
     );
     await tester.pumpAndSettle();

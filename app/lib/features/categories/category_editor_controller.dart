@@ -38,7 +38,7 @@ const String defaultCategoryEmoji = '☕';
 
 const CategoryColor defaultCategoryColor = CategoryColor.green;
 
-enum CategoryField { name, emoji, color }
+enum CategoryField { name, emoji, color, icon }
 
 String categoryFieldNames(List<CategoryField> fields) =>
     fields.isEmpty ? 'none' : fields.map((f) => f.name).join(',');
@@ -51,6 +51,8 @@ final class CategoryDraft {
     this.submitted = false,
     this.busy = false,
     this.colorHex,
+    this.icon,
+    this.iconTouched = false,
   });
 
   final String? name;
@@ -59,6 +61,8 @@ final class CategoryDraft {
   final String? colorHex;
   final bool submitted;
   final bool busy;
+  final String? icon;
+  final bool iconTouched;
 
   String nameOf(Category? original) => name ?? original?.name ?? '';
 
@@ -71,6 +75,8 @@ final class CategoryDraft {
   String? colorHexOf(Category? original) =>
       color != null ? colorHex : original?.colorHex;
 
+  String? iconOf(Category? original) => iconTouched ? icon : original?.icon;
+
   List<CategoryField> changedFields(Category original) => [
     if (name != null && normalizeText(name!) != original.name)
       CategoryField.name,
@@ -78,6 +84,7 @@ final class CategoryDraft {
     if (color != null &&
         (color != original.color || colorHex != original.colorHex))
       CategoryField.color,
+    if (iconTouched && icon != original.icon) CategoryField.icon,
   ];
 
   ValidationError? nameError(Category? original) =>
@@ -100,6 +107,7 @@ final class CategoryDraft {
     bool? submitted,
     bool? busy,
     Object? colorHex = keep,
+    Object? icon = keep,
   }) => CategoryDraft(
     name: name ?? this.name,
     emoji: emoji ?? this.emoji,
@@ -107,6 +115,8 @@ final class CategoryDraft {
     submitted: submitted ?? this.submitted,
     busy: busy ?? this.busy,
     colorHex: identical(colorHex, keep) ? this.colorHex : colorHex as String?,
+    icon: identical(icon, keep) ? this.icon : icon as String?,
+    iconTouched: iconTouched || !identical(icon, keep),
   );
 }
 
@@ -188,6 +198,51 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
     return true;
   }
 
+  void photoSourcePicked(String source) {
+    _log.fine('photo source picked source=$source category=$_target');
+  }
+
+  void photoCancelled(String stage) {
+    _log.fine(
+      'photo cancelled stage=$stage category=$_target, photo stays as it was',
+    );
+  }
+
+  bool setIcon(String icon, {required String from}) {
+    final error = validateCategoryIcon(icon);
+    if (error != null) {
+      _log.warning(
+        'category edit $_target photo from=$from rejected: ${error.code} '
+        'length=${icon.length}, keeping the previous photo',
+      );
+      return false;
+    }
+    if (state.iconTouched && state.icon == icon) {
+      _log.fine('category edit $_target photo from=$from unchanged');
+      return false;
+    }
+    state = state.copyWith(icon: icon);
+    _log.fine(
+      'category edit $_target photo set from=$from '
+      'bytes=${base64Length(icon)}',
+    );
+    return true;
+  }
+
+  bool removeIcon(Category? original) {
+    if (state.iconOf(original) == null) {
+      _log.fine('category edit $_target photo remove ignored: no photo');
+      return false;
+    }
+    final saved = original?.icon != null;
+    state = state.copyWith(icon: null);
+    _log.info(
+      'photo removed category=$_target saved=$saved → emoji is shown '
+      '${saved ? 'after save' : 'again'}',
+    );
+    return true;
+  }
+
   Future<CategorySave> save(Category? original, {String? budgetId}) async {
     final draft = state;
     if (draft.busy) {
@@ -222,7 +277,12 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
       return CategorySave.invalid;
     }
     final changed = original == null
-        ? CategoryField.values
+        ? [
+            CategoryField.name,
+            CategoryField.emoji,
+            CategoryField.color,
+            if (draft.iconOf(null) != null) CategoryField.icon,
+          ]
         : draft.changedFields(original);
     if (changed.isEmpty) {
       _log.fine(
@@ -250,31 +310,42 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
           emoji: draft.emojiOf(null),
           color: draft.colorOf(null),
           colorHex: draft.colorHexOf(null),
+          icon: draft.iconOf(null),
         );
         final hex = created.colorHex;
+        final icon = created.icon;
         _log.info(
           'category created id=${created.id} budgetId=${created.budgetId} '
           'order=${created.sortOrder} color=${created.color?.name}'
-          '${hex == null ? '' : ' colorHex=$hex'} '
+          '${hex == null ? '' : ' colorHex=$hex'}'
+          '${icon == null ? '' : ' photo bytes=${base64Length(icon)}'} '
           'in ${sw.elapsedMilliseconds}ms',
         );
       } else {
         final colorChanged = changed.contains(CategoryField.color);
+        final iconChanged = changed.contains(CategoryField.icon);
         final updated = await repo.update(
           original.id,
           name: changed.contains(CategoryField.name) ? draft.name : null,
           emoji: changed.contains(CategoryField.emoji) ? draft.emoji : null,
           color: colorChanged ? draft.color : null,
           colorHex: colorChanged ? draft.colorHex : keep,
+          icon: iconChanged ? draft.icon : keep,
         );
         final hexNote =
             colorChanged &&
                 (draft.colorHex != null || original.colorHex != null)
             ? ' colorHex=${updated.colorHex ?? 'cleared'}'
             : '';
+        final updatedIcon = updated.icon;
+        final iconNote = !iconChanged
+            ? ''
+            : updatedIcon == null
+            ? ' photo=cleared'
+            : ' photo bytes=${base64Length(updatedIcon)}';
         _log.info(
           'category updated id=${updated.id} budgetId=${updated.budgetId} '
-          'fields=$names$hexNote in ${sw.elapsedMilliseconds}ms',
+          'fields=$names$hexNote$iconNote in ${sw.elapsedMilliseconds}ms',
         );
       }
       if (ref.mounted) state = const CategoryDraft();
@@ -434,6 +505,15 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
       return CategoryDelete.failed;
     }
   }
+}
+
+int base64Length(String value) {
+  final padding = value.endsWith('==')
+      ? 2
+      : value.endsWith('=')
+      ? 1
+      : 0;
+  return value.length * 3 ~/ 4 - padding;
 }
 
 String clipForLog(String value) {

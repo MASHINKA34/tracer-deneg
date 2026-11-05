@@ -12,6 +12,7 @@ import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
+import '../../ui/components/category_icon.dart';
 import '../../ui/components/dialog.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/components/snackbar.dart';
@@ -25,6 +26,8 @@ import 'categories_top_bar.dart';
 import 'category_color_sheet.dart';
 import 'category_editor_controller.dart';
 import 'category_emoji_sheet.dart';
+import 'category_photo_screen.dart';
+import 'category_photo_sheet.dart';
 
 final _log = Logger('categories');
 
@@ -192,6 +195,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
             if (draft.name != null) CategoryField.name,
             if (draft.emoji != null) CategoryField.emoji,
             if (draft.color != null) CategoryField.color,
+            if (draft.iconTouched && draft.icon != null) CategoryField.icon,
           ]
         : draft.changedFields(original);
     if (changed.isEmpty) return;
@@ -207,6 +211,64 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final emoji = await showCategoryEmojiSheet(context);
     if (!mounted || emoji == null) return;
     _controller.setEmoji(emoji, from: 'keyboard');
+  }
+
+  Future<void> _pickPhoto(Category? original) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final l10n = AppLocalizations.of(context);
+    final hasPhoto =
+        ref.read(categoryEditorControllerProvider(_id)).iconOf(original) !=
+        null;
+    _log.fine(
+      'category edit $_target photo tile tap → photo sheet '
+      'hasPhoto=$hasPhoto',
+    );
+    final choice = await showCategoryPhotoSheet(context, hasPhoto: hasPhoto);
+    if (!mounted) return;
+    switch (choice) {
+      case null:
+        _controller.photoCancelled('sheet');
+        return;
+      case CategoryPhotoChoice.remove:
+        _controller.removeIcon(original);
+        return;
+      case CategoryPhotoChoice.gallery || CategoryPhotoChoice.camera:
+        _controller.photoSourcePicked(choice.name);
+    }
+    final PickedPhoto? picked;
+    try {
+      picked = await pickCategoryPhoto(ref.read(imagePickerProvider), choice);
+    } on PhotoPickFailed {
+      if (mounted) showAppSnackbar(context, text: l10n.categoryPhotoOpenFailed);
+      return;
+    }
+    if (!mounted) return;
+    if (picked == null) {
+      _controller.photoCancelled('picker');
+      return;
+    }
+    final draft = ref.read(categoryEditorControllerProvider(_id));
+    final name = normalizeText(draft.nameOf(original));
+    final result = await context.push<CategoryPhotoResult>(
+      AppRoutes.categoryPhoto,
+      extra: CategoryPhotoRequest(
+        bytes: picked.bytes,
+        source: picked.source,
+        name: name.isEmpty ? l10n.categoryTitle : name,
+        color: draft.colorOf(original),
+        colorHex: draft.colorHexOf(original),
+        target: _target,
+      ),
+    );
+    if (!mounted) return;
+    switch (result) {
+      case CategoryPhotoPicked(:final icon):
+        _controller.setIcon(icon, from: picked.source);
+      case CategoryPhotoFailed():
+        break;
+      case null:
+        _controller.photoCancelled('crop');
+    }
   }
 
   Future<void> _pickCustomColor(Category? original) async {
@@ -380,6 +442,8 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final emoji = draft.emojiOf(original);
     final color = draft.colorOf(original);
     final colorHex = draft.colorHexOf(original);
+    final icon = draft.iconOf(original);
+    final photoKey = 'draft:${_id ?? 'new'}';
     final error = draft.visibleNameError(original);
     final canSave = !draft.busy && _deleting == null;
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -396,7 +460,13 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
-            child: _Preview(emoji: emoji, color: color, colorHex: colorHex),
+            child: _Preview(
+              emoji: emoji,
+              color: color,
+              colorHex: colorHex,
+              icon: icon,
+              photoKey: photoKey,
+            ),
           ),
           const SizedBox(height: 16),
           Padding(
@@ -439,6 +509,14 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
                 color: color,
                 colorHex: colorHex,
                 onTap: _pickOther,
+              ),
+              _PhotoCell(
+                emoji: emoji,
+                icon: icon,
+                photoKey: photoKey,
+                color: color,
+                colorHex: colorHex,
+                onTap: () => _pickPhoto(original),
               ),
             ],
           ),
@@ -501,11 +579,15 @@ class _Preview extends StatelessWidget {
     required this.emoji,
     required this.color,
     required this.colorHex,
+    required this.icon,
+    required this.photoKey,
   });
 
   final String emoji;
   final CategoryColor color;
   final String? colorHex;
+  final String? icon;
+  final String photoKey;
 
   @override
   Widget build(BuildContext context) {
@@ -519,10 +601,13 @@ class _Preview extends StatelessWidget {
           color: colors.categorySoft(color, hex: colorHex),
           borderRadius: BorderRadius.circular(RadiusTokens.lg),
         ),
-        child: Text(
-          emoji,
-          style: AppText.displayL.copyWith(color: colors.textPrimary),
-          textScaler: TextScaler.noScaling,
+        child: CategoryIcon(
+          emoji: emoji,
+          icon: icon,
+          categoryId: photoKey,
+          size: 72,
+          radius: RadiusTokens.lg,
+          emojiStyle: AppText.displayL.copyWith(color: colors.textPrimary),
         ),
       ),
     );
@@ -580,6 +665,78 @@ class _EmojiCell extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoCell extends StatelessWidget {
+  const _PhotoCell({
+    required this.emoji,
+    required this.icon,
+    required this.photoKey,
+    required this.color,
+    required this.colorHex,
+    required this.onTap,
+  });
+
+  final String emoji;
+  final String? icon;
+  final String photoKey;
+  final CategoryColor color;
+  final String? colorHex;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    final mood = context.mood;
+    final radius = BorderRadius.circular(RadiusTokens.sm);
+    final selected = icon != null;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: l10n.categoryPhotoTile,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: TapTarget(
+        child: Material(
+          color: selected
+              ? colors.categorySoft(color, hex: colorHex)
+              : colors.bgSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: selected
+                ? BorderSide(color: mood.accentStrong, width: 2)
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox.square(
+            dimension: _emojiCell,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: CategoryIcon(
+                    emoji: selected ? emoji : photoTileEmoji,
+                    icon: icon,
+                    categoryId: photoKey,
+                    size: _emojiCell,
+                    radius: RadiusTokens.sm,
+                    emojiStyle: AppText.titleM.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(onTap: onTap),
+                ),
+              ],
             ),
           ),
         ),

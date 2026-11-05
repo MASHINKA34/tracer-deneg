@@ -13,6 +13,7 @@ import '../features/budgets/join_budget_screen.dart';
 import '../features/budgets/new_budget_screen.dart';
 import '../features/categories/categories_screen.dart';
 import '../features/categories/category_editor_screen.dart';
+import '../features/categories/category_photo_screen.dart';
 import '../features/expense/edit_expense_screen.dart';
 import '../features/expense/new_expense_screen.dart';
 import '../features/export/export_screen.dart';
@@ -53,6 +54,7 @@ abstract final class AppRoutes {
   static const String search = '/search';
   static const String categories = '/categories';
   static const String newCategory = '/categories/new';
+  static const String categoryPhoto = '/categories/photo';
   static const String category = '/categories/:id';
   static const String export = '/export';
   static const String catalog = '/catalog';
@@ -69,6 +71,7 @@ abstract final class AppRoutes {
   static const String expenseName = 'expense';
   static const String categoriesName = 'categories';
   static const String newCategoryName = 'newCategory';
+  static const String categoryPhotoName = 'categoryPhoto';
   static const String categoryName = 'category';
   static const String exportName = 'export';
   static const String newRecurringName = 'newRecurring';
@@ -357,6 +360,19 @@ GoRouter buildRouter({
             parentNavigatorKey: rootKey,
             builder: (context, state) =>
                 const AppFrame(child: CategoryEditorScreen()),
+          ),
+          GoRoute(
+            path: 'photo',
+            name: AppRoutes.categoryPhotoName,
+            parentNavigatorKey: rootKey,
+            builder: (context, state) => AppFrame(
+              child: CategoryPhotoScreen(
+                request: switch (state.extra) {
+                  final CategoryPhotoRequest request => request,
+                  _ => null,
+                },
+              ),
+            ),
           ),
           GoRoute(
             path: ':id',

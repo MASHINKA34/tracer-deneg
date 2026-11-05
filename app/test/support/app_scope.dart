@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/core/clock.dart';
 import 'package:milionchik/data/current_user.dart';
@@ -30,11 +31,16 @@ BudgetsRepository testBudgets(AppDatabase db) => DriftBudgetsRepository(
 
 final DateTime testNow = DateTime(2026, 10, 19, 18, 40);
 
-Widget withDatabase(AppDatabase db, Widget child, {DateTime? now}) =>
-    ProviderScope(
-      overrides: [
-        appDatabaseProvider.overrideWithValue(db),
-        clockProvider.overrideWithValue(Clock(now: () => now ?? testNow)),
-      ],
-      child: child,
-    );
+Widget withDatabase(
+  AppDatabase db,
+  Widget child, {
+  DateTime? now,
+  List<Override> overrides = const [],
+}) => ProviderScope(
+  overrides: [
+    appDatabaseProvider.overrideWithValue(db),
+    clockProvider.overrideWithValue(Clock(now: () => now ?? testNow)),
+    ...overrides,
+  ],
+  child: child,
+);
