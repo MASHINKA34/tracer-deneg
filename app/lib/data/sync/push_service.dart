@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
@@ -8,6 +10,47 @@ import '../repositories/outbox_queue.dart';
 import 'pull_service.dart';
 
 final _log = Logger('sync');
+
+const int maxPushBatchBytes = 512 * 1024;
+
+final class PushBatch {
+  const PushBatch({
+    required this.request,
+    required this.pending,
+    required this.bytes,
+  });
+
+  final SyncPushRequest request;
+  final List<PendingChange> pending;
+  final int bytes;
+}
+
+int _jsonBytes(Object? json) => utf8.encode(jsonEncode(json)).length;
+
+PushBatch pushBatchOf(
+  List<PendingChange> due, {
+  required String batchId,
+  int maxBytes = maxPushBatchBytes,
+}) {
+  var bytes = _jsonBytes(
+    SyncPushRequest(batchId: batchId, changes: const []).toJson(),
+  );
+  final taken = <PendingChange>[];
+  for (final p in due) {
+    final size = _jsonBytes(p.change.toJson()) + (taken.isEmpty ? 0 : 1);
+    if (taken.isNotEmpty && bytes + size > maxBytes) break;
+    taken.add(p);
+    bytes += size;
+  }
+  return PushBatch(
+    request: SyncPushRequest(
+      batchId: batchId,
+      changes: [for (final p in taken) p.change],
+    ),
+    pending: taken,
+    bytes: bytes,
+  );
+}
 
 final class PushRejected {
   const PushRejected({
@@ -230,18 +273,31 @@ class PushService {
       );
       _inflight = null;
     }
-    final fresh = _InFlight(
-      SyncPushRequest(
-        batchId: _newBatchId(),
-        changes: [for (final p in due) p.change],
-      ),
-      due,
-    );
+    final cut = pushBatchOf(due, batchId: _newBatchId());
+    final fresh = _InFlight(cut.request, cut.pending);
     _inflight = fresh;
+    final batchId = fresh.request.batchId;
     _log.fine(
-      'push batch=$batch trigger=$trigger batchId=${fresh.request.batchId} '
-      'changes=${due.length} ${_entities(due)}',
+      'push batch=$batch trigger=$trigger batchId=$batchId '
+      'changes=${cut.pending.length} bytes=${cut.bytes} '
+      '${_entities(cut.pending)}',
     );
+    if (cut.pending.length < due.length) {
+      _log.fine(
+        'push batch=$batch trigger=$trigger batchId=$batchId '
+        'changes=${cut.pending.length} of ${due.length} due '
+        'bytes=${cut.bytes} cut by size limit=$maxPushBatchBytes → the rest '
+        'goes in the next batch',
+      );
+    }
+    if (cut.bytes > maxPushBatchBytes) {
+      final single = cut.pending.single.change;
+      _log.warning(
+        'push batch=$batch batchId=$batchId: one change '
+        '${single.entity.name} id=${single.id} is ${cut.bytes} bytes, over '
+        'the size limit $maxPushBatchBytes → sent alone',
+      );
+    }
     return fresh;
   }
 
