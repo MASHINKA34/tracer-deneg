@@ -15,6 +15,7 @@ export 'src/holidays/holidays.dart';
 export 'src/holidays/mood.dart';
 export 'src/ids/ids.dart';
 export 'src/models/api_error.dart';
+export 'src/models/app_version.dart';
 export 'src/models/budget.dart';
 export 'src/models/category.dart';
 export 'src/models/client_error_report.dart';

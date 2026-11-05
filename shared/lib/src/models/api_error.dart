@@ -39,7 +39,9 @@ enum ApiErrorCode {
   payloadTooLarge('payload_too_large'),
 
   /// Внутренняя ошибка сервера (в ответе есть rid).
-  internalError('internal_error');
+  internalError('internal_error'),
+
+  upgradeRequired('upgrade_required');
 
   const ApiErrorCode(this.code);
 
