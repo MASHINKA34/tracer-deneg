@@ -186,6 +186,29 @@ void main() {
     expect(warnings().single, contains('→ emoji shown'));
   });
 
+  testWidgets('битый base64 - в warn тип, message и offset ошибки, длина '
+      'и id одной строкой, без кусков самой строки', (tester) async {
+    const icon = '/9j/4AAQSkZJRgABAQAAAQABAAD!SECRETBASE64PAYLOAD';
+    await _pump(
+      tester,
+      const CategoryIcon(emoji: '🐱', icon: icon, categoryId: 'c1', size: 40),
+    );
+
+    final line = warnings().single;
+    expect(line, isNot(contains('\n')));
+    expect(line, isNot(contains('SECRETBASE64PAYLOAD')));
+    expect(line, isNot(contains('/9j/4AAQ')));
+    expect(line, isNot(contains('^')));
+    expect(
+      line,
+      endsWith(
+        'category icon decode failed id=c1: base64 FormatException '
+        'message="Invalid character" offset=27 length=${icon.length} '
+        '→ emoji shown',
+      ),
+    );
+  });
+
   testWidgets('base64 не картинки - кодек падает, вместо фото эмодзи '
       'и warn', (tester) async {
     await _pump(

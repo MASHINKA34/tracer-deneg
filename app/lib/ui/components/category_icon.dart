@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
-import 'package:shared/shared.dart' show Category, describeError;
+import 'package:shared/shared.dart' show Category;
+
+import '../../core/logging/log_secrets.dart';
 
 final _log = Logger('categories');
 
@@ -49,7 +51,8 @@ final class CategoryIconCache {
       entry.reported = true;
       _log.warning(
         'category icon decode failed id=$categoryId: base64 '
-        '${describeError(failure)} length=${icon.length} → emoji shown',
+        '${describeErrorWithoutData(failure)} length=${icon.length} '
+        '→ emoji shown',
       );
     } else if (cached != null) {
       _log.fine(
@@ -66,7 +69,7 @@ final class CategoryIconCache {
     entry.reported = true;
     _log.warning(
       'category icon decode failed id=$categoryId: image '
-      '${describeError(error)} bytes=${entry.bytes?.length ?? 0} '
+      '${describeErrorWithoutData(error)} bytes=${entry.bytes?.length ?? 0} '
       '→ emoji shown',
     );
   }

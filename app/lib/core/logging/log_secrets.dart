@@ -88,3 +88,13 @@ LogSecretsCheck maskLeakedSecrets(String text) {
   });
   return LogSecretsCheck(result, Map.unmodifiable(found));
 }
+
+final RegExp _lineBreak = RegExp(r'[\r\n]');
+
+String firstLogLine(String text) => text.split(_lineBreak).first.trimRight();
+
+String describeErrorWithoutData(Object error) => switch (error) {
+  FormatException(:final message, :final offset) =>
+    'FormatException ${formatContext({'message': firstLogLine(message), 'offset': offset})}',
+  _ => firstLogLine(describeError(error)),
+};

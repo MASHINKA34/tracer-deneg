@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:shared/shared.dart' show categoryIconMaxBytes;
 
+import '../../core/logging/log_secrets.dart';
+
 const int categoryPhotoSize = 192;
 
 const int categoryPhotoWorkSide = 1024;
@@ -154,7 +156,9 @@ PreparedPhoto prepareCategoryPhoto(Uint8List bytes) {
         decoded = decoder.decode(bytes);
     }
   } on img.ImageException catch (e) {
-    throw PhotoDecodeException('${format.name} decode failed: ${e.message}');
+    throw PhotoDecodeException(
+      '${format.name} decode failed: ${describeErrorWithoutData(e)}',
+    );
   }
   if (decoded == null || decoded.width <= 0 || decoded.height <= 0) {
     throw PhotoDecodeException('${format.name} decoded to nothing');

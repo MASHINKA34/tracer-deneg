@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -47,6 +48,18 @@ PhotoEncodeRequest _center(PreparedPhoto photo, {int? maxBytes}) {
 }
 
 img.Image _decoded(Uint8List bytes) => img.decodeImage(bytes)!;
+
+Uint8List _exrWithType(String type) {
+  final value = latin1.encode('$type\x00');
+  final size = ByteData(4)..setUint32(0, value.length, Endian.little);
+  return (BytesBuilder()
+        ..add(const [0x76, 0x2F, 0x31, 0x01, 2, 0, 0, 0])
+        ..add(latin1.encode('type\x00string\x00'))
+        ..add(size.buffer.asUint8List())
+        ..add(value)
+        ..addByte(0))
+      .toBytes();
+}
 
 void main() {
   group('jpegDecodeScale', () {
@@ -103,6 +116,24 @@ void main() {
           Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]),
         ),
         throwsA(isA<PhotoDecodeException>()),
+      );
+    });
+
+    test('ImageException с переводом строки в сообщении - причина одной '
+        'строкой, без того, что в файле после перевода', () {
+      expect(
+        () => prepareCategoryPhoto(_exrWithType('deep\nSECRETPAYLOAD')),
+        throwsA(
+          isA<PhotoDecodeException>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              startsWith('exr decode failed: ImageException: EXR Invalid type'),
+              isNot(contains('\n')),
+              isNot(contains('SECRETPAYLOAD')),
+            ),
+          ),
+        ),
       );
     });
   });
