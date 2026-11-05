@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
@@ -18,6 +20,7 @@ import '../../ui/components/category_badge.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/components/list_row.dart';
 import '../../ui/components/snackbar.dart';
+import '../../ui/components/tap_target.dart';
 import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
@@ -84,7 +87,7 @@ void _logUnavailable<T>(
   }
 }
 
-enum ProfileStub { budget, createBudget, joinBudget, holidays, reminders }
+enum ProfileStub { createBudget, joinBudget, holidays, reminders }
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -227,21 +230,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ),
   );
 
-  void _stub(ProfileStub stub, {String details = ''}) {
-    _log.fine(
-      'profile ${stub.name} tap$details: not in the app yet → '
-      '"soon" snackbar',
+  Future<void> _selectBudget(Budget budget) async {
+    final current = ref.read(selectedBudgetIdProvider).value;
+    if (budget.id == current) {
+      _log.fine('budget row tapped id=${budget.id}: already current');
+      return;
+    }
+    _log.info(
+      'budget row tapped id=${budget.id} kind=${budget.kind.name} → select',
     );
-    showAppSnackbar(
-      context,
-      text: AppLocalizations.of(context).profileSoonSnackbar,
-      margin: const EdgeInsets.fromLTRB(
-        expenseSnackbarSide,
-        0,
-        expenseSnackbarSide,
-        expenseSnackbarAboveAnchor,
-      ),
-    );
+    final failed = AppLocalizations.of(context).budgetSwitcherFailed;
+    try {
+      await ref
+          .read(budgetSelectionProvider.notifier)
+          .select(budget.id, from: current, by: 'profile');
+    } catch (e) {
+      _log.warning(
+        'budget row id=${budget.id} not made current (${e.runtimeType}) → '
+        'snackbar, budgetId=${current ?? '-'} stays current',
+      );
+      if (mounted) _showSnackbar(failed);
+    }
+  }
+
+  void _openBudget(Budget budget) {
+    _log.info('budget chevron tapped id=${budget.id} → budget screen');
+    context.push(AppRoutes.budgetOf(budget.id));
   }
 
   @override
@@ -301,14 +315,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _Budgets(
                       selectedId: selectedId,
                       profiles: profiles.value ?? const {},
-                      onStub: _stub,
+                      onSelect: _selectBudget,
                       onCreate: () =>
                           _push('create budget', AppRoutes.newBudget),
                       onJoin: () => _push('join budget', AppRoutes.joinBudget),
-                      onOpen: (budget) => _push(
-                        'budget budgetId=${budget.id}',
-                        AppRoutes.budgetOf(budget.id),
-                      ),
+                      onOpen: _openBudget,
                     ),
                     const SizedBox(height: 12),
                     ProfileSectionHead(title: l10n.profileSettings),
@@ -434,7 +445,7 @@ class _Budgets extends ConsumerWidget {
   const _Budgets({
     required this.selectedId,
     required this.profiles,
-    required this.onStub,
+    required this.onSelect,
     required this.onCreate,
     required this.onJoin,
     required this.onOpen,
@@ -442,7 +453,7 @@ class _Budgets extends ConsumerWidget {
 
   final String? selectedId;
   final Map<String, MemberProfile> profiles;
-  final void Function(ProfileStub stub, {String details}) onStub;
+  final ValueChanged<Budget> onSelect;
   final VoidCallback onCreate;
   final VoidCallback onJoin;
   final ValueChanged<Budget> onOpen;
@@ -477,13 +488,8 @@ class _Budgets extends ConsumerWidget {
                 budget: budget,
                 open: budget.id == selectedId,
                 profiles: profiles,
-                onTap: () => budget.kind == BudgetKind.shared
-                    ? onOpen(budget)
-                    : onStub(
-                        ProfileStub.budget,
-                        details:
-                            ' budgetId=${budget.id} kind=${budget.kind.name}',
-                      ),
+                onTap: () => onSelect(budget),
+                onOpen: () => onOpen(budget),
               ),
             ProfileBudgetRow(
               leading: ProfileIconBox(
@@ -519,12 +525,14 @@ class _BudgetRow extends ConsumerWidget {
     required this.open,
     required this.profiles,
     required this.onTap,
+    required this.onOpen,
   });
 
   final Budget budget;
   final bool open;
   final Map<String, MemberProfile> profiles;
   final VoidCallback onTap;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -541,26 +549,105 @@ class _BudgetRow extends ConsumerWidget {
         ? ref.watch(budgetMembersProvider(budget.id)).value ??
               const <BudgetMember>[]
         : const <BudgetMember>[];
-    Widget? trailing;
-    if (open) {
-      trailing = const ProfileSelectedMark();
-    } else if (list.isNotEmpty) {
-      trailing = ProfileMemberAvatars(members: list, profiles: profiles);
-    }
-    return ProfileBudgetRow(
-      leading: CategoryBadge(
-        emoji: budget.emoji,
-        color: profileBudgetColor(budget),
-      ),
-      title: profileBudgetName(l10n, budget),
-      subtitle: profileBudgetDetails(
-        l10n,
-        budget,
-        members: list.length,
-        open: open,
-      ),
-      trailing: trailing,
-      onTap: onTap,
+    final title = profileBudgetName(l10n, budget);
+    final subtitle = profileBudgetDetails(
+      l10n,
+      budget,
+      members: list.length,
+      open: open,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final avatars =
+            list.isNotEmpty &&
+                _avatarsFit(
+                  context,
+                  constraints.maxWidth,
+                  title,
+                  subtitle,
+                  list.length,
+                )
+            ? ProfileMemberAvatars(members: list, profiles: profiles)
+            : null;
+        Widget? trailing;
+        if (avatars != null && open) {
+          trailing = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              avatars,
+              const SizedBox(width: _gap),
+              const ProfileSelectedMark(),
+            ],
+          );
+        } else if (open) {
+          trailing = const ProfileSelectedMark();
+        } else {
+          trailing = avatars;
+        }
+        return ProfileBudgetRow(
+          leading: CategoryBadge(
+            emoji: budget.emoji,
+            color: profileBudgetColor(budget),
+          ),
+          title: title,
+          titleMaxLines: 2,
+          subtitle: subtitle,
+          trailing: trailing,
+          action: shared
+              ? _OpenBudgetButton(
+                  label: l10n.a11yOpenBudget(budget.name),
+                  onTap: onOpen,
+                )
+              : null,
+          onTap: onTap,
+        );
+      },
     );
   }
+
+  static const double _gap = 12;
+
+  bool _avatarsFit(
+    BuildContext context,
+    double width,
+    String title,
+    String subtitle,
+    int members,
+  ) {
+    final mark = open ? _gap + ProfileSelectedMark.size : 0;
+    final text = ProfileBudgetRow.textWidth(
+      width,
+      leading: CategoryBadge.size,
+      trailing: ProfileMemberAvatars.widthOf(members) + mark,
+      action: budget.kind == BudgetKind.shared ? kMinTapTarget : 0,
+    );
+    final widest = math.max(
+      FittingText.widestWord(context, title, AppText.labelM),
+      FittingText.widestWord(context, subtitle, AppText.caption),
+    );
+    return widest <= text;
+  }
+}
+
+class _OpenBudgetButton extends StatelessWidget {
+  const _OpenBudgetButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: const SizedBox.square(
+        dimension: kMinTapTarget,
+        child: Center(child: ProfileChevron()),
+      ),
+    ),
+  );
 }

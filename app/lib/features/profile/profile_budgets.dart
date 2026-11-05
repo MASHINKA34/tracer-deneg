@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared/shared.dart';
 
@@ -98,33 +100,60 @@ class ProfileBudgetRow extends StatelessWidget {
     required this.leading,
     required this.title,
     this.titleColor,
+    this.titleMaxLines,
     this.subtitle,
     this.trailing,
+    this.action,
     required this.onTap,
   });
 
   final Widget leading;
   final String title;
   final Color? titleColor;
+  final int? titleMaxLines;
   final String? subtitle;
   final Widget? trailing;
+  final Widget? action;
   final VoidCallback onTap;
+
+  static const double _inset = 14;
+  static const double _gap = 12;
+  static const double _actionInset = 2;
+
+  static double textWidth(
+    double width, {
+    required double leading,
+    double trailing = 0,
+    double action = 0,
+  }) =>
+      width -
+      _inset -
+      leading -
+      _gap -
+      (trailing > 0 ? _gap + trailing : 0) -
+      (action > 0 ? action + _actionInset : _inset);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final subtitle = this.subtitle;
     final trailing = this.trailing;
-    return InkWell(
+    final action = this.action;
+    final content = InkWell(
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: EdgeInsets.fromLTRB(
+            _inset,
+            10,
+            action == null ? _inset : 0,
+            10,
+          ),
           child: Row(
             children: [
               leading,
-              const SizedBox(width: 12),
+              const SizedBox(width: _gap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,6 +161,10 @@ class ProfileBudgetRow extends StatelessWidget {
                   children: [
                     FittingText(
                       title,
+                      maxLines: titleMaxLines,
+                      overflow: titleMaxLines == null
+                          ? null
+                          : TextOverflow.ellipsis,
                       style: AppText.labelM.copyWith(
                         color: titleColor ?? colors.textPrimary,
                       ),
@@ -148,11 +181,19 @@ class ProfileBudgetRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 12), trailing],
+              if (trailing != null) ...[const SizedBox(width: _gap), trailing],
             ],
           ),
         ),
       ),
+    );
+    if (action == null) return content;
+    return Row(
+      children: [
+        Expanded(child: content),
+        action,
+        const SizedBox(width: _actionInset),
+      ],
     );
   }
 }
@@ -185,9 +226,11 @@ class ProfileIconBox extends StatelessWidget {
 class ProfileSelectedMark extends StatelessWidget {
   const ProfileSelectedMark({super.key});
 
+  static const double size = 28;
+
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 28,
+    dimension: size,
     child: Center(
       child: AppIcon(
         AppIcons.check,
@@ -230,6 +273,11 @@ class ProfileMemberAvatars extends StatelessWidget {
   static const double _step = 16;
   static const double _ring = 2;
 
+  static double widthOf(int members) {
+    final shown = math.min(members, profileAvatarsShown);
+    return shown <= 0 ? 0 : _size + _step * (shown - 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final shown = members.take(profileAvatarsShown).toList();
@@ -237,7 +285,7 @@ class ProfileMemberAvatars extends StatelessWidget {
     final surface = ring ?? context.colors.bgSurface;
     return ExcludeSemantics(
       child: SizedBox(
-        width: _size + _step * (shown.length - 1),
+        width: widthOf(shown.length),
         height: _size,
         child: Stack(
           clipBehavior: Clip.hardEdge,

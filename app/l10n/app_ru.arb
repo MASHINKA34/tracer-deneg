@@ -1607,6 +1607,13 @@
       "details": { "type": "String" }
     }
   },
+  "a11yOpenBudget": "Открыть бюджет {budget}",
+  "@a11yOpenBudget": {
+    "description": "Профиль (47:13952): подпись для TalkBack у «›» справа в строке общего бюджета - открывает экран бюджета; budget - название бюджета",
+    "placeholders": {
+      "budget": { "type": "String" }
+    }
+  },
   "profileCreateBudget": "Создать общий бюджет",
   "@profileCreateBudget": { "description": "Профиль (47:13952): строка под списком бюджетов" },
   "profileCreateBudgetHint": "Позови близких вести траты вместе",

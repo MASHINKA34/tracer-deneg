@@ -296,7 +296,7 @@ Future<ProfileHarness> openBudgetScreen(
     overrides: overrides,
   );
   await h.openProfile();
-  await h.tap(find.text('Семья').last);
+  await h.tap(find.bySemanticsLabel('Открыть бюджет Семья'));
   expect(find.byType(BudgetScreen), findsOneWidget);
   return h;
 }

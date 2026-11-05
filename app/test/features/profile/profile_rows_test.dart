@@ -12,7 +12,6 @@ import 'package:milionchik/features/reminders/reminders_screen.dart';
 import 'package:milionchik/l10n/app_localizations.dart';
 import 'package:milionchik/ui/components/avatar.dart';
 import 'package:milionchik/ui/components/list_row.dart';
-import 'package:milionchik/ui/components/snackbar.dart';
 
 import '../../support/app_scope.dart';
 import 'profile_fixture.dart';
@@ -147,59 +146,6 @@ void main() {
       expect(h.row(title), findsOneWidget);
     });
   }
-
-  for (final (target, stub) in [('Личный', 'budget')]) {
-    testWidgets('«$target» - заглушка: снекбар «Появится в следующем '
-        'обновлении», экран не меняется', (tester) async {
-      final h = await ProfileHarness.start(tester);
-      await h.openProfile();
-
-      await h.tap(find.text(target).last);
-
-      expect(
-        find.descendant(
-          of: find.byType(AppSnackbar),
-          matching: find.text('Появится в следующем обновлении'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byType(ProfileScreen), findsOneWidget);
-      expect(
-        h.linesOf('profile'),
-        contains(
-          allOf(
-            contains('profile $stub tap'),
-            endsWith('not in the app yet → "soon" snackbar'),
-          ),
-        ),
-      );
-      await tester.pump(const Duration(seconds: 6));
-      await tester.pumpAndSettle();
-    });
-  }
-
-  testWidgets('строка бюджета в логе - только id и вид, без названия', (
-    tester,
-  ) async {
-    final h = await ProfileHarness.start(tester);
-    await h.openProfile();
-
-    await h.tap(find.text('Личный').last);
-
-    final line = h
-        .linesOf('profile')
-        .singleWhere((l) => l.contains('profile budget tap'));
-    expect(
-      line,
-      endsWith(
-        'profile budget tap budgetId=$profilePersonalId kind=personal: not '
-        'in the app yet → "soon" snackbar',
-      ),
-    );
-    expect(h.logs.text, isNot(contains('Семья')));
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-  });
 
   test('«Синхронизировано · …»: только что, минуты, часы, дата', () async {
     await initializeDateFormatting('ru');

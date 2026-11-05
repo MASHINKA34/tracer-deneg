@@ -40,7 +40,7 @@ Future<ProfileHarness> _openFamily(
     settings: settings,
   );
   await h.openProfile();
-  await h.tap(find.text('Семья').last);
+  await h.tap(find.bySemanticsLabel('Открыть бюджет Семья'));
   expect(find.byType(BudgetScreen), findsOneWidget);
   return h;
 }
