@@ -152,7 +152,11 @@ class _CategoryPhoto extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cache = ref.watch(categoryIconCacheProvider);
     final bytes = cache.bytesOf(categoryId, icon);
-    if (bytes == null) return fallback;
+    final centered = SizedBox.square(
+      dimension: size,
+      child: Center(child: fallback),
+    );
+    if (bytes == null) return centered;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: Image.memory(
@@ -165,10 +169,7 @@ class _CategoryPhoto extends ConsumerWidget {
         excludeFromSemantics: true,
         errorBuilder: (context, error, stackTrace) {
           cache.reportBroken(categoryId, icon, error);
-          return SizedBox.square(
-            dimension: size,
-            child: Center(child: fallback),
-          );
+          return centered;
         },
       ),
     );

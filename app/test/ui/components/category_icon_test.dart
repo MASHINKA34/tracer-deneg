@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import 'package:milionchik/ui/components/category_badge.dart';
 import 'package:milionchik/ui/components/category_icon.dart';
 import 'package:milionchik/ui/components/category_tile.dart';
+import 'package:milionchik/ui/components/chip.dart';
 import 'package:milionchik/ui/components/expense_row.dart';
 import 'package:milionchik/ui/components/stat_row.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
@@ -207,6 +208,44 @@ void main() {
         '→ emoji shown',
       ),
     );
+  });
+
+  testWidgets('битый base64 в плитке, бейдже и чипе - запасной эмодзи по '
+      'центру квадрата, как без фото', (tester) async {
+    const broken = '/9j/4AAQSkZJRgABAQAAAQABAAD!SECRETBASE64PAYLOAD';
+    Future<Rect> emojiRect(Widget child) async {
+      await _pump(tester, child);
+      await _settleImages(tester);
+      expect(find.byType(Image), findsNothing);
+      return tester.getRect(find.text('🐱'));
+    }
+
+    CategoryTile tile(String? icon) => CategoryTile(
+      emoji: '🐱',
+      name: 'Кот',
+      color: CategoryColor.blue,
+      icon: icon,
+      categoryId: 'c1',
+      onTap: () {},
+    );
+    final plainTile = await emojiRect(tile(null));
+    expect(await emojiRect(tile(broken)), plainTile);
+
+    CategoryBadge badge(String? icon) => CategoryBadge(
+      emoji: '🐱',
+      color: CategoryColor.blue,
+      icon: icon,
+      categoryId: 'c1',
+    );
+    final plainBadge = await emojiRect(badge(null));
+    expect(await emojiRect(badge(broken)), plainBadge);
+
+    AppChip chip(String? icon) =>
+        AppChip(label: 'Кот', emoji: '🐱', icon: icon, categoryId: 'c1');
+    final plainChip = await emojiRect(chip(null));
+    final brokenChip = await emojiRect(chip(broken));
+    expect(brokenChip.size, plainChip.size);
+    expect(brokenChip.center, tester.getCenter(find.byType(CategoryIcon)));
   });
 
   testWidgets('base64 не картинки - кодек падает, вместо фото эмодзи '
