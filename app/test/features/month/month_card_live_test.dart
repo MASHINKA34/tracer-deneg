@@ -196,14 +196,25 @@ void main() {
     expect(
       _monthDebug(h),
       containsAllInOrder([
-        'month next by=swipe ignored: 2026-10 is the current month, '
-            '2026-11 is in the future today=2026-10-19',
-        'month swipe ignored dx=20 velocity=0: shorter than 48px and slower '
-            'than 300px/s',
+        'swipe forward blocked: current month 2026-10, 2026-11 is in the '
+            'future today=2026-10-19',
+        matches(
+          r'^swipe cancelled dx=-\d+ velocity=0: 2026-10 is the current '
+          r'month, 2026-11 is in the future → back to 2026-10$',
+        ),
+        'swipe cancelled dx=20 velocity=0: less than half the card 168px and '
+            'slower than 300px/s → back to 2026-10',
         'month 2026-10 → 2026-09 by=swipe',
+        'swipe settled to=2026-09 dx=200 velocity=0',
         'month 2026-09 → 2026-08 by=swipe',
+        matches(r'^swipe settled to=2026-08 dx=120 velocity=\d{3,}$'),
         'month 2026-08 → 2026-09 by=swipe',
+        'swipe settled to=2026-09 dx=-200 velocity=0',
       ]),
+    );
+    expect(
+      _monthDebug(h),
+      isNot(contains(startsWith('month next by=swipe ignored'))),
     );
   });
 
