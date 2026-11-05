@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_preview_month">#FFF6B48A</color>
+    <color name="widget_preview_accent">#FFF0884A</color>
+    <color name="widget_preview_on_accent">#FF1F130A</color>
+</resources>
