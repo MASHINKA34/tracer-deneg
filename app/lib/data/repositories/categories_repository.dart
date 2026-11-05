@@ -40,6 +40,7 @@ abstract interface class CategoriesRepository {
     required String name,
     required String emoji,
     required CategoryColor color,
+    String? colorHex,
   });
 
   Future<Category> update(
@@ -47,6 +48,7 @@ abstract interface class CategoriesRepository {
     String? name,
     String? emoji,
     CategoryColor? color,
+    Object? colorHex = keep,
   });
 
   Future<CategoryDeletion> delete(String id);
@@ -134,6 +136,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
   void _validate(Category c) {
     checkValid(validateCategoryName(c.name), entity: _entity, id: c.id);
     checkValid(validateEmoji(c.emoji), entity: _entity, id: c.id);
+    checkValid(validateColorHex(c.colorHex), entity: _entity, id: c.id);
   }
 
   @override
@@ -142,6 +145,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     required String name,
     required String emoji,
     required CategoryColor color,
+    String? colorHex,
   }) {
     final id = newId();
     late int outboxId;
@@ -162,6 +166,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
           isSystem: false,
           updatedAt: c.now,
           updatedBy: c.userId,
+          colorHex: colorHex,
         );
         _validate(draft);
         final existing = await (_db.select(
@@ -185,6 +190,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     String? name,
     String? emoji,
     CategoryColor? color,
+    Object? colorHex = keep,
   }) {
     late int outboxId;
     return _writer.edit(
@@ -201,6 +207,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
           color: color ?? current.color,
           updatedAt: c.now,
           updatedBy: c.userId,
+          colorHex: colorHex,
         );
         _validate(category);
         await _db

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:logging/logging.dart';
@@ -49,11 +50,13 @@ final class CategoryDraft {
     this.color,
     this.submitted = false,
     this.busy = false,
+    this.colorHex,
   });
 
   final String? name;
   final String? emoji;
   final CategoryColor? color;
+  final String? colorHex;
   final bool submitted;
   final bool busy;
 
@@ -65,11 +68,16 @@ final class CategoryDraft {
   CategoryColor colorOf(Category? original) =>
       color ?? original?.color ?? defaultCategoryColor;
 
+  String? colorHexOf(Category? original) =>
+      color != null ? colorHex : original?.colorHex;
+
   List<CategoryField> changedFields(Category original) => [
     if (name != null && normalizeText(name!) != original.name)
       CategoryField.name,
     if (emoji != null && emoji != original.emoji) CategoryField.emoji,
-    if (color != null && color != original.color) CategoryField.color,
+    if (color != null &&
+        (color != original.color || colorHex != original.colorHex))
+      CategoryField.color,
   ];
 
   ValidationError? nameError(Category? original) =>
@@ -91,12 +99,14 @@ final class CategoryDraft {
     CategoryColor? color,
     bool? submitted,
     bool? busy,
+    Object? colorHex = keep,
   }) => CategoryDraft(
     name: name ?? this.name,
     emoji: emoji ?? this.emoji,
     color: color ?? this.color,
     submitted: submitted ?? this.submitted,
     busy: busy ?? this.busy,
+    colorHex: identical(colorHex, keep) ? this.colorHex : colorHex as String?,
   );
 }
 
@@ -143,16 +153,37 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
   }
 
   bool setColor(CategoryColor color) {
-    if (color == state.color) {
+    final customHex = state.colorHex;
+    if (color == state.color && customHex == null) {
       _log.fine('category edit $_target color ${color.name} unchanged');
       return false;
     }
-    final from = state.color;
-    state = state.copyWith(color: color);
+    final from = customHex != null
+        ? 'custom $customHex'
+        : state.color?.name ?? (categoryId == null ? 'default' : 'saved');
+    state = state.copyWith(color: color, colorHex: null);
+    _log.fine('category edit $_target color $from → ${color.name}');
+    return true;
+  }
+
+  bool setCustomColor(String hex) {
+    final error = validateColorHex(hex);
+    if (error != null) {
+      _log.warning(
+        'category edit $_target custom color rejected: ${error.code} '
+        'value=${clipForLog(hex)}, keeping the previous color',
+      );
+      return false;
+    }
+    if (state.color != null && hex == state.colorHex) {
+      _log.fine('category edit $_target custom color $hex unchanged');
+      return false;
+    }
+    final nearest = nearestCategoryColor(hex);
+    state = state.copyWith(color: nearest, colorHex: hex);
     _log.fine(
-      'category edit $_target color '
-      '${from?.name ?? (categoryId == null ? 'default' : 'saved')} → '
-      '${color.name}',
+      'category edit $_target custom color picked hex=$hex '
+      'nearest=${nearest.name}',
     );
     return true;
   }
@@ -218,22 +249,32 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
           name: draft.nameOf(null),
           emoji: draft.emojiOf(null),
           color: draft.colorOf(null),
+          colorHex: draft.colorHexOf(null),
         );
+        final hex = created.colorHex;
         _log.info(
           'category created id=${created.id} budgetId=${created.budgetId} '
-          'order=${created.sortOrder} color=${created.color?.name} '
+          'order=${created.sortOrder} color=${created.color?.name}'
+          '${hex == null ? '' : ' colorHex=$hex'} '
           'in ${sw.elapsedMilliseconds}ms',
         );
       } else {
+        final colorChanged = changed.contains(CategoryField.color);
         final updated = await repo.update(
           original.id,
           name: changed.contains(CategoryField.name) ? draft.name : null,
           emoji: changed.contains(CategoryField.emoji) ? draft.emoji : null,
-          color: changed.contains(CategoryField.color) ? draft.color : null,
+          color: colorChanged ? draft.color : null,
+          colorHex: colorChanged ? draft.colorHex : keep,
         );
+        final hexNote =
+            colorChanged &&
+                (draft.colorHex != null || original.colorHex != null)
+            ? ' colorHex=${updated.colorHex ?? 'cleared'}'
+            : '';
         _log.info(
           'category updated id=${updated.id} budgetId=${updated.budgetId} '
-          'fields=$names in ${sw.elapsedMilliseconds}ms',
+          'fields=$names$hexNote in ${sw.elapsedMilliseconds}ms',
         );
       }
       if (ref.mounted) state = const CategoryDraft();
@@ -393,6 +434,11 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
       return CategoryDelete.failed;
     }
   }
+}
+
+String clipForLog(String value) {
+  final chars = value.characters;
+  return chars.length <= 10 ? value : chars.take(10).toString();
 }
 
 Object _unwrap(Object error) {

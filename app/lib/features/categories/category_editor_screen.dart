@@ -17,10 +17,12 @@ import '../../ui/components/fitting_text.dart';
 import '../../ui/components/snackbar.dart';
 import '../../ui/components/tap_target.dart';
 import '../../ui/components/text_field.dart';
+import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import 'categories_top_bar.dart';
+import 'category_color_sheet.dart';
 import 'category_editor_controller.dart';
 import 'category_emoji_sheet.dart';
 
@@ -118,6 +120,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
         _log.fine(
           'category editor loaded $_target budgetId=${category.budgetId} '
           'system=${category.isSystem} color=${category.color?.name} '
+          'colorHex=${category.colorHex ?? 'none'} '
           'order=${category.sortOrder} '
           'nameLength=${textLength(category.name)} '
           'in ${_sinceOpen.elapsedMilliseconds}ms',
@@ -204,6 +207,29 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final emoji = await showCategoryEmojiSheet(context);
     if (!mounted || emoji == null) return;
     _controller.setEmoji(emoji, from: 'keyboard');
+  }
+
+  Future<void> _pickCustomColor(Category? original) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final l10n = AppLocalizations.of(context);
+    final draft = ref.read(categoryEditorControllerProvider(_id));
+    final hex = draft.colorHexOf(original);
+    final palette = draft.colorOf(original);
+    final initial = hex ?? hexOfColor(context.colors.category(palette)!.solid);
+    final name = normalizeText(draft.nameOf(original));
+    _log.fine(
+      'category edit $_target custom color tap → color sheet '
+      'current=${hex ?? palette.name}',
+    );
+    final picked = await showCategoryColorSheet(
+      context,
+      initial: initial,
+      custom: hex != null,
+      emoji: draft.emojiOf(original),
+      name: name.isEmpty ? l10n.categoryTitle : name,
+    );
+    if (!mounted || picked == null) return;
+    _controller.setCustomColor(picked);
   }
 
   Future<void> _save(Category? original, String? budgetId) async {
@@ -353,6 +379,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final draft = ref.watch(categoryEditorControllerProvider(_id));
     final emoji = draft.emojiOf(original);
     final color = draft.colorOf(original);
+    final colorHex = draft.colorHexOf(original);
     final error = draft.visibleNameError(original);
     final canSave = !draft.busy && _deleting == null;
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -369,7 +396,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
-            child: _Preview(emoji: emoji, color: color),
+            child: _Preview(emoji: emoji, color: color, colorHex: colorHex),
           ),
           const SizedBox(height: 16),
           Padding(
@@ -402,6 +429,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
                   label: value,
                   selected: value == emoji,
                   color: color,
+                  colorHex: colorHex,
                   onTap: () => _controller.setEmoji(value, from: 'grid#$i'),
                 ),
               _EmojiCell(
@@ -409,6 +437,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
                 label: l10n.categoryEmojiOther,
                 selected: false,
                 color: color,
+                colorHex: colorHex,
                 onTap: _pickOther,
               ),
             ],
@@ -424,7 +453,12 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
           const SizedBox(height: 16 - _colorSlack),
           Padding(
             padding: inset,
-            child: _ColorRow(selected: color, onPick: _controller.setColor),
+            child: _ColorRow(
+              selected: color,
+              customHex: colorHex,
+              onPick: _controller.setColor,
+              onCustom: () => _pickCustomColor(original),
+            ),
           ),
           const SizedBox(height: 16 - _colorSlack),
           Padding(
@@ -463,10 +497,15 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
 }
 
 class _Preview extends StatelessWidget {
-  const _Preview({required this.emoji, required this.color});
+  const _Preview({
+    required this.emoji,
+    required this.color,
+    required this.colorHex,
+  });
 
   final String emoji;
   final CategoryColor color;
+  final String? colorHex;
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +516,7 @@ class _Preview extends StatelessWidget {
         height: 72,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: colors.categorySoft(color),
+          color: colors.categorySoft(color, hex: colorHex),
           borderRadius: BorderRadius.circular(RadiusTokens.lg),
         ),
         child: Text(
@@ -496,6 +535,7 @@ class _EmojiCell extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.color,
+    required this.colorHex,
     required this.onTap,
   });
 
@@ -503,6 +543,7 @@ class _EmojiCell extends StatelessWidget {
   final String label;
   final bool selected;
   final CategoryColor color;
+  final String? colorHex;
   final VoidCallback onTap;
 
   @override
@@ -518,7 +559,9 @@ class _EmojiCell extends StatelessWidget {
       onTap: onTap,
       child: TapTarget(
         child: Material(
-          color: selected ? colors.categorySoft(color) : colors.bgSurface,
+          color: selected
+              ? colors.categorySoft(color, hex: colorHex)
+              : colors.bgSurface,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
             side: selected
@@ -546,17 +589,24 @@ class _EmojiCell extends StatelessWidget {
 }
 
 class _ColorRow extends StatelessWidget {
-  const _ColorRow({required this.selected, required this.onPick});
+  const _ColorRow({
+    required this.selected,
+    required this.customHex,
+    required this.onPick,
+    required this.onCustom,
+  });
 
   final CategoryColor selected;
+  final String? customHex;
   final ValueChanged<CategoryColor> onPick;
+  final VoidCallback onCustom;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const values = CategoryColor.values;
-        final n = values.length;
+        final n = values.length + 1;
         final width = constraints.maxWidth;
         final dot = math.min(_colorDot, (width - (n - 1) * _colorMinGap) / n);
         final gap = (width - n * dot) / (n - 1);
@@ -576,10 +626,20 @@ class _ColorRow extends StatelessWidget {
                   color: value,
                   size: dot,
                   offset: center(i) - dot / 2 - edge(i),
-                  selected: value == selected,
+                  selected: value == selected && customHex == null,
                   onTap: () => onPick(value),
                 ),
               ),
+            SizedBox(
+              width: edge(n) - edge(n - 1),
+              height: kMinTapTarget,
+              child: _CustomColorDot(
+                hex: customHex,
+                size: dot,
+                offset: center(n - 1) - dot / 2 - edge(n - 1),
+                onTap: onCustom,
+              ),
+            ),
           ],
         );
       },
@@ -642,6 +702,103 @@ class _ColorDot extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CustomColorDot extends StatelessWidget {
+  const _CustomColorDot({
+    required this.hex,
+    required this.size,
+    required this.offset,
+    required this.onTap,
+  });
+
+  final String? hex;
+  final double size;
+  final double offset;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    final custom = colorFromHex(hex);
+    final selected = custom != null;
+    final fill = selected ? size - 10 : size - 4;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: l10n.categoryColorCustom,
+      value: selected ? hex : null,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkResponse(
+        radius: 22,
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.only(left: offset),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: selected
+                    ? Border.all(color: colors.textPrimary, width: 2)
+                    : null,
+              ),
+              child: selected
+                  ? Container(
+                      width: fill,
+                      height: fill,
+                      decoration: BoxDecoration(
+                        color: custom,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : CustomPaint(
+                      size: Size.square(fill),
+                      painter: const _RainbowRingPainter(),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RainbowRingPainter extends CustomPainter {
+  const _RainbowRingPainter();
+
+  static const double _ring = 4;
+
+  static const List<Color> _colors = [
+    Color(0xFFFF3B30),
+    Color(0xFFFFCC00),
+    Color(0xFF34C759),
+    Color(0xFF32ADE6),
+    Color(0xFF5856D6),
+    Color(0xFFFF2D92),
+    Color(0xFFFF3B30),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawCircle(
+      rect.center,
+      (size.shortestSide - _ring) / 2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _ring
+        ..shader = const SweepGradient(colors: _colors).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RainbowRingPainter oldDelegate) => false;
 }
 
 class _MessageView extends StatelessWidget {
