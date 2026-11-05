@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/queries/month_queries.dart';
+import 'package:milionchik/features/month/today_block.dart';
 import 'package:milionchik/ui/catalog/demo_months.dart';
 import 'package:milionchik/ui/components/day_cell.dart';
 import 'package:milionchik/ui/components/fab.dart';
@@ -277,20 +278,30 @@ void main() {
     expect(find.text('705$nbsp₽ / день'), findsOneWidget);
   });
 
-  testWidgets('выбранный месяц переживает смену вкладки', (tester) async {
+  testWidgets('смена вкладки возвращает текущий месяц с блоком «Сегодня»', (
+    tester,
+  ) async {
     final db = openTestDatabase();
     await _seedOctober(tester, db);
     final h = await ShellHarness.start(tester, db: db);
 
     await _tapArrow(tester, 'Предыдущий месяц');
     expect(_card(tester).month, _september);
+    expect(find.byType(TodayBlock), findsNothing);
 
     await h.tapTab('Статистика');
     expect(find.byType(MonthCard), findsNothing);
     await h.tapTab('Профиль');
     await h.tapTab('Месяц');
 
-    expect(_card(tester).month, _september);
+    expect(_card(tester).month, _october);
+    expect(find.byType(TodayBlock), findsOneWidget);
+    expect(
+      _monthDebug(h),
+      contains(
+        'month 2026-09 → 2026-10 by=tab (current month) today=2026-10-19',
+      ),
+    );
   });
 
   testWidgets('тап по будущему дню ничего не открывает, нажатие в debug-логе '
