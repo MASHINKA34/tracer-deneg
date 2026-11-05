@@ -729,7 +729,11 @@ class _FieldRow extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CategoryBadge(emoji: category.emoji, color: category.color),
+        CategoryBadge(
+          emoji: category.emoji,
+          color: category.color,
+          colorHex: category.colorHex,
+        ),
         if (text != null) ...[
           const SizedBox(width: _badgeGap),
           Flexible(child: text),

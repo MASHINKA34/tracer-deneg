@@ -495,6 +495,7 @@ class _UpcomingRow extends StatelessWidget {
       child: ExpenseRow(
         emoji: category?.emoji ?? other.emoji,
         color: category == null ? other.color : category.color,
+        colorHex: category?.colorHex,
         title: rule.title,
         subtitle: l10n.recurringUpcomingSubtitle(every, inDays),
         amount: rule.amount.format(),
@@ -534,6 +535,7 @@ class _ChargedRow extends StatelessWidget {
       child: ExpenseRow(
         emoji: category?.emoji ?? other.emoji,
         color: category == null ? other.color : category.color,
+        colorHex: category?.colorHex,
         title: rule.title,
         subtitle: l10n.recurringChargedOn(date),
         subtitleColor: color,

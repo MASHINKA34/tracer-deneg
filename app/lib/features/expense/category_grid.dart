@@ -129,6 +129,7 @@ class AllCategoriesSheet extends StatelessWidget {
                     emoji: category.emoji,
                     name: category.name,
                     color: category.color,
+                    colorHex: category.colorHex,
                     onTap: () => navigator.pop(PickedCategory(category)),
                   ),
               ],

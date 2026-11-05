@@ -290,7 +290,11 @@ class _CategoryRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
             child: Row(
               children: [
-                CategoryBadge(emoji: category.emoji, color: category.color),
+                CategoryBadge(
+                  emoji: category.emoji,
+                  color: category.color,
+                  colorHex: category.colorHex,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

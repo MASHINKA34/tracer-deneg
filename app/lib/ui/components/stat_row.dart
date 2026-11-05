@@ -19,6 +19,7 @@ class StatRow extends StatelessWidget {
     required this.amount,
     required this.fraction,
     this.onTap,
+    this.colorHex,
   });
 
   final String emoji;
@@ -36,11 +37,13 @@ class StatRow extends StatelessWidget {
   /// Длина полосы 0…1.
   final double fraction;
   final VoidCallback? onTap;
+  final String? colorHex;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final bar = colors.category(color)?.solid ?? colors.textTertiary;
+    final bar =
+        colors.categoryLook(color, colorHex)?.solid ?? colors.textTertiary;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -51,7 +54,7 @@ class StatRow extends StatelessWidget {
           children: [
             Row(
               children: [
-                CategoryBadge(emoji: emoji, color: color),
+                CategoryBadge(emoji: emoji, color: color, colorHex: colorHex),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

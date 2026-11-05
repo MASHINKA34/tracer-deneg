@@ -19,6 +19,7 @@ class CategoryTile extends StatelessWidget {
     required this.color,
     this.selected = false,
     this.onTap,
+    this.colorHex,
   });
 
   final String emoji;
@@ -28,6 +29,7 @@ class CategoryTile extends StatelessWidget {
   final CategoryColor? color;
   final bool selected;
   final VoidCallback? onTap;
+  final String? colorHex;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +51,7 @@ class CategoryTile extends StatelessWidget {
             : null,
       ),
       child: Material(
-        color: colors.categorySoft(color),
+        color: colors.categorySoft(color, hex: colorHex),
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,

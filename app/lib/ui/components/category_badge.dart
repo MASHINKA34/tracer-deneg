@@ -15,6 +15,7 @@ class CategoryBadge extends StatelessWidget {
     required this.emoji,
     required this.color,
     this.background,
+    this.colorHex,
   });
 
   /// Сторона значка.
@@ -25,6 +26,8 @@ class CategoryBadge extends StatelessWidget {
 
   final Color? background;
 
+  final String? colorHex;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -34,7 +37,7 @@ class CategoryBadge extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: background ?? colors.categorySoft(color),
+          color: background ?? colors.categorySoft(color, hex: colorHex),
           borderRadius: BorderRadius.circular(RadiusTokens.sm),
         ),
         child: Text(

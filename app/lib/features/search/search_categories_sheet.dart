@@ -115,6 +115,7 @@ class _SearchCategoriesSheetState extends State<SearchCategoriesSheet> {
                         badge: CategoryBadge(
                           emoji: category.emoji,
                           color: category.color,
+                          colorHex: category.colorHex,
                         ),
                         checked: _selected.contains(category.id),
                         onTap: () => _toggle(category),

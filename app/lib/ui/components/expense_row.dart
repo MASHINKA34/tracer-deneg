@@ -36,6 +36,7 @@ class ExpenseRow extends StatelessWidget {
     this.author,
     this.onTap,
     this.subtitleColor,
+    this.colorHex,
   });
 
   final String emoji;
@@ -53,6 +54,8 @@ class ExpenseRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   final Color? subtitleColor;
+
+  final String? colorHex;
 
   /// Строк у названия и описания: как в Figma — одна с многоточием; при
   /// крупном шрифте — до трёх, чтобы короткие названия не обрезались.
@@ -118,7 +121,11 @@ class ExpenseRow extends StatelessWidget {
               )) {
                 return Row(
                   children: [
-                    CategoryBadge(emoji: emoji, color: color),
+                    CategoryBadge(
+                      emoji: emoji,
+                      color: color,
+                      colorHex: colorHex,
+                    ),
                     const SizedBox(width: _gap),
                     Expanded(
                       child: Column(
@@ -138,7 +145,7 @@ class ExpenseRow extends StatelessWidget {
               }
               return Row(
                 children: [
-                  CategoryBadge(emoji: emoji, color: color),
+                  CategoryBadge(emoji: emoji, color: color, colorHex: colorHex),
                   const SizedBox(width: _gap),
                   Expanded(
                     child: Column(

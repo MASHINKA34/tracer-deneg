@@ -705,6 +705,7 @@ class _CategoryRow extends StatelessWidget {
       child: StatRow(
         emoji: category.emoji,
         color: category.color,
+        colorHex: category.colorHex,
         name: category.name,
         share: l10n.statsShare(category.percent, expenses),
         amount: category.total.formatTotal(),
@@ -737,7 +738,9 @@ class _DonutCard extends StatelessWidget {
           for (final c in stats.categories)
             DonutSegment(
               weight: c.total.kopecks,
-              color: colors.category(c.color)?.solid ?? colors.textTertiary,
+              color:
+                  colors.categoryLook(c.color, c.colorHex)?.solid ??
+                  colors.textTertiary,
             ),
         ],
         center: Column(

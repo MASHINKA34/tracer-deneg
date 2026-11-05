@@ -37,10 +37,19 @@ final class AppColors extends ThemeExtension<AppColors> {
   CategoryTokens? category(CategoryColor? color) =>
       color == null ? null : categories[color];
 
+  CategoryTokens? categoryLook(CategoryColor? color, String? hex) {
+    final custom = colorFromHex(hex);
+    if (custom == null) return category(color);
+    return CategoryTokens(
+      solid: custom,
+      soft: custom.withValues(alpha: categories[CategoryColor.green]!.soft.a),
+    );
+  }
+
   /// Подложка под эмодзи категории: `soft` цвета или `bg/surface-3`
   /// у «Другое» (00-spec §7.4).
-  Color categorySoft(CategoryColor? color) =>
-      category(color)?.soft ?? neutral.bgSurface3;
+  Color categorySoft(CategoryColor? color, {String? hex}) =>
+      categoryLook(color, hex)?.soft ?? neutral.bgSurface3;
 
   static AppColors of(BuildContext context) =>
       Theme.of(context).extension<AppColors>() ??
@@ -67,3 +76,13 @@ final class AppColors extends ThemeExtension<AppColors> {
     );
   }
 }
+
+final RegExp _hexColor = RegExp(r'^#[0-9A-Fa-f]{6}$');
+
+Color? colorFromHex(String? hex) {
+  if (hex == null || !_hexColor.hasMatch(hex)) return null;
+  return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+}
+
+String hexOfColor(Color color) =>
+    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

@@ -13,6 +13,7 @@ final class StatsCategory {
     required this.count,
     required this.percent,
     required this.fraction,
+    this.colorHex,
   });
 
   final String id;
@@ -23,6 +24,7 @@ final class StatsCategory {
   final int count;
   final int percent;
   final double fraction;
+  final String? colorHex;
 
   @override
   bool operator ==(Object other) =>
@@ -34,11 +36,21 @@ final class StatsCategory {
       other.total == total &&
       other.count == count &&
       other.percent == percent &&
-      other.fraction == fraction;
+      other.fraction == fraction &&
+      other.colorHex == colorHex;
 
   @override
-  int get hashCode =>
-      Object.hash(id, emoji, name, color, total, count, percent, fraction);
+  int get hashCode => Object.hash(
+    id,
+    emoji,
+    name,
+    color,
+    total,
+    count,
+    percent,
+    fraction,
+    colorHex,
+  );
 
   @override
   String toString() =>
@@ -121,6 +133,7 @@ final class StatsCategories {
     emoji: category?.emoji ?? other.emoji,
     name: category?.name ?? other.name,
     color: category == null ? other.color : category.color,
+    colorHex: category?.colorHex,
     total: total,
     count: count,
     percent: percent,
