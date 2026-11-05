@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -225,7 +226,7 @@ internal class MonthWidgetViews(private val context: Context) {
 
         val fit =
             when (layout) {
-                WidgetLayout.NARROW -> narrow(views, data, width, height)
+                WidgetLayout.NARROW -> narrow(views, data, width, height, size)
                 WidgetLayout.ROW -> row(views, data, width, height, size.width) ?: return null
                 WidgetLayout.TALL -> tall(views, data, width, height)
             }
@@ -248,29 +249,46 @@ internal class MonthWidgetViews(private val context: Context) {
         return Built(views, SizeDrawing(size, layout, fit.scale, fit.hidden))
     }
 
-    private fun narrow(views: RemoteViews, data: WidgetData.Month, width: Float, height: Float): Fit {
-        val hidden = mutableListOf("month", "today")
+    private fun narrow(
+        views: RemoteViews,
+        data: WidgetData.Month,
+        width: Float,
+        height: Float,
+        size: SizeF,
+    ): Fit {
+        val gap = px(R.dimen.widget_month_gap)
+        val emojiEm = text.emWidth(WidgetStyles.emoji, 1f)
+        val totalWidth = text.width(data.total, WidgetStyles.displayM, 1f)
         val heightScale = height / text.lineHeightPx(WidgetStyles.displayM, 1f)
-        val emojiScale = min(1f, height / text.lineHeightPx(WidgetStyles.emoji, 1f)).coerceAtLeast(MIN_SCALE)
-        val emojiWidth = text.emWidth(WidgetStyles.emoji, emojiScale) + px(R.dimen.widget_month_gap)
-        var emoji = true
-        var scale = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width - emojiWidth), heightScale)
-        if (scale < MIN_SCALE) {
-            emoji = false
-            hidden.add("emoji")
-            scale = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width), heightScale)
+        val emojiOwn = min(1f, height / text.lineHeightPx(WidgetStyles.emoji, 1f)).coerceAtLeast(MIN_SCALE)
+        val own = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width - emojiEm * emojiOwn - gap), heightScale)
+        val scale =
+            if (own >= MIN_SCALE) own else minOf(1f, max(0f, width - gap - 1f) / (emojiEm + totalWidth), heightScale)
+        val emojiScale = if (own >= MIN_SCALE) emojiOwn else scale
+        WidgetLog.debug {
+            val density = resources.displayMetrics.density
+            "widget layout narrow at ${WidgetSizes.describe(listOf(size))}: room ${dp(width, density)}dp for " +
+                "emoji ${dp(emojiEm, density)}dp + gap ${dp(gap, density)}dp + total ${dp(totalWidth, density)}dp " +
+                "at scale 1, height allows ${ratio(heightScale)}; month and «Сегодня» are not part of this layout → " +
+                when {
+                    own >= MIN_SCALE -> "total ${ratio(own)} next to the emoji at ${ratio(emojiOwn)}"
+                    scale >= MIN_SCALE ->
+                        "total would be ${ratio(own)} < MIN_SCALE ${ratio(MIN_SCALE)} next to the emoji at " +
+                            "${ratio(emojiOwn)}, the emoji may not be cut → emoji and total shrink together to ${ratio(scale)}"
+                    else ->
+                        "total would be ${ratio(own)} < MIN_SCALE ${ratio(MIN_SCALE)} next to the emoji at " +
+                            "${ratio(emojiOwn)}, the emoji may not be cut, together they fit only at ${ratio(scale)} → " +
+                            "emoji and total drawn below MIN_SCALE so nothing is clipped"
+                }
         }
-        scale = scale.coerceAtLeast(MIN_SCALE)
-        if (emoji) {
-            views.setImageViewBitmap(
-                R.id.widget_emoji,
-                text.emoji(data.emoji, WidgetStyles.emoji, emojiScale).bitmap,
-            )
-        }
-        views.setViewVisibility(R.id.widget_emoji, if (emoji) View.VISIBLE else View.GONE)
+        views.setImageViewBitmap(R.id.widget_emoji, text.emoji(data.emoji, WidgetStyles.emoji, emojiScale).bitmap)
         views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
-        return Fit(scale, hidden)
+        return Fit(scale, listOf("month", "today"))
     }
+
+    private fun dp(px: Float, density: Float): String = "%.1f".format(Locale.ROOT, px / density)
+
+    private fun ratio(value: Float): String = "%.2f".format(Locale.ROOT, value)
 
     private fun row(
         views: RemoteViews,
