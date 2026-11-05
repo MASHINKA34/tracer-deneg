@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/ui/catalog/catalog_entries.dart';
-import 'package:shared/shared.dart' show Mood;
+import 'package:milionchik/ui/components/category_badge.dart';
+import 'package:milionchik/ui/components/category_tile.dart';
+import 'package:shared/shared.dart' show CategoryColor, Mood;
 
 import '../../support/golden.dart';
 
@@ -47,5 +49,52 @@ void main() {
         await expectGolden(tester, 'components', '${entry.id}_$suffix');
       });
     }
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('category_hex ${brightness.name}: бейдж и плитка со своим '
+        'цветом #1E90FF и #FF8800 рядом с палитрой', (tester) async {
+      await pumpGolden(
+        tester,
+        brightness: brightness,
+        child: const Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            CategoryBadge(
+              emoji: '🐱',
+              color: CategoryColor.blue,
+              colorHex: '#1E90FF',
+            ),
+            CategoryBadge(emoji: '🐱', color: CategoryColor.blue),
+            CategoryBadge(
+              emoji: '🍊',
+              color: CategoryColor.orange,
+              colorHex: '#FF8800',
+            ),
+            CategoryTile(
+              emoji: '🐱',
+              name: 'Кот',
+              color: CategoryColor.blue,
+              colorHex: '#1E90FF',
+            ),
+            CategoryTile(
+              emoji: '🐱',
+              name: 'Кот',
+              color: CategoryColor.blue,
+              colorHex: '#1E90FF',
+              selected: true,
+            ),
+            CategoryTile(emoji: '🐱', name: 'Кот', color: CategoryColor.blue),
+          ],
+        ),
+      );
+      await expectGolden(
+        tester,
+        'components',
+        'category_hex_${brightness.name}',
+      );
+    });
   }
 }

@@ -113,6 +113,15 @@ Future<String> _new(CategoriesFixture f, Category cafe) async =>
 Future<String> _other(CategoriesFixture f, Category cafe) async =>
     AppRoutes.categoryOf((await f.other()).id);
 
+Future<String> _cafeCustom(CategoriesFixture f, Category cafe) async {
+  await f.categories.update(
+    cafe.id,
+    color: CategoryColor.blue,
+    colorHex: '#1E90FF',
+  );
+  return AppRoutes.categoryOf(cafe.id);
+}
+
 void main() {
   for (final brightness in Brightness.values) {
     for (final width in const [360.0, 320.0]) {
@@ -232,6 +241,25 @@ void main() {
       await settleAssets(tester);
 
       await expectGolden(tester, 'categories', 'new_error_${brightness.name}');
+    });
+
+    testWidgets('«Категория» Кафе со своим цветом #1E90FF: кружок «Свой '
+        'цвет» выделен и закрашен, превью и эмодзи того же цвета '
+        '${brightness.name}_360', (tester) async {
+      await _pump(
+        tester,
+        brightness: brightness,
+        width: 360,
+        scale: 1,
+        height: 800,
+        location: _cafeCustom,
+      );
+
+      await expectGolden(
+        tester,
+        'categories',
+        'editor_custom_${brightness.name}_360',
+      );
     });
 
     testWidgets('«Другое» по адресу — экран «не меняется» '
