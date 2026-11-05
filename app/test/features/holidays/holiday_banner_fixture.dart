@@ -136,6 +136,7 @@ Future<void> pumpHolidayMonth(
   double width = 360,
   double scale = 1,
   double height = 800,
+  List<Override> overrides = const [],
 }) async {
   await loadTestFonts();
   tester.view
@@ -154,7 +155,7 @@ Future<void> pumpHolidayMonth(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: holidayOverrides(db, key, () => now),
+      overrides: [...holidayOverrides(db, key, () => now), ...overrides],
       child: RepaintBoundary(
         key: goldenKey,
         child: MaterialApp.router(
