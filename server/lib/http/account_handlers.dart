@@ -19,6 +19,7 @@ const Set<String> _profileFields = {
   'birthdayDay',
   'holidaysEnabled',
   'holidaysDisabled',
+  'avatar',
 };
 
 Handler meHandler(AccountService account) => (Request request) async {
@@ -64,6 +65,7 @@ Handler updateMeHandler(AccountService account) => (Request request) async {
     if (fields.containsKey('holidaysDisabled') &&
         !_isStringList(fields['holidaysDisabled']))
       'holidaysDisabled',
+    if (fields['avatar'] != null && fields['avatar'] is! String) 'avatar',
   ];
   if (wrongType.isNotEmpty) return _badFields(operation, userId, wrongType);
 
@@ -116,6 +118,27 @@ Handler updateMeHandler(AccountService account) => (Request request) async {
     }
   }
 
+  final hasAvatar = fields.containsKey('avatar');
+  final avatar = fields['avatar'] as String?;
+  if (hasAvatar) {
+    final avatarError = validateAvatarImage(avatar);
+    if (avatarError != null) {
+      return _invalid(
+        operation,
+        userId,
+        avatarError,
+        'avatar',
+        detail: 'problem=${avatarError.code} length=${avatar!.length}',
+      );
+    }
+    _log.info(
+      avatar == null
+          ? '$operation field=avatar removed userId=$userId'
+          : '$operation field=avatar bytes=${base64.decode(avatar).length} '
+                'userId=$userId',
+    );
+  }
+
   try {
     final change = await account.updateProfile(
       userId,
@@ -124,6 +147,7 @@ Handler updateMeHandler(AccountService account) => (Request request) async {
         birthday: hasMonth || hasDay ? MonthDay.fromParts(month, day) : keep,
         holidaysEnabled: fields['holidaysEnabled'] as bool?,
         holidaysDisabled: holidaysDisabled?.toSet(),
+        avatar: hasAvatar ? avatar : keep,
       ),
     );
     return _noStore(jsonResponse(200, change.user.toJson()));
@@ -307,5 +331,8 @@ String _validationMessage(ValidationError error) => switch (error) {
   ValidationError.birthdayInvalid =>
     'Такой даты нет: укажи и день, и месяц существующей даты',
   ValidationError.holidayKeyUnknown => 'Неизвестный праздник в настройках',
+  ValidationError.avatarInvalid => 'Фото должно быть картинкой JPEG или PNG',
+  ValidationError.avatarTooLarge =>
+    'Фото слишком большое: не больше ${avatarImageMaxBytes ~/ 1024} КБ',
   _ => 'Данные не прошли проверку',
 };

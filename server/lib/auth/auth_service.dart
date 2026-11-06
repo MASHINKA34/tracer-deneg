@@ -286,7 +286,7 @@ class AuthService {
     final masked = maskLogin(normalized);
     final rows = await db.execute(
       r'SELECT id, login, display_name, password_hash, birthday_month, '
-      r'birthday_day, holidays_enabled, holidays_disabled, created_at '
+      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar '
       r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login',
@@ -333,6 +333,7 @@ class AuthService {
       holidaysEnabled: row[6]! as bool,
       holidaysDisabled: (row[7]! as List<Object?>).cast<String>().toSet(),
       createdAt: row[8]! as DateTime,
+      avatar: row[9] as String?,
     );
     _log.info(
       'login ok userId=$userId sessionId=$sessionId '
@@ -530,7 +531,7 @@ class AuthService {
     final code = normalizeRecoveryCode(recoveryCode);
     final rows = await db.execute(
       r'SELECT id, login, display_name, recovery_hash, birthday_month, '
-      r'birthday_day, holidays_enabled, holidays_disabled, created_at '
+      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar '
       r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login for recovery',
@@ -600,6 +601,7 @@ class AuthService {
       holidaysEnabled: row[6]! as bool,
       holidaysDisabled: (row[7]! as List<Object?>).cast<String>().toSet(),
       createdAt: row[8]! as DateTime,
+      avatar: row[9] as String?,
     );
     _log.info(
       'recover ok userId=$userId sessionId=$sessionId '

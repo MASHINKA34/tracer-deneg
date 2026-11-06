@@ -49,15 +49,17 @@ void main() {
         '0003_sync_seq_gate.sql',
         '0004_release_deleted_logins.sql',
         '0005_category_presets_and_look.sql',
+        '0006_user_avatar.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 5);
+      expect(first.schemaVersion, 6);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
         [3, '0003_sync_seq_gate.sql'],
         [4, '0004_release_deleted_logins.sql'],
         [5, '0005_category_presets_and_look.sql'],
+        [6, '0006_user_avatar.sql'],
       ]);
       expect(
         logs.text,
@@ -81,17 +83,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 5);
-      expect(second.schemaVersion, 5);
+      expect(second.alreadyApplied, 6);
+      expect(second.schemaVersion, 6);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 5 already applied, '
-          'schema version 5 (0005_category_presets_and_look.sql)',
+          'INFO  [db] migrations: nothing to apply, 6 already applied, '
+          'schema version 6 (0006_user_avatar.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(5));
+      expect(await _appliedRows(db), hasLength(6));
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -220,12 +222,13 @@ void main() {
             '0003_sync_seq_gate.sql',
             '0004_release_deleted_logins.sql',
             '0005_category_presets_and_look.sql',
+            '0006_user_avatar.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(5));
-      expect(await _appliedRows(first), hasLength(5));
+      expect(results.map((r) => r.schemaVersion), everyElement(6));
+      expect(await _appliedRows(first), hasLength(6));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -254,6 +257,7 @@ void main() {
             '0003_sync_seq_gate.sql',
             '0004_release_deleted_logins.sql',
             '0005_category_presets_and_look.sql',
+            '0006_user_avatar.sql',
           ]);
         });
 
@@ -354,6 +358,7 @@ void main() {
         [3, '0003_sync_seq_gate.sql'],
         [4, '0004_release_deleted_logins.sql'],
         [5, '0005_category_presets_and_look.sql'],
+        [6, '0006_user_avatar.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

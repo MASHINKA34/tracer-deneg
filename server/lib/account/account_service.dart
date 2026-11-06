@@ -16,7 +16,7 @@ String deletedAccountLogin(String userId) =>
 
 const String _userColumns =
     'id, login, display_name, birthday_month, birthday_day, '
-    'holidays_enabled, holidays_disabled, created_at, seq';
+    'holidays_enabled, holidays_disabled, created_at, seq, avatar';
 
 class ProfileUpdate {
   const ProfileUpdate({
@@ -24,18 +24,21 @@ class ProfileUpdate {
     this.birthday = keep,
     this.holidaysEnabled,
     this.holidaysDisabled,
+    this.avatar = keep,
   });
 
   final String? displayName;
   final Object? birthday;
   final bool? holidaysEnabled;
   final Set<String>? holidaysDisabled;
+  final Object? avatar;
 
   List<String> get fields => [
     if (displayName != null) 'displayName',
     if (!identical(birthday, keep)) 'birthday',
     if (holidaysEnabled != null) 'holidaysEnabled',
     if (holidaysDisabled != null) 'holidaysDisabled',
+    if (!identical(avatar, keep)) 'avatar',
   ];
 }
 
@@ -154,6 +157,7 @@ class AccountService {
     final user = _userFromRow(rows.first);
     _log.info(
       'profile read userId=$userId seq=${rows.first[8]} '
+      'avatarLength=${user.avatar?.length ?? 0} '
       'in ${sw.elapsedMilliseconds}ms',
     );
     return user;
@@ -182,6 +186,7 @@ class AccountService {
         birthday: update.birthday,
         holidaysEnabled: update.holidaysEnabled,
         holidaysDisabled: update.holidaysDisabled,
+        avatar: update.avatar,
       );
       final changed = _changedFields(before, after);
       if (changed.isEmpty) {
@@ -195,7 +200,8 @@ class AccountService {
       final updated = await tx.execute(
         r'UPDATE users SET display_name = $2, birthday_month = $3::int, '
         r'birthday_day = $4::int, holidays_enabled = $5, '
-        r'holidays_disabled = $6 WHERE id = $1::uuid RETURNING seq',
+        r'holidays_disabled = $6, avatar = $7 WHERE id = $1::uuid '
+        'RETURNING seq',
         parameters: [
           userId,
           after.displayName,
@@ -206,6 +212,7 @@ class AccountService {
             pg.Type.textArray,
             after.holidaysDisabled.toList()..sort(),
           ),
+          after.avatar,
         ],
         what: 'update profile',
         logParams: {'userId': userId, 'fields': changed.join(',')},
@@ -540,7 +547,7 @@ class AccountService {
       );
       await tx.execute(
         r'UPDATE users SET deleted_at = now(), display_name = $2, '
-        r'birthday_month = NULL, birthday_day = NULL, '
+        r'birthday_month = NULL, birthday_day = NULL, avatar = NULL, '
         r"password_hash = '', recovery_hash = '', login = $3 "
         r'WHERE id = $1::uuid',
         parameters: [userId, deletedMemberName, deletedAccountLogin(userId)],
@@ -727,6 +734,7 @@ List<String> _changedFields(User before, User after) => [
   if (before.holidaysDisabled.length != after.holidaysDisabled.length ||
       !before.holidaysDisabled.containsAll(after.holidaysDisabled))
     'holidaysDisabled',
+  if (before.avatar != after.avatar) 'avatar',
 ];
 
 User _userFromRow(pg.ResultRow row) => User(
@@ -737,4 +745,5 @@ User _userFromRow(pg.ResultRow row) => User(
   holidaysEnabled: row[5]! as bool,
   holidaysDisabled: (row[6]! as List<Object?>).cast<String>().toSet(),
   createdAt: row[7]! as DateTime,
+  avatar: row[9] as String?,
 );

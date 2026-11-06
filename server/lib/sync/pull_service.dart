@@ -75,13 +75,13 @@ const String _profilesSql =
     'JOIN budgets b ON b.id = o.budget_id '
     r'WHERE o.user_id <> $1::uuid GROUP BY o.user_id), '
     'profiles AS (SELECT u.id, u.display_name, u.birthday_month, '
-    'u.birthday_day, '
+    'u.birthday_day, u.avatar, '
     'max(l.avatar_color) FILTER (WHERE l.rank = 1) AS avatar_color, '
     'greatest(u.seq, max(t.seq)) AS seq '
     'FROM users u JOIN links l ON l.user_id = u.id '
     'JOIN touched t ON t.user_id = u.id GROUP BY u.id) '
-    'SELECT id, display_name, birthday_month, birthday_day, avatar_color, seq '
-    'FROM profiles WHERE $_range';
+    'SELECT id, display_name, birthday_month, birthday_day, avatar_color, seq, '
+    'avatar FROM profiles WHERE $_range';
 
 const String _removedSql =
     'WITH removed AS (SELECT b.id, greatest('
@@ -130,7 +130,10 @@ class PullService {
         'pull page cut on seq boundary fetched=${read.items.length} '
         'kept=${page.items.length} fetchSize=${query.limit + 1} '
         'queriesAtFetchSize=[${read.filled.map((k) => k.name).join(',')}] '
-        'hasMore=${page.hasMore} ${formatContext(context)}',
+        'hasMore=${page.hasMore} profiles=${response.profiles.length} '
+        'profilesWithAvatar='
+        '${response.profiles.where((p) => p.avatar != null).length} '
+        '${formatContext(context)}',
       );
       _log.info(
         'pull userId=$userId cursor=${query.cursor}→${response.cursor} '
@@ -353,6 +356,7 @@ MemberProfile _profile(pg.ResultRow row) => MemberProfile(
   displayName: row[1]! as String,
   birthday: MonthDay.fromParts(row[2] as int?, row[3] as int?),
   avatarColor: CategoryColor.values.byName(row[4]! as String),
+  avatar: row[6] as String?,
 );
 
 Category _category(pg.ResultRow row) => Category(
