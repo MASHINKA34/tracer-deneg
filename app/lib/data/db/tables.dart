@@ -106,6 +106,7 @@ class MemberProfiles extends Table {
   TextColumn get avatarColor => textEnum<CategoryColor>()();
   IntColumn get birthdayMonth => integer().nullable()();
   IntColumn get birthdayDay => integer().nullable()();
+  TextColumn get avatar => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {userId};

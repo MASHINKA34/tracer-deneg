@@ -38,7 +38,7 @@ class AppDatabase extends _$AppDatabase {
   OpeningDetails? _opening;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

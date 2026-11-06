@@ -29,6 +29,7 @@ class UnknownSchemaVersionException implements Exception {
 
 final SchemaMigrationSteps appSchemaSteps = migrationSteps(
   from1To2: _addCategoryPresetsAndLook,
+  from2To3: _addMemberAvatar,
 );
 
 Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
@@ -38,8 +39,25 @@ Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
     await m.addColumn(categories, categories.colorHex);
     await m.addColumn(categories, categories.icon);
     await _backfillPresets(m.database);
-    await _rewindPullCursor(m.database);
+    await _rewindPullCursor(
+      m.database,
+      'the previous version dropped colorHex and icon of categories from '
+      'pull, they come back with a full re-read',
+    );
     await m.database.customStatement('PRAGMA user_version = 2');
+  });
+}
+
+Future<void> _addMemberAvatar(Migrator m, Schema3 schema) {
+  final profiles = schema.memberProfiles;
+  return m.database.transaction(() async {
+    await m.addColumn(profiles, profiles.avatar);
+    await _rewindPullCursor(
+      m.database,
+      'the previous version dropped avatar of member profiles from pull, '
+      'photos come back with a full re-read',
+    );
+    await m.database.customStatement('PRAGMA user_version = 3');
   });
 }
 
@@ -66,15 +84,11 @@ Future<void> _backfillPresets(GeneratedDatabase db) async {
   _log.info('preset backfill marked n=$marked of ${candidates.read<int>('n')}');
 }
 
-Future<void> _rewindPullCursor(GeneratedDatabase db) async {
+Future<void> _rewindPullCursor(GeneratedDatabase db, String why) async {
   final rows = await db.customSelect('SELECT cursor FROM sync_state').get();
   final cursor = rows.isEmpty ? 0 : rows.single.read<int>('cursor');
   await db.customStatement('UPDATE sync_state SET cursor = 0');
-  _log.info(
-    'pull cursor rewound from=$cursor to=0: the previous version dropped '
-    'colorHex and icon of categories from pull, they come back with a full '
-    're-read',
-  );
+  _log.info('pull cursor rewound from=$cursor to=0: $why');
 }
 
 Future<void> migrateSchema(

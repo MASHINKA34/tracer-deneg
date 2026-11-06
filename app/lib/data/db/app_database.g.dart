@@ -3766,6 +3766,15 @@ class $MemberProfilesTable extends MemberProfiles
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _avatarMeta = const VerificationMeta('avatar');
+  @override
+  late final GeneratedColumn<String> avatar = GeneratedColumn<String>(
+    'avatar',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     userId,
@@ -3773,6 +3782,7 @@ class $MemberProfilesTable extends MemberProfiles
     avatarColor,
     birthdayMonth,
     birthdayDay,
+    avatar,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3823,6 +3833,12 @@ class $MemberProfilesTable extends MemberProfiles
         ),
       );
     }
+    if (data.containsKey('avatar')) {
+      context.handle(
+        _avatarMeta,
+        avatar.isAcceptableOrUnknown(data['avatar']!, _avatarMeta),
+      );
+    }
     return context;
   }
 
@@ -3854,6 +3870,10 @@ class $MemberProfilesTable extends MemberProfiles
         DriftSqlType.int,
         data['${effectivePrefix}birthday_day'],
       ),
+      avatar: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}avatar'],
+      ),
     );
   }
 
@@ -3875,12 +3895,14 @@ class MemberProfileEntry extends DataClass
   final CategoryColor avatarColor;
   final int? birthdayMonth;
   final int? birthdayDay;
+  final String? avatar;
   const MemberProfileEntry({
     required this.userId,
     required this.displayName,
     required this.avatarColor,
     this.birthdayMonth,
     this.birthdayDay,
+    this.avatar,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3898,6 +3920,9 @@ class MemberProfileEntry extends DataClass
     if (!nullToAbsent || birthdayDay != null) {
       map['birthday_day'] = Variable<int>(birthdayDay);
     }
+    if (!nullToAbsent || avatar != null) {
+      map['avatar'] = Variable<String>(avatar);
+    }
     return map;
   }
 
@@ -3912,6 +3937,9 @@ class MemberProfileEntry extends DataClass
       birthdayDay: birthdayDay == null && nullToAbsent
           ? const Value.absent()
           : Value(birthdayDay),
+      avatar: avatar == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avatar),
     );
   }
 
@@ -3928,6 +3956,7 @@ class MemberProfileEntry extends DataClass
       ),
       birthdayMonth: serializer.fromJson<int?>(json['birthdayMonth']),
       birthdayDay: serializer.fromJson<int?>(json['birthdayDay']),
+      avatar: serializer.fromJson<String?>(json['avatar']),
     );
   }
   @override
@@ -3941,6 +3970,7 @@ class MemberProfileEntry extends DataClass
       ),
       'birthdayMonth': serializer.toJson<int?>(birthdayMonth),
       'birthdayDay': serializer.toJson<int?>(birthdayDay),
+      'avatar': serializer.toJson<String?>(avatar),
     };
   }
 
@@ -3950,6 +3980,7 @@ class MemberProfileEntry extends DataClass
     CategoryColor? avatarColor,
     Value<int?> birthdayMonth = const Value.absent(),
     Value<int?> birthdayDay = const Value.absent(),
+    Value<String?> avatar = const Value.absent(),
   }) => MemberProfileEntry(
     userId: userId ?? this.userId,
     displayName: displayName ?? this.displayName,
@@ -3958,6 +3989,7 @@ class MemberProfileEntry extends DataClass
         ? birthdayMonth.value
         : this.birthdayMonth,
     birthdayDay: birthdayDay.present ? birthdayDay.value : this.birthdayDay,
+    avatar: avatar.present ? avatar.value : this.avatar,
   );
   MemberProfileEntry copyWithCompanion(MemberProfilesCompanion data) {
     return MemberProfileEntry(
@@ -3974,6 +4006,7 @@ class MemberProfileEntry extends DataClass
       birthdayDay: data.birthdayDay.present
           ? data.birthdayDay.value
           : this.birthdayDay,
+      avatar: data.avatar.present ? data.avatar.value : this.avatar,
     );
   }
 
@@ -3984,14 +4017,21 @@ class MemberProfileEntry extends DataClass
           ..write('displayName: $displayName, ')
           ..write('avatarColor: $avatarColor, ')
           ..write('birthdayMonth: $birthdayMonth, ')
-          ..write('birthdayDay: $birthdayDay')
+          ..write('birthdayDay: $birthdayDay, ')
+          ..write('avatar: $avatar')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(userId, displayName, avatarColor, birthdayMonth, birthdayDay);
+  int get hashCode => Object.hash(
+    userId,
+    displayName,
+    avatarColor,
+    birthdayMonth,
+    birthdayDay,
+    avatar,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4000,7 +4040,8 @@ class MemberProfileEntry extends DataClass
           other.displayName == this.displayName &&
           other.avatarColor == this.avatarColor &&
           other.birthdayMonth == this.birthdayMonth &&
-          other.birthdayDay == this.birthdayDay);
+          other.birthdayDay == this.birthdayDay &&
+          other.avatar == this.avatar);
 }
 
 class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
@@ -4009,6 +4050,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
   final Value<CategoryColor> avatarColor;
   final Value<int?> birthdayMonth;
   final Value<int?> birthdayDay;
+  final Value<String?> avatar;
   final Value<int> rowid;
   const MemberProfilesCompanion({
     this.userId = const Value.absent(),
@@ -4016,6 +4058,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
     this.avatarColor = const Value.absent(),
     this.birthdayMonth = const Value.absent(),
     this.birthdayDay = const Value.absent(),
+    this.avatar = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MemberProfilesCompanion.insert({
@@ -4024,6 +4067,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
     required CategoryColor avatarColor,
     this.birthdayMonth = const Value.absent(),
     this.birthdayDay = const Value.absent(),
+    this.avatar = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : userId = Value(userId),
        displayName = Value(displayName),
@@ -4034,6 +4078,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
     Expression<String>? avatarColor,
     Expression<int>? birthdayMonth,
     Expression<int>? birthdayDay,
+    Expression<String>? avatar,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4042,6 +4087,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
       if (avatarColor != null) 'avatar_color': avatarColor,
       if (birthdayMonth != null) 'birthday_month': birthdayMonth,
       if (birthdayDay != null) 'birthday_day': birthdayDay,
+      if (avatar != null) 'avatar': avatar,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4052,6 +4098,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
     Value<CategoryColor>? avatarColor,
     Value<int?>? birthdayMonth,
     Value<int?>? birthdayDay,
+    Value<String?>? avatar,
     Value<int>? rowid,
   }) {
     return MemberProfilesCompanion(
@@ -4060,6 +4107,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
       avatarColor: avatarColor ?? this.avatarColor,
       birthdayMonth: birthdayMonth ?? this.birthdayMonth,
       birthdayDay: birthdayDay ?? this.birthdayDay,
+      avatar: avatar ?? this.avatar,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4084,6 +4132,9 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
     if (birthdayDay.present) {
       map['birthday_day'] = Variable<int>(birthdayDay.value);
     }
+    if (avatar.present) {
+      map['avatar'] = Variable<String>(avatar.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4098,6 +4149,7 @@ class MemberProfilesCompanion extends UpdateCompanion<MemberProfileEntry> {
           ..write('avatarColor: $avatarColor, ')
           ..write('birthdayMonth: $birthdayMonth, ')
           ..write('birthdayDay: $birthdayDay, ')
+          ..write('avatar: $avatar, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7024,6 +7076,7 @@ typedef $$MemberProfilesTableCreateCompanionBuilder =
       required CategoryColor avatarColor,
       Value<int?> birthdayMonth,
       Value<int?> birthdayDay,
+      Value<String?> avatar,
       Value<int> rowid,
     });
 typedef $$MemberProfilesTableUpdateCompanionBuilder =
@@ -7033,6 +7086,7 @@ typedef $$MemberProfilesTableUpdateCompanionBuilder =
       Value<CategoryColor> avatarColor,
       Value<int?> birthdayMonth,
       Value<int?> birthdayDay,
+      Value<String?> avatar,
       Value<int> rowid,
     });
 
@@ -7070,6 +7124,11 @@ class $$MemberProfilesTableFilterComposer
     column: $table.birthdayDay,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<String> get avatar => $composableBuilder(
+    column: $table.avatar,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$MemberProfilesTableOrderingComposer
@@ -7103,6 +7162,11 @@ class $$MemberProfilesTableOrderingComposer
 
   ColumnOrderings<int> get birthdayDay => $composableBuilder(
     column: $table.birthdayDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get avatar => $composableBuilder(
+    column: $table.avatar,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -7139,6 +7203,9 @@ class $$MemberProfilesTableAnnotationComposer
     column: $table.birthdayDay,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get avatar =>
+      $composableBuilder(column: $table.avatar, builder: (column) => column);
 }
 
 class $$MemberProfilesTableTableManager
@@ -7183,6 +7250,7 @@ class $$MemberProfilesTableTableManager
                 Value<CategoryColor> avatarColor = const Value.absent(),
                 Value<int?> birthdayMonth = const Value.absent(),
                 Value<int?> birthdayDay = const Value.absent(),
+                Value<String?> avatar = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MemberProfilesCompanion(
                 userId: userId,
@@ -7190,6 +7258,7 @@ class $$MemberProfilesTableTableManager
                 avatarColor: avatarColor,
                 birthdayMonth: birthdayMonth,
                 birthdayDay: birthdayDay,
+                avatar: avatar,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7199,6 +7268,7 @@ class $$MemberProfilesTableTableManager
                 required CategoryColor avatarColor,
                 Value<int?> birthdayMonth = const Value.absent(),
                 Value<int?> birthdayDay = const Value.absent(),
+                Value<String?> avatar = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MemberProfilesCompanion.insert(
                 userId: userId,
@@ -7206,6 +7276,7 @@ class $$MemberProfilesTableTableManager
                 avatarColor: avatarColor,
                 birthdayMonth: birthdayMonth,
                 birthdayDay: birthdayDay,
+                avatar: avatar,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

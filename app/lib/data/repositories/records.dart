@@ -151,6 +151,7 @@ MemberProfile profileFromRow(MemberProfileEntry r) => MemberProfile(
   displayName: r.displayName,
   avatarColor: r.avatarColor,
   birthday: MonthDay.fromParts(r.birthdayMonth, r.birthdayDay),
+  avatar: r.avatar,
 );
 
 MemberProfilesCompanion profileToRow(MemberProfile p) => MemberProfileEntry(
@@ -159,4 +160,5 @@ MemberProfilesCompanion profileToRow(MemberProfile p) => MemberProfileEntry(
   avatarColor: p.avatarColor,
   birthdayMonth: p.birthday?.month,
   birthdayDay: p.birthday?.day,
+  avatar: p.avatar,
 ).toCompanion(false);

@@ -12,6 +12,13 @@ import 'app_database/generated/schema.dart';
 const _budget = 'budget-1';
 const _updatedAt = '2026-10-01T10:00:00.000Z';
 
+class _AtV2 extends AppDatabase {
+  _AtV2(super.executor);
+
+  @override
+  int get schemaVersion => 2;
+}
+
 const _insertCategory =
     'INSERT INTO categories (id, budget_id, name, name_search, emoji, color, '
     'sort_order, is_system, updated_at, updated_by, deleted_at, server_seq) '
@@ -64,7 +71,7 @@ void main() {
   ]);
 
   Future<Map<String, Category>> open(InitializedSchema schema) async {
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV2(schema.newConnection());
     addTearDown(db.close);
     final rows = await db.select(db.categories).get();
     return {for (final r in rows) r.id: categoryFromRow(r)};
@@ -174,7 +181,7 @@ void main() {
         "INSERT INTO local_prefs (key, value) VALUES ('theme', 'dark')",
       );
 
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV2(schema.newConnection());
     addTearDown(db.close);
 
     final expense = await db.select(db.expenses).getSingle();
@@ -198,7 +205,7 @@ void main() {
         "VALUES (0, 57, '$_updatedAt')",
       );
 
-      final db = AppDatabase(schema.newConnection());
+      final db = _AtV2(schema.newConnection());
       addTearDown(db.close);
       final state = await db.select(db.syncStates).getSingle();
 
@@ -213,7 +220,7 @@ void main() {
 
   test('итоговая схема совпадает со снимком версии 2', () async {
     final schema = await verifier.schemaAt(1);
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV2(schema.newConnection());
     addTearDown(db.close);
 
     await verifier.migrateAndValidate(
@@ -229,7 +236,7 @@ void main() {
     category(schema, 'cafe', 'Кафе', '☕');
     schema.rawDatabase.execute('ALTER TABLE categories ADD COLUMN icon TEXT');
 
-    final broken = AppDatabase(schema.newConnection());
+    final broken = _AtV2(schema.newConnection());
     await expectLater(
       broken.customSelect('SELECT 1').get(),
       throwsA(isA<Exception>()),
