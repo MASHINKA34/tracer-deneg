@@ -71,7 +71,8 @@ void main() {
 
   for (final height in [83.0, 89.0]) {
     test('2×1 на Android 11 (116×${height.toInt()} dp, шрифт 1.0): эмодзи, '
-        'сумма и «+» помещаются в узкую строку, сумма не мельче MIN_SCALE', () {
+        'сумма и «+» помещаются в узкую строку - сначала сумма уменьшается до '
+        'MIN_SCALE, эмодзи забирает остаток и не мельче MIN_SCALE', () {
       const width = 116.0;
       const onePx = 1 / _api30Density;
       final d = _dimens();
@@ -95,14 +96,26 @@ void main() {
         (room - emoji.size * emojiOwn - gap - onePx) / total,
         heightScale,
       ].reduce(math.min);
+      final totalMin = math.min(minScale, heightScale);
+      final emojiLeft = math.min(
+        emojiOwn,
+        math.max(0.0, room - gap - onePx - total * totalMin) / emoji.size,
+      );
+      final together = [
+        1.0,
+        (room - gap - onePx) / (emoji.size + total),
+        heightScale,
+      ].reduce(math.min);
       final scale = own >= minScale
           ? own
-          : [
-              1.0,
-              (room - gap - onePx) / (emoji.size + total),
-              heightScale,
-            ].reduce(math.min);
-      final emojiScale = own >= minScale ? emojiOwn : scale;
+          : emojiLeft >= minScale
+          ? totalMin
+          : together;
+      final emojiScale = own >= minScale
+          ? emojiOwn
+          : emojiLeft >= minScale
+          ? emojiLeft
+          : together;
       final line = emoji.size * emojiScale + gap + total * scale;
 
       expect(content, greaterThanOrEqualTo(add), reason: '«+» по высоте');
@@ -114,6 +127,19 @@ void main() {
             '${total.toStringAsFixed(1)} dp при масштабе 1',
       );
       expect(line, lessThanOrEqualTo(room), reason: 'строка не обрезана');
+      expect(
+        emojiScale,
+        greaterThanOrEqualTo(minScale),
+        reason: 'эмодзи ${(emoji.size * emojiScale).toStringAsFixed(1)} dp',
+      );
+      if (own < minScale) {
+        expect(scale, totalMin, reason: 'сумма уменьшается первой');
+        expect(
+          emojiScale,
+          greaterThan(scale),
+          reason: 'эмодзи не уменьшается вместе с суммой',
+        );
+      }
     });
   }
 
@@ -124,5 +150,21 @@ void main() {
     expect(body, isNot(contains('"emoji"')));
     expect(body, isNot(contains('View.GONE')));
     expect(body, contains('setImageViewBitmap(R.id.widget_emoji'));
+  });
+
+  test('узкая раскладка: сначала сумма до MIN_SCALE, эмодзи забирает остаток '
+      'ширины, вместе ниже MIN_SCALE - только когда и так не влезает', () {
+    final body = _narrowBody();
+
+    expect(body, contains('val totalMin = min(MIN_SCALE, heightScale)'));
+    expect(
+      body,
+      contains(
+        'val emojiLeft = min(emojiOwn, max(0f, width - gap - 1f - '
+        'totalWidth * totalMin) / emojiEm)',
+      ),
+    );
+    expect(body, contains('emojiLeft >= MIN_SCALE -> totalMin'));
+    expect(body, contains('emojiLeft >= MIN_SCALE -> emojiLeft'));
   });
 }

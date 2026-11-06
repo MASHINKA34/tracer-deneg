@@ -262,9 +262,21 @@ internal class MonthWidgetViews(private val context: Context) {
         val heightScale = height / text.lineHeightPx(WidgetStyles.displayM, 1f)
         val emojiOwn = min(1f, height / text.lineHeightPx(WidgetStyles.emoji, 1f)).coerceAtLeast(MIN_SCALE)
         val own = minOf(1f, widthScale(data.total, WidgetStyles.displayM, width - emojiEm * emojiOwn - gap), heightScale)
+        val totalMin = min(MIN_SCALE, heightScale)
+        val emojiLeft = min(emojiOwn, max(0f, width - gap - 1f - totalWidth * totalMin) / emojiEm)
+        val together = minOf(1f, max(0f, width - gap - 1f) / (emojiEm + totalWidth), heightScale)
         val scale =
-            if (own >= MIN_SCALE) own else minOf(1f, max(0f, width - gap - 1f) / (emojiEm + totalWidth), heightScale)
-        val emojiScale = if (own >= MIN_SCALE) emojiOwn else scale
+            when {
+                own >= MIN_SCALE -> own
+                emojiLeft >= MIN_SCALE -> totalMin
+                else -> together
+            }
+        val emojiScale =
+            when {
+                own >= MIN_SCALE -> emojiOwn
+                emojiLeft >= MIN_SCALE -> emojiLeft
+                else -> together
+            }
         WidgetLog.debug {
             val density = resources.displayMetrics.density
             "widget layout narrow at ${WidgetSizes.describe(listOf(size))}: room ${dp(width, density)}dp for " +
@@ -272,13 +284,14 @@ internal class MonthWidgetViews(private val context: Context) {
                 "at scale 1, height allows ${ratio(heightScale)}; month and «Сегодня» are not part of this layout → " +
                 when {
                     own >= MIN_SCALE -> "total ${ratio(own)} next to the emoji at ${ratio(emojiOwn)}"
-                    scale >= MIN_SCALE ->
+                    emojiLeft >= MIN_SCALE ->
                         "total would be ${ratio(own)} < MIN_SCALE ${ratio(MIN_SCALE)} next to the emoji at " +
-                            "${ratio(emojiOwn)}, the emoji may not be cut → emoji and total shrink together to ${ratio(scale)}"
+                            "${ratio(emojiOwn)} → total shrinks first to ${ratio(scale)}, the emoji takes the rest " +
+                            "at ${ratio(emojiScale)} (${dp(emojiEm * emojiScale, density)}dp)"
                     else ->
-                        "total would be ${ratio(own)} < MIN_SCALE ${ratio(MIN_SCALE)} next to the emoji at " +
-                            "${ratio(emojiOwn)}, the emoji may not be cut, together they fit only at ${ratio(scale)} → " +
-                            "emoji and total drawn below MIN_SCALE so nothing is clipped"
+                        "total at ${ratio(totalMin)} leaves the emoji only ${ratio(emojiLeft)} < MIN_SCALE " +
+                            "${ratio(MIN_SCALE)}, together they fit only at ${ratio(together)} → emoji and total " +
+                            "drawn below MIN_SCALE so nothing is clipped"
                 }
         }
         views.setImageViewBitmap(R.id.widget_emoji, text.emoji(data.emoji, WidgetStyles.emoji, emojiScale).bitmap)
