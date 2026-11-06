@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -7,6 +8,7 @@ import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/features/budgets/budget_screen.dart';
 import 'package:milionchik/features/profile/profile_budgets.dart';
 import 'package:milionchik/features/profile/profile_screen.dart';
+import 'package:milionchik/ui/components/avatar.dart';
 import 'package:milionchik/ui/components/bottom_nav.dart';
 import 'package:milionchik/ui/components/snackbar.dart';
 import 'package:milionchik/ui/icons/app_icon.dart';
@@ -72,6 +74,7 @@ Future<ProfileHarness> _start(
   String? selected,
   bool longBudget = false,
   bool failingPrefs = false,
+  bool ownProfile = true,
   Size size = const Size(360, 800),
   double textScale = 1,
 }) async {
@@ -92,6 +95,13 @@ Future<ProfileHarness> _start(
           updatedBy: 'user-server-dima',
         ),
       ]);
+    }
+    if (!ownProfile) {
+      await db.customUpdate(
+        'DELETE FROM member_profiles WHERE user_id = ?',
+        variables: [Variable<String>(profileUserId)],
+        updates: {db.memberProfiles},
+      );
     }
     if (selected != null) {
       await DriftPrefsRepository(db)
@@ -220,6 +230,36 @@ void main() {
     );
     expect(h.logs.text, isNot(contains('Семья')));
     expect(h.logs.text, isNot(contains('Личный')));
+  });
+
+  testWidgets('своего профиля участника ещё нет: свой кружок в строке «Семьи» '
+      'с буквой имени из сессии и цветом участника, как в шапке главной', (
+    tester,
+  ) async {
+    final h = await _start(
+      tester,
+      selected: profileFamilyId,
+      ownProfile: false,
+    );
+    final avatars = tester
+        .widgetList<AppAvatar>(_inRow('Семья', find.byType(AppAvatar)))
+        .toList();
+
+    expect([for (final a in avatars) a.letter], ['А', 'Д', 'М']);
+    expect(
+      [for (final a in avatars) a.color],
+      [CategoryColor.blue, CategoryColor.green, CategoryColor.pink],
+    );
+    expect(
+      h.linesOf('profile', Level.FINE),
+      contains(
+        endsWith(
+          'profile budgets: no member profile for userId=$profileUserId yet '
+          '→ own avatar letter from the session name, color from the budget '
+          'member row',
+        ),
+      ),
+    );
   });
 
   testWidgets('тап по уже текущему ничего не меняет: ни выбора, ни '

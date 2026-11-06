@@ -99,6 +99,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final Stopwatch _sw = Stopwatch()..start();
   bool _loggedSession = false;
+  bool _loggedSelfFromSession = false;
   bool _signingOut = false;
   bool _sendingLogs = false;
 
@@ -288,6 +289,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? null
         : ref.watch(categoriesProvider(selectedId)).value;
     final self = user == null ? null : profiles.value?[user.userId];
+    final known = profiles.value ?? const <String, MemberProfile>{};
+    final avatarProfiles = user == null || self != null
+        ? known
+        : {
+            ...known,
+            user.userId: MemberProfile(
+              userId: user.userId,
+              displayName: user.displayName,
+              avatarColor: CategoryColor.blue,
+            ),
+          };
+    if (user != null && self == null && !_loggedSelfFromSession) {
+      _loggedSelfFromSession = true;
+      _log.fine(
+        'profile budgets: no member profile for userId=${user.userId} yet → '
+        'own avatar letter from the session name, color from the budget '
+        'member row',
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.bgApp,
@@ -314,7 +334,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                     _Budgets(
                       selectedId: selectedId,
-                      profiles: profiles.value ?? const {},
+                      profiles: avatarProfiles,
                       onSelect: _selectBudget,
                       onCreate: () =>
                           _push('create budget', AppRoutes.newBudget),
