@@ -108,6 +108,9 @@ class AllCategoriesSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final navigator = Navigator.of(context);
+    final labelScale = categoryLabelScale(context, [
+      for (final category in categories) category.name,
+    ], place: 'all categories sheet');
     return Flexible(
       child: SingleChildScrollView(
         child: Column(
@@ -132,6 +135,7 @@ class AllCategoriesSheet extends StatelessWidget {
                     colorHex: category.colorHex,
                     icon: category.icon,
                     categoryId: category.id,
+                    labelScale: labelScale,
                     onTap: () => navigator.pop(PickedCategory(category)),
                   ),
               ],

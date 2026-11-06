@@ -764,6 +764,11 @@ class _Categories extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(selectedName.fontSize!) *
             selectedName.height!;
     final offGrid = offGridCategory(categories, selectedId);
+    final shown = categories.take(newExpenseGridCategories).toList();
+    final labelScale = categoryLabelScale(context, [
+      for (final category in shown) category.name,
+      offGrid?.name ?? l10n.newExpenseAll,
+    ], place: 'new expense grid');
     Widget tile(CategoryTile child) => ConstrainedBox(
       constraints: BoxConstraints(minHeight: tileHeight),
       child: child,
@@ -818,9 +823,7 @@ class _Categories extends StatelessWidget {
               CategoryGrid(
                 rowGap: _rowGap,
                 tiles: [
-                  for (final category in categories.take(
-                    newExpenseGridCategories,
-                  ))
+                  for (final category in shown)
                     tile(
                       CategoryTile(
                         emoji: category.emoji,
@@ -830,6 +833,7 @@ class _Categories extends StatelessWidget {
                         icon: category.icon,
                         categoryId: category.id,
                         selected: category.id == selectedId,
+                        labelScale: labelScale,
                         onTap: () => onPick(category),
                       ),
                     ),
@@ -842,6 +846,7 @@ class _Categories extends StatelessWidget {
                       icon: offGrid?.icon,
                       categoryId: offGrid?.id,
                       selected: offGrid != null,
+                      labelScale: labelScale,
                       onTap: onAll,
                     ),
                   ),

@@ -1,11 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:logging/logging.dart';
 import 'package:shared/shared.dart' show CategoryColor;
 
+import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
 import '../tokens/tokens.g.dart';
 import 'category_icon.dart';
 import 'fitting_text.dart';
+
+final _log = Logger('categories.labels');
+
+const double categoryTileLabelWidth = 76;
+
+final Map<String, double> _loggedLabelScale = {};
+
+double categoryLabelScale(
+  BuildContext context,
+  Iterable<String> names, {
+  required String place,
+}) {
+  var widest = 0.0;
+  var widestName = '';
+  var count = 0;
+  for (final name in names) {
+    count++;
+    final width = FittingText.widestWord(context, name, AppText.micro);
+    if (width > widest) {
+      widest = width;
+      widestName = name;
+    }
+  }
+  final scale = widest > categoryTileLabelWidth
+      ? categoryTileLabelWidth / widest * 0.98
+      : 1.0;
+  if (_loggedLabelScale[place] != scale) {
+    _loggedLabelScale[place] = scale;
+    final scaler = MediaQuery.textScalerOf(context);
+    final where =
+        'longest word in «$widestName» ${widest.toStringAsFixed(1)}dp of '
+        '$count label(s), tile ${categoryTileLabelWidth.toStringAsFixed(0)}dp, '
+        'textScale=${(scaler.scale(12) / 12).toStringAsFixed(2)}';
+    _log.fine(
+      scale < 1
+          ? 'category labels in $place scaled together '
+                'x${scale.toStringAsFixed(3)}: $where'
+          : 'category labels in $place at full size: $where',
+    );
+  }
+  return scale;
+}
 
 /// Плитка категории в «Новой трате» (Figma CategoryTile `4:43`): квадрат
 /// 56 с эмодзи на `category/<цвет>-soft`, под ним название. «Выбрана» —
@@ -23,6 +67,7 @@ class CategoryTile extends StatelessWidget {
     this.colorHex,
     this.icon,
     this.categoryId,
+    this.labelScale = 1,
   });
 
   final String emoji;
@@ -35,6 +80,7 @@ class CategoryTile extends StatelessWidget {
   final String? colorHex;
   final String? icon;
   final String? categoryId;
+  final double labelScale;
 
   @override
   Widget build(BuildContext context) {
@@ -95,18 +141,26 @@ class CategoryTile extends StatelessWidget {
         width: 76,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            box,
-            const SizedBox(height: 6),
-            FittingText(
-              name,
-              textAlign: TextAlign.center,
-              style: selected
-                  ? AppText.labelS.copyWith(color: colors.textPrimary)
-                  : AppText.micro.copyWith(color: colors.textSecondary),
-            ),
-          ],
+          children: [box, const SizedBox(height: 6), _label(context, colors)],
         ),
+      ),
+    );
+  }
+
+  Widget _label(BuildContext context, AppColors colors) {
+    final base = selected
+        ? AppText.labelS.copyWith(color: colors.textPrimary)
+        : AppText.micro.copyWith(color: colors.textSecondary);
+    if (labelScale >= 1) {
+      return FittingText(name, textAlign: TextAlign.center, style: base);
+    }
+    final size =
+        MediaQuery.textScalerOf(context).scale(base.fontSize!) * labelScale;
+    return MediaQuery.withNoTextScaling(
+      child: FittingText(
+        name,
+        textAlign: TextAlign.center,
+        style: base.copyWith(fontSize: size),
       ),
     );
   }
