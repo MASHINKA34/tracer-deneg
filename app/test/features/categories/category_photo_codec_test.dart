@@ -136,6 +136,26 @@ void main() {
         ),
       );
     });
+
+    test('ImageException с длинным сообщением без перевода строки - причина '
+        'обрезана до 200 символов с полной длиной, байты из хвоста файла в '
+        'причину не попадают', () {
+      expect(
+        () => prepareCategoryPhoto(_exrWithType('${'A' * 3000}PIXELDATA')),
+        throwsA(
+          isA<PhotoDecodeException>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              startsWith('exr decode failed: ImageException: EXR Invalid type'),
+              contains('… (cut, length='),
+              isNot(contains('PIXELDATA')),
+              hasLength(lessThan(260)),
+            ),
+          ),
+        ),
+      );
+    });
   });
 
   group('encodeCategoryPhoto', () {

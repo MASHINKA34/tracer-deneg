@@ -77,4 +77,40 @@ void main() {
     expect(check.clean, isTrue);
     expect(check.summary, 'none');
   });
+
+  test('строка ошибки без переводов длиннее 200 символов обрезается до 200 '
+      'с пометкой полной длины, хвост с данными в лог не попадает', () {
+    final payload = '${'A' * 3000}PIXELDATA';
+
+    expect(
+      firstLogLine('EXR Invalid type: $payload'),
+      '${'EXR Invalid type: $payload'.substring(0, 200)}… '
+      '(cut, length=3027)',
+    );
+    final format = describeErrorWithoutData(
+      FormatException('Invalid character: $payload', payload, 12),
+    );
+    expect(format, isNot(contains('PIXELDATA')));
+    expect(format, contains('(cut, length=3028)'));
+    expect(format, contains('offset=12'));
+    expect(format.length, lessThan(260));
+    expect(
+      describeErrorWithoutData(StateError(payload)),
+      allOf(
+        startsWith('StateError: Bad state: AAAA'),
+        endsWith('… (cut, length=3032)'),
+        hasLength(200 + '… (cut, length=3032)'.length),
+      ),
+    );
+  });
+
+  test('строка ровно 200 символов и короче не меняется; эмодзи на границе '
+      'не режется пополам', () {
+    final exact = 'x' * 200;
+    expect(firstLogLine(exact), exact);
+    expect(firstLogLine('короткая\nвторая строка'), 'короткая');
+    final emoji = '${'x' * 199}😀${'y' * 10}';
+    final cut = firstLogLine(emoji);
+    expect(cut, '${'x' * 199}… (cut, length=${emoji.length})');
+  });
 }

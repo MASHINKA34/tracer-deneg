@@ -91,7 +91,16 @@ LogSecretsCheck maskLeakedSecrets(String text) {
 
 final RegExp _lineBreak = RegExp(r'[\r\n]');
 
-String firstLogLine(String text) => text.split(_lineBreak).first.trimRight();
+const int logLineMaxChars = 200;
+
+String firstLogLine(String text) {
+  final line = text.split(_lineBreak).first.trimRight();
+  if (line.length <= logLineMaxChars) return line;
+  var end = logLineMaxChars;
+  final last = line.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) end--;
+  return '${line.substring(0, end)}… (cut, length=${line.length})';
+}
 
 String describeErrorWithoutData(Object error) => switch (error) {
   FormatException(:final message, :final offset) =>
