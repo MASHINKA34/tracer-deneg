@@ -12,6 +12,7 @@ import '../data/session/session_state.dart';
 import '../data/sync/background_sync.dart';
 import '../data/sync/sync_triggers.dart';
 import '../data/sync/sync_websocket.dart';
+import '../features/update/app_update.dart';
 import 'network_status.dart';
 
 final _log = Logger('sync');
@@ -51,6 +52,10 @@ class _SyncTriggersScopeState extends ConsumerState<SyncTriggersScope> {
       _socket.sessionChanged(active: active, change: change);
       _background?.sessionChanged(active: active, change: change);
     });
+    ref.listenManual<bool>(
+      appUpdateProvider.select((s) => s.status == AppUpdateStatus.required),
+      (previous, next) => _updateRequiredChanged(next),
+    );
     try {
       _outbox = ref.read(outboxWritesProvider).listen(
         (_) {
@@ -70,10 +75,40 @@ class _SyncTriggersScopeState extends ConsumerState<SyncTriggersScope> {
     );
     final signedIn = ref.read(sessionProvider) is SessionActive;
     final foreground = inForeground(lifecycle);
+    final update = ref.read(appUpdateProvider);
+    if (update.status == AppUpdateStatus.required) {
+      final why = _updateWhy(update, required: true);
+      _log.fine(
+        'sync triggers scope: update required at start ($why) → no syncs and '
+        'no websocket until the version check clears it',
+      );
+      _triggers.updateRequiredChanged(required: true, why: why);
+      _socket.updateRequiredChanged(required: true, why: why);
+    }
     _background?.start(signedIn: signedIn, foreground: foreground);
     _triggers.start(signedIn: signedIn, foreground: foreground);
     _socket.start(signedIn: signedIn, foreground: foreground);
     unawaited(_watchNetwork());
+  }
+
+  String _updateWhy(AppUpdateState s, {required bool required}) {
+    final min = s.info?.minVersionCode;
+    if (!required) {
+      return 'version check: build ${s.current.code ?? '?'} not below '
+          'min=${min ?? '-'}';
+    }
+    if (s.serverRequired) return 'server answered 426';
+    return 'build ${s.current.code ?? '?'} below min=${min ?? '-'}';
+  }
+
+  void _updateRequiredChanged(bool required) {
+    final why = _updateWhy(ref.read(appUpdateProvider), required: required);
+    _log.fine(
+      'sync triggers scope: update required=$required ($why) → '
+      '${required ? 'syncs and websocket paused' : 'syncs and websocket back on'}',
+    );
+    _triggers.updateRequiredChanged(required: required, why: why);
+    _socket.updateRequiredChanged(required: required, why: why);
   }
 
   void _resumed() {

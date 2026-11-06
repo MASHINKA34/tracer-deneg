@@ -43,6 +43,7 @@ final class SyncTriggers {
   bool _signedIn = false;
   bool _foreground = true;
   bool? _online;
+  bool _updateRequired = false;
   Timer? _periodic;
   Timer? _outboxDelay;
   int _outboxWrites = 0;
@@ -52,6 +53,8 @@ final class SyncTriggers {
   bool get foreground => _foreground;
 
   bool? get online => _online;
+
+  bool get updateRequired => _updateRequired;
 
   bool get periodicScheduled => _periodic != null;
 
@@ -69,12 +72,19 @@ final class SyncTriggers {
       '(delay ${outboxSyncDelay.inMilliseconds}ms), periodic every '
       '${periodicSyncInterval.inSeconds}s in foreground, pull down, '
       'websocket; session=${signedIn ? 'active' : 'none'} '
-      'foreground=$foreground',
+      'foreground=$foreground updateRequired=$_updateRequired',
     );
     if (!signedIn) {
       _log.fine(
         'sync triggers: no active session at start → no startup sync, '
         'waiting for sign-in',
+      );
+      return;
+    }
+    if (_updateRequired) {
+      _log.info(
+        'sync triggers: update required at start → no startup sync and no '
+        'periodic timer until the version check clears it',
       );
       return;
     }
@@ -119,6 +129,13 @@ final class SyncTriggers {
       );
       return;
     }
+    if (_updateRequired) {
+      _log.info(
+        'sync triggers: session $change while an update is required → no '
+        'sync and no periodic timer until the version check clears it',
+      );
+      return;
+    }
     if (_foreground) _armPeriodic('signed in');
     _fire(SyncReason.startup, 'signed in (session $change)');
   }
@@ -137,6 +154,13 @@ final class SyncTriggers {
       _log.fine(
         'sync triggers: app back from background, no active session → no '
         'sync, no periodic timer',
+      );
+      return;
+    }
+    if (_updateRequired) {
+      _log.fine(
+        'sync triggers: app back from background while an update is required '
+        '→ no sync, no periodic timer; the version check on resume decides',
       );
       return;
     }
@@ -185,6 +209,10 @@ final class SyncTriggers {
       _log.info('network appeared types=$types → no sync: no active session');
       return;
     }
+    if (_updateRequired) {
+      _log.info('network appeared types=$types → no sync: update required');
+      return;
+    }
     if (!_foreground) {
       _log.info(
         'network appeared types=$types while the app is in background → no '
@@ -200,6 +228,13 @@ final class SyncTriggers {
     if (_disposed || !_started) return;
     if (!_signedIn) {
       _log.fine('sync triggers: outbox write, no active session → no sync');
+      return;
+    }
+    if (_updateRequired) {
+      _log.fine(
+        'sync triggers: outbox write while an update is required → no sync, '
+        'the change stays in the queue',
+      );
       return;
     }
     final previous = _outboxDelay;
@@ -220,6 +255,49 @@ final class SyncTriggers {
     }
   }
 
+  void updateRequiredChanged({required bool required, required String why}) {
+    if (_disposed) return;
+    final was = _updateRequired;
+    _updateRequired = required;
+    if (!_started) return;
+    if (was == required) {
+      _log.fine('sync triggers: $why, update still required=$required');
+      return;
+    }
+    if (required) {
+      final periodic = _cancelPeriodic();
+      final writes = _dropOutboxDelay();
+      _log.info(
+        'sync triggers paused: update required ($why) → periodic timer '
+        '${periodic ? 'stopped' : 'not running'}, outbox delay '
+        '${writes > 0 ? 'dropped ($writes write(s) stay in the queue)' : 'none'}, '
+        'no syncs from network, outbox writes or resume until the version '
+        'check clears it',
+      );
+      return;
+    }
+    if (!_signedIn) {
+      _log.info(
+        'sync triggers back on: update no longer required ($why), no active '
+        'session → no sync',
+      );
+      return;
+    }
+    if (!_foreground) {
+      _log.info(
+        'sync triggers back on: update no longer required ($why) while the '
+        'app is in background → resume runs the sync',
+      );
+      return;
+    }
+    _log.info(
+      'sync triggers back on: update no longer required ($why) → sync '
+      'reason=resume now, periodic every ${periodicSyncInterval.inSeconds}s',
+    );
+    _armPeriodic('update no longer required');
+    _fire(SyncReason.resume, 'update no longer required ($why)');
+  }
+
   Future<SyncCycleResult> pulledDown() =>
       _request(SyncReason.manual, 'pulled down on the main screen');
 
@@ -233,7 +311,7 @@ final class SyncTriggers {
     _outboxDelay = null;
     final writes = _outboxWrites;
     _outboxWrites = 0;
-    if (_disposed || !_started || !_signedIn) return;
+    if (_disposed || !_started || !_signedIn || _updateRequired) return;
     if (writes > 1) {
       _log.fine(
         'sync triggers: outbox delay elapsed, $writes writes merged into one '
@@ -258,7 +336,13 @@ final class SyncTriggers {
 
   void _periodicTick() {
     _periodic = null;
-    if (_disposed || !_started || !_signedIn || !_foreground) return;
+    if (_disposed ||
+        !_started ||
+        !_signedIn ||
+        !_foreground ||
+        _updateRequired) {
+      return;
+    }
     _periodic = _timer(periodicSyncInterval, _periodicTick);
     if (_retryScheduled()) {
       _log.fine(

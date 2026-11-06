@@ -43,6 +43,7 @@ abstract final class WsCloseReason {
   static const String stopped = 'app_stopped';
   static const String noPong = 'no_pong';
   static const String notNeeded = 'not_needed';
+  static const String updateRequired = 'update_required';
 }
 
 final String _pingMessage = jsonEncode({'type': 'ping'});
@@ -162,6 +163,7 @@ final class SyncWebSocket {
   bool _signedIn = false;
   bool _foreground = true;
   bool? _online;
+  bool _updateRequired = false;
   WsPhase _phase = WsPhase.off;
   int _run = 0;
   int _failures = 0;
@@ -185,7 +187,10 @@ final class SyncWebSocket {
 
   Duration? get reconnectDelay => _reconnect == null ? null : _reconnectDelay;
 
-  bool get _wanted => _started && !_disposed && _signedIn && _foreground;
+  bool get updateRequired => _updateRequired;
+
+  bool get _wanted =>
+      _started && !_disposed && _signedIn && _foreground && !_updateRequired;
 
   void start({required bool signedIn, required bool foreground}) {
     if (_disposed) return;
@@ -196,7 +201,8 @@ final class SyncWebSocket {
       'ws realtime on: connect while the app is on screen, ping every '
       '${wsPingInterval.inSeconds}s, reconnect pause '
       '${syncRetryFirst.inSeconds}s→${syncRetryMax.inSeconds}s; '
-      'session=${signedIn ? 'active' : 'none'} foreground=$foreground',
+      'session=${signedIn ? 'active' : 'none'} foreground=$foreground '
+      'updateRequired=$_updateRequired',
     );
     _begin('app started');
   }
@@ -227,6 +233,22 @@ final class SyncWebSocket {
       return;
     }
     _begin('signed in (session $change)');
+  }
+
+  void updateRequiredChanged({required bool required, required String why}) {
+    if (_disposed) return;
+    final was = _updateRequired;
+    _updateRequired = required;
+    if (!_started) return;
+    if (was == required) {
+      _log.fine('ws: $why, update still required=$required');
+      return;
+    }
+    if (required) {
+      _end('update required ($why)', WsCloseReason.updateRequired);
+      return;
+    }
+    _begin('update no longer required ($why)');
   }
 
   void resumed() {
@@ -273,10 +295,12 @@ final class SyncWebSocket {
 
   void _begin(String why) {
     if (!_wanted) {
-      _log.fine(
-        'ws not connecting ($why): '
-        '${!_signedIn ? 'no active session, waits for sign-in' : 'app in background, connects on resume'}',
-      );
+      final waits = !_signedIn
+          ? 'no active session, waits for sign-in'
+          : _updateRequired
+          ? 'update required, connects when the version check clears it'
+          : 'app in background, connects on resume';
+      _log.fine('ws not connecting ($why): $waits');
       return;
     }
     if (_phase != WsPhase.off) {
