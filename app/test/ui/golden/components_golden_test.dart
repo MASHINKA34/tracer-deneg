@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:milionchik/features/categories/category_photo_codec.dart';
 import 'package:milionchik/ui/catalog/catalog_entries.dart';
+import 'package:milionchik/ui/components/avatar.dart';
 import 'package:milionchik/ui/components/category_badge.dart';
 import 'package:milionchik/ui/components/category_tile.dart';
 import 'package:milionchik/ui/components/chip.dart';
@@ -13,6 +14,7 @@ import 'package:milionchik/ui/components/expense_row.dart';
 import 'package:shared/shared.dart' show CategoryColor, Mood;
 
 import '../../features/categories/photo_fixture.dart' show landscapeJpeg;
+import '../../support/avatar_fixture.dart';
 import '../../support/golden.dart';
 
 String _landscapeIcon() {
@@ -210,6 +212,43 @@ void main() {
         tester,
         'components',
         'category_photo_${brightness.name}',
+      );
+    });
+
+    testWidgets('avatar_photo ${brightness.name}: аватар с фото во всех '
+        'размерах 24, 32, 40, 64, под ним те же с буквой', (tester) async {
+      final photo = base64Decode(avatarPhoto());
+      await pumpGolden(
+        tester,
+        brightness: brightness,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final image in [photo, null]) ...[
+              Row(
+                children: [
+                  for (final size in AvatarSize.values) ...[
+                    AppAvatar(
+                      letter: 'А',
+                      size: size,
+                      color: CategoryColor.teal,
+                      image: image,
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+          ],
+        ),
+      );
+      await settleAssets(tester);
+      await expectGolden(
+        tester,
+        'components',
+        'avatar_photo_${brightness.name}',
       );
     });
   }
