@@ -203,6 +203,12 @@ void main() {
           ),
         ),
       );
+      await settle();
+      expect(
+        profile(Level.INFO),
+        isNot(contains(contains('avatar changed from PATCH'))),
+        reason: 'ответ своего PATCH - то же фото, это не смена',
+      );
       expectNoPhotoInLogs(photo);
     },
   );

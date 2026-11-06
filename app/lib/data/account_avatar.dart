@@ -595,7 +595,10 @@ final class AccountAvatar extends Notifier<CachedAvatar?> {
       return;
     }
     if (!ref.mounted || ref.read(sessionProvider).userId != user.id) return;
-    if (skip == 'same' && previous == next) {
+    if (previous != null &&
+        previous.userId == next.userId &&
+        previous.image == next.image) {
+      if (previous != next) state = next;
       _log.fine('avatar unchanged from $source: ${_photoText(next.image)}');
       return;
     }
