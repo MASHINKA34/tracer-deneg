@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderException;
@@ -94,6 +95,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   bool _needAmount = false;
   final ScrollController _scroll = ScrollController();
   final GlobalKey _saveRow = GlobalKey();
+  final GlobalKey _saveButton = GlobalKey();
   bool _keypadPinned = false;
   bool? _wantPinned;
 
@@ -175,8 +177,8 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
       final row = _saveRow.currentContext;
       if (!mounted || row == null) return;
       _log.fine(
-        'new expense keypad is pinned → keeping the save button above it'
-        '${_animate ? '' : ' without animation'}',
+        'new expense keypad is pinned → keeping the save button and the '
+        'amount hint above it${_animate ? '' : ' without animation'}',
       );
       unawaited(
         Scrollable.ensureVisible(
@@ -186,6 +188,61 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
           alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
         ),
       );
+    });
+  }
+
+  RenderObject? _visibleSaveButton() {
+    final element = _saveButton.currentContext;
+    if (element is! Element) return null;
+    RenderObject? visible;
+    void visit(Element e) {
+      if (visible != null) return;
+      if (e.widget is Material) {
+        visible = e.findRenderObject();
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    element.visitChildren(visit);
+    return visible ?? element.findRenderObject();
+  }
+
+  void _revealSaveButton() {
+    if (!_keypadPinned) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final button = _visibleSaveButton();
+      if (!mounted || button == null || !_scroll.hasClients) return;
+      final viewport = RenderAbstractViewport.maybeOf(button);
+      if (viewport == null) return;
+      final offset = _scroll.offset;
+      final reveal = viewport.getOffsetToReveal(button, 1).offset;
+      if (reveal <= offset + 0.5) {
+        _log.fine(
+          'new expense keypad is pinned, save button already visible above '
+          'it (offset=${offset.toStringAsFixed(1)}dp) → no scroll, the hint '
+          'below the button does not move the screen',
+        );
+        return;
+      }
+      final target = math.min(reveal, _scroll.position.maxScrollExtent);
+      _log.fine(
+        'new expense keypad is pinned, save button '
+        '${(reveal - offset).toStringAsFixed(1)}dp under it → scrolling '
+        '${offset.toStringAsFixed(1)}→${target.toStringAsFixed(1)}dp'
+        '${_animate ? '' : ' without animation'}',
+      );
+      if (_animate) {
+        unawaited(
+          _scroll.animateTo(
+            target,
+            duration: amountRevealDuration,
+            curve: Curves.easeOut,
+          ),
+        );
+      } else {
+        _scroll.jumpTo(target);
+      }
     });
   }
 
@@ -221,7 +278,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   void _pick(Category category, {required String from}) {
-    if (_controller.pickCategory(category.id, from: from)) _revealSaveRow();
+    if (_controller.pickCategory(category.id, from: from)) _revealSaveButton();
   }
 
   Future<void> _save(Category category) async {
@@ -535,6 +592,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                         ),
                         _SaveRow(
                           key: _saveRow,
+                          buttonKey: _saveButton,
                           hint: selected == null
                               ? l10n.newExpenseHint
                               : _needAmount
@@ -800,11 +858,13 @@ class _Categories extends StatelessWidget {
 class _SaveRow extends StatelessWidget {
   const _SaveRow({
     super.key,
+    required this.buttonKey,
     required this.hint,
     required this.warn,
     required this.onSave,
   });
 
+  final GlobalKey buttonKey;
   final String hint;
   final bool warn;
   final VoidCallback? onSave;
@@ -826,6 +886,7 @@ class _SaveRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppButton(
+            key: buttonKey,
             label: l10n.newExpenseSave,
             onPressed: onSave,
             size: AppButtonSize.m,

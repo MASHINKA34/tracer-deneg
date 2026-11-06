@@ -93,6 +93,16 @@ Iterable<String> _expense(ShellHarness h, Level level) => h.records
 
 Rect _keys(WidgetTester tester) => tester.getRect(keypadKey('1'));
 
+double _scrolled(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(
+        of: inNewExpense(find.byType(CustomScrollView)),
+        matching: find.byType(Scrollable),
+      ),
+    )
+    .position
+    .pixels;
+
 void main() {
   testWidgets('тап по плитке только выбирает: рамка на ней, у остальных нет, '
       'экран открыт, трата не создана, вибрации нет', (tester) async {
@@ -488,7 +498,50 @@ void main() {
     expect(
       h.records.map((r) => r.message),
       contains(
-        'new expense keypad is pinned → keeping the save button above it',
+        'new expense keypad is pinned → keeping the save button and the '
+        'amount hint above it',
+      ),
+    );
+  });
+
+  testWidgets('360 × 800, место 696 dp, как на Android 11 с кнопками: после '
+      'выбора категории экран не прокручивается - кнопка и так видна, '
+      '«Сумма» под шапкой целиком', (tester) async {
+    final (h, _) = await _start(tester, topInset: 48, bottomInset: 48);
+    final panel = tester.getRect(
+      find
+          .ancestor(of: keypadKey('1'), matching: find.byType(ExpenseKeypad))
+          .first,
+    );
+    final label = inNewExpense(find.text('Сумма'));
+    final before = tester.getRect(label);
+    expect(
+      h.records.map((r) => r.message),
+      contains(startsWith('new expense keypad pinned at the bottom')),
+    );
+
+    await tester.tap(
+      find.descendant(of: categoryTile('Кафе'), matching: find.byType(InkWell)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_selected(tester), ['Кафе']);
+    expect(_scrolled(tester), 0);
+    expect(tester.getRect(label), before);
+    expect(
+      tester
+          .getRect(
+            find.descendant(of: saveButton(), matching: find.byType(Material)),
+          )
+          .bottom,
+      lessThanOrEqualTo(panel.top),
+    );
+    expect(
+      h.records.map((r) => r.message),
+      contains(
+        'new expense keypad is pinned, save button already visible above it '
+        '(offset=0.0dp) → no scroll, the hint below the button does not move '
+        'the screen',
       ),
     );
   });
@@ -528,5 +581,61 @@ void main() {
       greaterThanOrEqualTo(24),
     );
     expect(amountText(tester), '7');
+  });
+
+  testWidgets('320 × 711, шрифт 2.0: кнопка под клавиатурой - после выбора '
+      'плитки первого ряда экран доезжает ровно до низа кнопки, без строки '
+      'подсказки', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final (h, _) = await _start(
+      tester,
+      size: const Size(320, 711),
+      topInset: 24,
+      bottomInset: 48,
+    );
+    final panel = tester.getRect(inNewExpense(find.byType(ExpenseKeypad)));
+    final visual = find.descendant(
+      of: saveButton(),
+      matching: find.byType(Material),
+    );
+    final tile = tester.getRect(categoryTile('Продукты'));
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: inNewExpense(find.byType(CustomScrollView)),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    final shown = tile.bottom - panel.top + 2;
+    position.jumpTo(shown);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(categoryTile('Продукты')).bottom,
+      lessThan(panel.top),
+    );
+    expect(tester.getRect(visual).bottom, greaterThan(panel.top));
+
+    await tester.tap(
+      find.descendant(
+        of: categoryTile('Продукты'),
+        matching: find.byType(InkWell),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_selected(tester), ['Продукты']);
+    expect(tester.getRect(visual).bottom, moreOrLessEquals(panel.top));
+    expect(
+      h.records.map((r) => r.message),
+      contains(
+        allOf(
+          startsWith('new expense keypad is pinned, save button '),
+          contains('dp under it → scrolling ${shown.toStringAsFixed(1)}→'),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 }
