@@ -15,6 +15,7 @@ final class User {
     this.holidaysEnabled = true,
     Set<String> holidaysDisabled = const {},
     required DateTime createdAt,
+    this.avatar,
   }) : holidaysDisabled = Set.unmodifiable(holidaysDisabled),
        createdAt = normalizeInstant(createdAt);
 
@@ -31,6 +32,7 @@ final class User {
       holidaysEnabled: r.boolean('holidaysEnabled'),
       holidaysDisabled: r.strings('holidaysDisabled').toSet(),
       createdAt: r.instant('createdAt'),
+      avatar: r.optString('avatar'),
     );
   }
 
@@ -49,6 +51,8 @@ final class User {
   final Set<String> holidaysDisabled;
   final DateTime createdAt;
 
+  final String? avatar;
+
   /// Настройки для выбора настроения; неизвестные ключи пропускаются.
   HolidaySettings get holidaySettings => HolidaySettings(
     enabled: holidaysEnabled,
@@ -61,6 +65,7 @@ final class User {
     Object? birthday = keep,
     bool? holidaysEnabled,
     Set<String>? holidaysDisabled,
+    Object? avatar = keep,
   }) => User(
     id: id,
     login: login,
@@ -69,6 +74,7 @@ final class User {
     holidaysEnabled: holidaysEnabled ?? this.holidaysEnabled,
     holidaysDisabled: holidaysDisabled ?? this.holidaysDisabled,
     createdAt: createdAt,
+    avatar: identical(avatar, keep) ? this.avatar : avatar as String?,
   );
 
   Map<String, Object?> toJson() => {
@@ -80,6 +86,7 @@ final class User {
     'holidaysEnabled': holidaysEnabled,
     'holidaysDisabled': holidaysDisabled.toList()..sort(),
     'createdAt': encodeInstant(createdAt),
+    'avatar': avatar,
   };
 
   @override
@@ -92,7 +99,8 @@ final class User {
       other.holidaysEnabled == holidaysEnabled &&
       other.holidaysDisabled.length == holidaysDisabled.length &&
       other.holidaysDisabled.containsAll(holidaysDisabled) &&
-      other.createdAt == createdAt;
+      other.createdAt == createdAt &&
+      other.avatar == avatar;
 
   @override
   int get hashCode => Object.hash(
@@ -103,6 +111,7 @@ final class User {
     holidaysEnabled,
     Object.hashAllUnordered(holidaysDisabled),
     createdAt,
+    avatar,
   );
 
   /// Без логина, имени и даты рождения: личные данные не пишем в лог.

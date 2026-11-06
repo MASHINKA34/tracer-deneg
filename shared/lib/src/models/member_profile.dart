@@ -9,6 +9,7 @@ final class MemberProfile {
     required this.displayName,
     required this.avatarColor,
     this.birthday,
+    this.avatar,
   });
 
   factory MemberProfile.fromJson(Object? json) {
@@ -21,6 +22,7 @@ final class MemberProfile {
         r.optInteger('birthdayMonth'),
         r.optInteger('birthdayDay'),
       ),
+      avatar: r.optString('avatar'),
     );
   }
 
@@ -31,12 +33,15 @@ final class MemberProfile {
   /// День рождения (виден участникам общих бюджетов) или `null`.
   final MonthDay? birthday;
 
+  final String? avatar;
+
   Map<String, Object?> toJson() => {
     'userId': userId,
     'displayName': displayName,
     'avatarColor': avatarColor.name,
     'birthdayMonth': birthday?.month,
     'birthdayDay': birthday?.day,
+    'avatar': avatar,
   };
 
   @override
@@ -45,10 +50,12 @@ final class MemberProfile {
       other.userId == userId &&
       other.displayName == displayName &&
       other.avatarColor == avatarColor &&
-      other.birthday == birthday;
+      other.birthday == birthday &&
+      other.avatar == avatar;
 
   @override
-  int get hashCode => Object.hash(userId, displayName, avatarColor, birthday);
+  int get hashCode =>
+      Object.hash(userId, displayName, avatarColor, birthday, avatar);
 
   /// Без имени и даты рождения: личные данные не пишем в лог.
   @override

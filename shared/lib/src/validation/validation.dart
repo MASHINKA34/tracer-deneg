@@ -35,7 +35,9 @@ enum ValidationError {
   holidayKeyUnknown('holiday_key_unknown'),
   colorHexInvalid('color_hex_invalid'),
   categoryIconInvalid('category_icon_invalid'),
-  categoryIconTooLarge('category_icon_too_large');
+  categoryIconTooLarge('category_icon_too_large'),
+  avatarInvalid('avatar_invalid'),
+  avatarTooLarge('avatar_too_large');
 
   const ValidationError(this.code);
 
@@ -61,8 +63,7 @@ const int budgetNameMaxLength = 30;
 const int recurringTitleMaxLength = 40;
 const int commentMaxLength = 100;
 const int categoryIconMaxBytes = 32768;
-
-const int _categoryIconMaxBase64 = (categoryIconMaxBytes + 2) ~/ 3 * 4;
+const int avatarImageMaxBytes = 32768;
 
 final RegExp _loginChars = RegExp(r'^[a-z0-9_.]+$');
 final RegExp _emojiSymbol = RegExp(r'[\p{So}⃣]', unicode: true);
@@ -187,25 +188,40 @@ bool _startsWith(List<int> bytes, List<int> signature) {
   return true;
 }
 
-ValidationError? validateCategoryIcon(String? icon) {
-  if (icon == null) return null;
-  if (icon.length > _categoryIconMaxBase64) {
-    return ValidationError.categoryIconTooLarge;
-  }
+ValidationError? _validateImage(
+  String? image, {
+  required int maxBytes,
+  required ValidationError invalid,
+  required ValidationError tooLarge,
+}) {
+  if (image == null) return null;
+  if (image.length > (maxBytes + 2) ~/ 3 * 4) return tooLarge;
   final List<int> bytes;
   try {
-    bytes = base64.decode(icon);
+    bytes = base64.decode(image);
   } on FormatException {
-    return ValidationError.categoryIconInvalid;
+    return invalid;
   }
-  if (bytes.length > categoryIconMaxBytes) {
-    return ValidationError.categoryIconTooLarge;
-  }
+  if (bytes.length > maxBytes) return tooLarge;
   final isImage =
       _startsWith(bytes, const [0xFF, 0xD8, 0xFF]) ||
       _startsWith(bytes, const [0x89, 0x50, 0x4E, 0x47]);
-  return isImage ? null : ValidationError.categoryIconInvalid;
+  return isImage ? null : invalid;
 }
+
+ValidationError? validateCategoryIcon(String? icon) => _validateImage(
+  icon,
+  maxBytes: categoryIconMaxBytes,
+  invalid: ValidationError.categoryIconInvalid,
+  tooLarge: ValidationError.categoryIconTooLarge,
+);
+
+ValidationError? validateAvatarImage(String? avatar) => _validateImage(
+  avatar,
+  maxBytes: avatarImageMaxBytes,
+  invalid: ValidationError.avatarInvalid,
+  tooLarge: ValidationError.avatarTooLarge,
+);
 
 /// Дата рождения: оба поля `null` (нет даты) или существующий день
 /// (29 февраля допустимо).
