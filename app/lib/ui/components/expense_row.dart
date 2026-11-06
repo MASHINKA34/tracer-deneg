@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:shared/shared.dart' show CategoryColor;
 
@@ -9,13 +11,23 @@ import 'fitting_text.dart';
 
 /// Кто добавил трату (в общем бюджете) — аватар 24 у суммы.
 final class ExpenseAuthor {
-  const ExpenseAuthor({required this.letter, required this.color, this.name});
+  const ExpenseAuthor({
+    required this.letter,
+    required this.color,
+    this.name,
+    this.image,
+    this.onImageError,
+  });
 
   final String letter;
   final CategoryColor color;
 
   /// Имя для TalkBack.
   final String? name;
+
+  final Uint8List? image;
+
+  final ValueChanged<Object>? onImageError;
 }
 
 /// Строка траты (Figma ExpenseRow `4:44`): значок категории, название и
@@ -108,6 +120,8 @@ class ExpenseRow extends StatelessWidget {
             color: author!.color,
             size: AvatarSize.s24,
             semanticLabel: author!.name,
+            image: author!.image,
+            onImageError: author!.onImageError,
           );
 
     return InkWell(

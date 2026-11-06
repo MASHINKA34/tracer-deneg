@@ -98,13 +98,16 @@ Future<PickedPhoto?> pickCategoryPhoto(
 Future<CategoryPhotoChoice?> showCategoryPhotoSheet(
   BuildContext context, {
   required bool hasPhoto,
+  String? title,
 }) async {
   final root = Navigator.of(context, rootNavigator: true);
   final sw = Stopwatch()..start();
   _log.fine('photo sheet opened hasPhoto=$hasPhoto');
   final choice = await showAppSheet<CategoryPhotoChoice>(
     root.context,
-    builder: (context) => [CategoryPhotoSheet(hasPhoto: hasPhoto)],
+    builder: (context) => [
+      CategoryPhotoSheet(hasPhoto: hasPhoto, title: title),
+    ],
   );
   _log.fine(
     'photo sheet closed choice=${choice?.name ?? 'none'} '
@@ -114,9 +117,10 @@ Future<CategoryPhotoChoice?> showCategoryPhotoSheet(
 }
 
 class CategoryPhotoSheet extends StatelessWidget {
-  const CategoryPhotoSheet({super.key, required this.hasPhoto});
+  const CategoryPhotoSheet({super.key, required this.hasPhoto, this.title});
 
   final bool hasPhoto;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +136,7 @@ class CategoryPhotoSheet extends StatelessWidget {
             Semantics(
               header: true,
               child: FittingText(
-                l10n.categoryPhotoSheetTitle,
+                title ?? l10n.categoryPhotoSheetTitle,
                 style: AppText.titleM.copyWith(color: colors.textPrimary),
               ),
             ),

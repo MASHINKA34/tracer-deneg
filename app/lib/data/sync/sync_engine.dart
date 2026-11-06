@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../core/isolate_lock.dart';
+import '../account_avatar.dart';
 import '../api/api_exception.dart';
 import '../api/sync_api.dart';
 import '../db/redact_db_error.dart';
@@ -1020,9 +1021,14 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
       try {
         await ref.read(recurringServiceProvider).afterSync();
       } finally {
-        await ref
-            .read(accountHolidaySettingsProvider.notifier)
-            .refreshAfterPull(pull.reason);
+        final avatar = ref.read(accountAvatarProvider.notifier);
+        try {
+          await ref
+              .read(accountHolidaySettingsProvider.notifier)
+              .refreshAfterPull(pull.reason);
+        } finally {
+          await avatar.refreshAfterPull(pull.reason);
+        }
       }
     },
     beforeRun: jobLock == null

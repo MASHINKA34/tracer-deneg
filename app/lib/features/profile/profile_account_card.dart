@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,12 +39,18 @@ class ProfileAccountCard extends ConsumerStatefulWidget {
     required this.login,
     required this.color,
     required this.lastSyncAt,
+    this.image,
+    this.onImageError,
+    this.onChangePhoto,
   });
 
   final String name;
   final String login;
   final CategoryColor color;
   final DateTime? lastSyncAt;
+  final Uint8List? image;
+  final ValueChanged<Object>? onImageError;
+  final VoidCallback? onChangePhoto;
 
   @override
   ConsumerState<ProfileAccountCard> createState() => _ProfileAccountCardState();
@@ -87,10 +94,15 @@ class _ProfileAccountCardState extends ConsumerState<ProfileAccountCard> {
       ),
       child: Row(
         children: [
-          AppAvatar(
-            letter: avatarLetterOf(widget.name),
-            size: AvatarSize.s64,
-            color: widget.color,
+          ProfileAvatarButton(
+            onTap: widget.onChangePhoto,
+            child: AppAvatar(
+              letter: avatarLetterOf(widget.name),
+              size: AvatarSize.s64,
+              color: widget.color,
+              image: widget.image,
+              onImageError: widget.onImageError,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -131,6 +143,62 @@ class _ProfileAccountCardState extends ConsumerState<ProfileAccountCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class ProfileAvatarButton extends StatelessWidget {
+  const ProfileAvatarButton({super.key, required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  static const double badgeSize = 24;
+
+  static const double badgeIcon = 14;
+
+  static const double badgeRing = 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final mood = context.mood;
+    final tap = onTap;
+    return Semantics(
+      button: tap != null,
+      label: AppLocalizations.of(context).profileAvatarChange,
+      excludeSemantics: true,
+      onTap: tap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            child,
+            Positioned(
+              right: -badgeRing,
+              bottom: -badgeRing,
+              child: Container(
+                key: const ValueKey('avatar-camera'),
+                width: badgeSize + 2 * badgeRing,
+                height: badgeSize + 2 * badgeRing,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: mood.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.bgSurface, width: badgeRing),
+                ),
+                child: AppIcon(
+                  AppIcons.camera,
+                  size: badgeIcon,
+                  color: mood.onAccent,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

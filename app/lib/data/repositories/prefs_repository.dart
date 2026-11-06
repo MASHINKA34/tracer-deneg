@@ -21,6 +21,7 @@ abstract final class PrefKeys {
   static const String appUpdateInfo = 'appUpdateInfo';
   static const String appUpdateCheckedAt = 'appUpdateCheckedAt';
   static const String appUpdateBannerHidden = 'appUpdateBannerHidden';
+  static const String avatar = 'avatar';
 
   static const Set<String> phoneSettings = {
     themeMode,

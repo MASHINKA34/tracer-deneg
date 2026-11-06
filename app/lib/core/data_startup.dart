@@ -7,6 +7,7 @@ import 'package:shared/logging.dart';
 import 'package:shared/shared.dart' show LocalDate;
 
 import '../app.dart';
+import '../data/account_avatar.dart';
 import '../data/current_user.dart';
 import '../data/db/app_database.dart';
 import '../data/db/redact_db_error.dart';
@@ -68,6 +69,7 @@ final class DataReady extends DataStartup {
     this.hiddenHolidayBanners = const {},
     this.reminders = ReminderSettings.standard,
     this.appUpdate = StoredAppUpdate.empty,
+    this.avatar,
   });
 
   final AppDatabase db;
@@ -79,6 +81,7 @@ final class DataReady extends DataStartup {
   final Set<String> hiddenHolidayBanners;
   final ReminderSettings reminders;
   final StoredAppUpdate appUpdate;
+  final CachedAvatar? avatar;
 
   bool get devSeedDemo =>
       seed.status == DevSeedStatus.seeded ||
@@ -156,6 +159,10 @@ Future<DataStartup> startData({
   );
   final reminders = await loadReminderSettings(DriftPrefsRepository(db));
   final appUpdate = await loadAppUpdate(DriftPrefsRepository(db));
+  final avatar = await loadAccountAvatar(
+    DriftPrefsRepository(db),
+    userId: session?.user.userId,
+  );
   return DataReady(
     db,
     result,
@@ -166,6 +173,7 @@ Future<DataStartup> startData({
     hiddenHolidayBanners: hiddenHolidayBanners,
     reminders: reminders,
     appUpdate: appUpdate,
+    avatar: avatar,
   );
 }
 
@@ -264,6 +272,7 @@ Widget appRoot(
     :final hiddenHolidayBanners,
     :final reminders,
     :final appUpdate,
+    :final avatar,
   ) =>
     ProviderScope(
       overrides: [
@@ -282,6 +291,8 @@ Widget appRoot(
           todayOverrideProvider.overrideWithBuild((ref, _) => todayOverride),
         if (holidaySettings != null)
           startupHolidaySettingsProvider.overrideWithValue(holidaySettings),
+        if (avatar != null)
+          startupAccountAvatarProvider.overrideWithValue(avatar),
         if (hiddenHolidayBanners.isNotEmpty)
           startupHiddenHolidayBannersProvider.overrideWithValue(
             hiddenHolidayBanners,

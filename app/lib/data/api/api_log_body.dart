@@ -20,6 +20,7 @@ const Set<String> _personalTextKeys = {
   'displayName',
   'name',
   'title',
+  'avatar',
 };
 
 const Set<String> _birthdayKeys = {'birthdayMonth', 'birthdayDay'};

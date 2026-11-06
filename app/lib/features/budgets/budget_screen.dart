@@ -10,6 +10,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../core/router.dart';
+import '../../data/account_avatar.dart';
 import '../../data/api/api_error_text.dart';
 import '../../data/api/api_exception.dart';
 import '../../data/db/redact_db_error.dart';
@@ -17,6 +18,7 @@ import '../../data/providers.dart';
 import '../../data/session/session.dart';
 import '../../data/session/session_providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/dialog.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/components/list_row.dart';
@@ -548,6 +550,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
   }) {
     final self = user != null && member.userId == user.userId;
     final name = budgetMemberName(l10n, member, user: user, profiles: profiles);
+    final images = ref.watch(avatarImageCacheProvider);
     final since = budgetDate(
       LocalDate.fromDateTime(member.joinedAt.toLocal()),
       today,
@@ -567,6 +570,16 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       onLongPress: owner && !self
           ? () => _memberMenu(budget, member, name)
           : null,
+      image: images.bytesOf(
+        member.userId,
+        memberAvatarOf(
+          member.userId,
+          selfId: user?.userId,
+          own: ref.watch(ownAvatarProvider),
+          profiles: profiles,
+        ),
+      ),
+      onImageError: (error) => images.reportBroken(member.userId, error),
     );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared/shared.dart' show CategoryColor;
 
@@ -32,6 +34,8 @@ class AppAvatar extends StatelessWidget {
     this.size = AvatarSize.s40,
     this.color = CategoryColor.blue,
     this.semanticLabel,
+    this.image,
+    this.onImageError,
   });
 
   /// Первая буква имени.
@@ -42,10 +46,14 @@ class AppAvatar extends StatelessWidget {
   /// Подпись для TalkBack (имя); без неё аватар — украшение.
   final String? semanticLabel;
 
+  final Uint8List? image;
+
+  final ValueChanged<Object>? onImageError;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final avatar = Container(
+    final letterCircle = Container(
       width: size.dimension,
       height: size.dimension,
       alignment: Alignment.center,
@@ -61,6 +69,32 @@ class AppAvatar extends StatelessWidget {
         textScaler: TextScaler.noScaling,
       ),
     );
+    final photo = image;
+    final avatar = photo == null
+        ? letterCircle
+        : Container(
+            width: size.dimension,
+            height: size.dimension,
+            decoration: BoxDecoration(
+              color: colors.category(color)!.solid,
+              shape: BoxShape.circle,
+            ),
+            child: ClipOval(
+              child: Image.memory(
+                photo,
+                width: size.dimension,
+                height: size.dimension,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                excludeFromSemantics: true,
+                errorBuilder: (context, error, stackTrace) {
+                  onImageError?.call(error);
+                  return letterCircle;
+                },
+              ),
+            ),
+          );
     return semanticLabel == null
         ? ExcludeSemantics(child: avatar)
         : Semantics(

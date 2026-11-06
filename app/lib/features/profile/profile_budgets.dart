@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared/shared.dart';
 
+import '../../data/account_avatar.dart';
+import '../../data/session/session_providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/avatar.dart';
+import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/category_badge.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/icons/app_icon.dart';
@@ -257,7 +261,7 @@ class ProfileChevron extends StatelessWidget {
   );
 }
 
-class ProfileMemberAvatars extends StatelessWidget {
+class ProfileMemberAvatars extends ConsumerWidget {
   const ProfileMemberAvatars({
     super.key,
     required this.members,
@@ -279,10 +283,13 @@ class ProfileMemberAvatars extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final shown = members.take(profileAvatarsShown).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
     final surface = ring ?? context.colors.bgSurface;
+    final selfId = ref.watch(sessionProvider.select((s) => s.userId));
+    final own = ref.watch(ownAvatarProvider);
+    final images = ref.watch(avatarImageCacheProvider);
     return ExcludeSemantics(
       child: SizedBox(
         width: widthOf(shown.length),
@@ -306,6 +313,17 @@ class ProfileMemberAvatars extends StatelessWidget {
                     ),
                     size: AvatarSize.s24,
                     color: member.avatarColor,
+                    image: images.bytesOf(
+                      member.userId,
+                      memberAvatarOf(
+                        member.userId,
+                        selfId: selfId,
+                        own: own,
+                        profiles: profiles,
+                      ),
+                    ),
+                    onImageError: (error) =>
+                        images.reportBroken(member.userId, error),
                   ),
                 ),
               ),

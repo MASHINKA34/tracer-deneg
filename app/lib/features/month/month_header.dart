@@ -11,12 +11,14 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../core/router.dart';
+import '../../data/account_avatar.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../data/session/session_providers.dart';
 import '../../data/sync/sync_status_view.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/avatar.dart';
+import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/bottom_nav.dart';
 import '../../ui/components/tap_target.dart';
 import '../../ui/icons/app_icon.dart';
@@ -33,7 +35,12 @@ String avatarLetterOf(String name) {
   return letters.isEmpty ? '' : letters.first.toUpperCase();
 }
 
-typedef HeaderAvatar = ({String letter, CategoryColor color});
+typedef HeaderAvatar = ({
+  String letter,
+  CategoryColor color,
+  Uint8List? image,
+  String userId,
+});
 
 final headerAvatarProvider = Provider.autoDispose<HeaderAvatar?>((ref) {
   final user = ref.watch(sessionProvider.select((s) => s.user));
@@ -45,14 +52,19 @@ final headerAvatarProvider = Provider.autoDispose<HeaderAvatar?>((ref) {
   }
   final self = ref.watch(memberProfilesProvider).value?[user.userId];
   final color = self?.avatarColor ?? CategoryColor.blue;
+  final image = ref
+      .watch(avatarImageCacheProvider)
+      .bytesOf(user.userId, ref.watch(ownAvatarProvider));
   _log.fine(
-    'header avatar userId=${user.userId}: letter of the user name from '
-    '${self == null ? 'session (no member profile yet)' : 'member profile'}, '
+    'header avatar userId=${user.userId}: '
+    '${image == null ? 'letter of the user name from ${self == null ? 'session (no member profile yet)' : 'member profile'}' : 'own photo bytes=${image.length}'}, '
     'color=${color.name}',
   );
   return (
     letter: avatarLetterOf(self?.displayName ?? user.displayName),
     color: color,
+    image: image,
+    userId: user.userId,
   );
 }, name: 'headerAvatar');
 
@@ -86,6 +98,12 @@ class MonthHeader extends ConsumerWidget {
       avatarLetter:
           avatar?.letter ?? (budget == null ? '' : avatarLetterOf(budget.name)),
       avatarColor: avatar?.color ?? CategoryColor.blue,
+      avatarImage: avatar?.image,
+      onAvatarImageError: avatar == null
+          ? null
+          : (error) => ref
+                .read(avatarImageCacheProvider)
+                .reportBroken(avatar.userId, error),
       onBudgetTap: budget == null
           ? null
           : () {
@@ -192,6 +210,8 @@ class MonthHeaderView extends StatelessWidget {
     this.budgetEmoji,
     required this.avatarLetter,
     this.avatarColor = CategoryColor.blue,
+    this.avatarImage,
+    this.onAvatarImageError,
     this.onBudgetTap,
     this.onSearchTap,
     this.onAvatarTap,
@@ -205,6 +225,8 @@ class MonthHeaderView extends StatelessWidget {
   final String? budgetEmoji;
   final String avatarLetter;
   final CategoryColor avatarColor;
+  final Uint8List? avatarImage;
+  final ValueChanged<Object>? onAvatarImageError;
   final VoidCallback? onBudgetTap;
   final VoidCallback? onSearchTap;
   final VoidCallback? onAvatarTap;
@@ -296,6 +318,8 @@ class MonthHeaderView extends StatelessWidget {
                 letter: avatarLetter,
                 size: AvatarSize.s32,
                 color: avatarColor,
+                image: avatarImage,
+                onImageError: onAvatarImageError,
               ),
             ),
           ],

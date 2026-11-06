@@ -42,6 +42,7 @@ final class CategoryPhotoRequest {
     this.colorHex,
     this.target = 'new',
     this.mask = PhotoMask.roundedSquare,
+    this.title,
   });
 
   final Uint8List bytes;
@@ -51,6 +52,7 @@ final class CategoryPhotoRequest {
   final String? colorHex;
   final String target;
   final PhotoMask mask;
+  final String? title;
 }
 
 sealed class CategoryPhotoResult {
@@ -58,9 +60,11 @@ sealed class CategoryPhotoResult {
 }
 
 final class CategoryPhotoPicked extends CategoryPhotoResult {
-  const CategoryPhotoPicked(this.icon);
+  const CategoryPhotoPicked(this.icon, {this.encoded, this.encodeMs});
 
   final String icon;
+  final PhotoAttempt? encoded;
+  final int? encodeMs;
 }
 
 final class CategoryPhotoFailed extends CategoryPhotoResult {
@@ -362,7 +366,14 @@ class _CategoryPhotoScreenState extends ConsumerState<CategoryPhotoScreen> {
       'in ${sw.elapsedMilliseconds}ms category=$_target $crop '
       'attempts=${encoded.attempts.length}',
     );
-    _leave('done', CategoryPhotoPicked(base64Encode(bytes)));
+    _leave(
+      'done',
+      CategoryPhotoPicked(
+        base64Encode(bytes),
+        encoded: last,
+        encodeMs: sw.elapsedMilliseconds,
+      ),
+    );
   }
 
   void _handlePop(bool didPop, Object? result) {
@@ -390,7 +401,7 @@ class _CategoryPhotoScreenState extends ConsumerState<CategoryPhotoScreen> {
             SafeArea(
               bottom: false,
               child: CategoriesTopBar(
-                title: l10n.categoryPhotoTitle,
+                title: request?.title ?? l10n.categoryPhotoTitle,
                 onBack: () => _leave('back button', null),
               ),
             ),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared/shared.dart';
@@ -210,6 +212,8 @@ class BudgetMemberRow extends StatelessWidget {
     required this.color,
     required this.subtitle,
     this.onLongPress,
+    this.image,
+    this.onImageError,
   });
 
   final String name;
@@ -217,6 +221,8 @@ class BudgetMemberRow extends StatelessWidget {
   final CategoryColor color;
   final String subtitle;
   final VoidCallback? onLongPress;
+  final Uint8List? image;
+  final ValueChanged<Object>? onImageError;
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +243,12 @@ class BudgetMemberRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
-                AppAvatar(letter: avatarLetterOf(plainName), color: color),
+                AppAvatar(
+                  letter: avatarLetterOf(plainName),
+                  color: color,
+                  image: image,
+                  onImageError: onImageError,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

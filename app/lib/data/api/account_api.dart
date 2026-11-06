@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
@@ -15,33 +17,67 @@ final class MeReply {
     required this.user,
     required this.statusCode,
     required this.requestId,
+    this.method = 'GET',
+    this.requestedAt,
   });
 
   final User user;
   final int statusCode;
   final String requestId;
+  final String method;
+  final DateTime? requestedAt;
 
   @override
   String toString() => 'MeReply($user status=$statusCode rid=$requestId)';
 }
 
+final class MeReplies {
+  final StreamController<MeReply> _controller =
+      StreamController<MeReply>.broadcast();
+
+  Stream<MeReply> get stream => _controller.stream;
+
+  void add(MeReply reply) {
+    if (_controller.isClosed) return;
+    _controller.add(reply);
+  }
+
+  Future<void> close() => _controller.close();
+}
+
+final meRepliesProvider = Provider<MeReplies>((ref) {
+  final replies = MeReplies();
+  ref.onDispose(replies.close);
+  return replies;
+}, name: 'meReplies');
+
 class AccountApi {
-  AccountApi(this._client);
+  AccountApi(this._client, {this._replies});
 
   final ApiClient _client;
+  final MeReplies? _replies;
 
-  Future<MeReply> me() async => _reply('GET', await _client.get(mePath));
+  Future<MeReply> me() async {
+    final at = DateTime.now();
+    return _reply('GET', await _client.get(mePath), at);
+  }
 
-  Future<MeReply> updateMe(Map<String, Object?> fields) async =>
-      _reply('PATCH', await _client.patch(mePath, body: fields));
+  Future<MeReply> updateMe(Map<String, Object?> fields) async {
+    final at = DateTime.now();
+    return _reply('PATCH', await _client.patch(mePath, body: fields), at);
+  }
 
-  MeReply _reply(String method, ApiResponse response) {
+  MeReply _reply(String method, ApiResponse response, DateTime requestedAt) {
     try {
-      return MeReply(
+      final reply = MeReply(
         user: User.fromJson(response.data),
         statusCode: response.statusCode,
         requestId: response.requestId,
+        method: method,
+        requestedAt: requestedAt,
       );
+      _replies?.add(reply);
+      return reply;
     } on FormatException catch (e) {
       final reason = withoutBirthdayValues(e.message);
       _log.warning(
@@ -66,6 +102,9 @@ String withoutBirthdayValues(String message) =>
     : message;
 
 final accountApiProvider = Provider<AccountApi>(
-  (ref) => AccountApi(ref.watch(apiClientProvider)),
+  (ref) => AccountApi(
+    ref.watch(apiClientProvider),
+    replies: ref.watch(meRepliesProvider),
+  ),
   name: 'accountApi',
 );

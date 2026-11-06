@@ -14,6 +14,7 @@ enum AppIcons {
   backspace('backspace'),
   bell('bell'),
   calendar('calendar'),
+  camera('camera'),
   check('check'),
   chevronDown('chevron-down'),
   chevronLeft('chevron-left'),

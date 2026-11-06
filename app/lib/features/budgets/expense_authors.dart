@@ -1,12 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../../data/account_avatar.dart';
 import '../../data/providers.dart';
 import '../../data/session/session.dart';
 import '../../data/session/session_providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/expense_row.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
@@ -21,10 +25,18 @@ sealed class ExpenseAuthorView {
 }
 
 final class MemberAuthor extends ExpenseAuthorView {
-  const MemberAuthor(super.userId, {required this.name, required this.color});
+  const MemberAuthor(
+    super.userId, {
+    required this.name,
+    required this.color,
+    this.image,
+    this.onImageError,
+  });
 
   final String name;
   final CategoryColor color;
+  final Uint8List? image;
+  final ValueChanged<Object>? onImageError;
 }
 
 final class RemovedAuthor extends ExpenseAuthorView {
@@ -37,13 +49,30 @@ final class ExpenseAuthors {
     required List<BudgetMember> members,
     required this.profiles,
     required this.user,
+    this.ownAvatar,
+    this.images,
   }) : _members = {for (final m in members) m.userId: m};
 
   final String budgetId;
   final Map<String, BudgetMember> _members;
   final Map<String, MemberProfile> profiles;
   final SessionUser? user;
+  final String? ownAvatar;
+  final AvatarImageCache? images;
   final Set<String> _reported = {};
+
+  Uint8List? _imageOf(String userId) => images?.bytesOf(
+    userId,
+    memberAvatarOf(
+      userId,
+      selfId: user?.userId,
+      own: ownAvatar,
+      profiles: profiles,
+    ),
+  );
+
+  void _imageBroken(String userId, Object error) =>
+      images?.reportBroken(userId, error);
 
   ExpenseAuthorView? of(String authorId) {
     final member = _members[authorId];
@@ -52,7 +81,13 @@ final class ExpenseAuthors {
     if (user != null && authorId == user.userId) {
       final color = member?.avatarColor ?? profile?.avatarColor;
       if (color == null) return null;
-      return MemberAuthor(authorId, name: user.displayName, color: color);
+      return MemberAuthor(
+        authorId,
+        name: user.displayName,
+        color: color,
+        image: _imageOf(authorId),
+        onImageError: (error) => _imageBroken(authorId, error),
+      );
     }
     if (member == null) {
       if (profile == null) _report(authorId, 'not a member → removed member');
@@ -66,6 +101,8 @@ final class ExpenseAuthors {
       authorId,
       name: profile.displayName,
       color: member.avatarColor,
+      image: _imageOf(authorId),
+      onImageError: (error) => _imageBroken(authorId, error),
     );
   }
 
@@ -95,6 +132,8 @@ final expenseAuthorsProvider = Provider.autoDispose
         members: memberList,
         profiles: profileMap,
         user: ref.watch(sessionProvider.select((s) => s.user)),
+        ownAvatar: ref.watch(ownAvatarProvider),
+        images: ref.watch(avatarImageCacheProvider),
       );
     }, name: 'expenseAuthors');
 
@@ -116,6 +155,14 @@ ExpenseAuthor expenseRowAuthor(
       RemovedAuthor() => CategoryColor.values.first,
     },
     name: name,
+    image: switch (author) {
+      MemberAuthor(:final image) => image,
+      RemovedAuthor() => null,
+    },
+    onImageError: switch (author) {
+      MemberAuthor(:final onImageError) => onImageError,
+      RemovedAuthor() => null,
+    },
   );
 }
 

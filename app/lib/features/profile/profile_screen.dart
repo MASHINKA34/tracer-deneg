@@ -9,6 +9,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/router.dart';
 import '../../core/web_links.dart';
+import '../../data/account_avatar.dart';
 import '../../data/api/api_error_text.dart';
 import '../../data/api/api_exception.dart';
 import '../../data/db/redact_db_error.dart';
@@ -16,6 +17,7 @@ import '../../data/holiday_settings.dart';
 import '../../data/providers.dart';
 import '../../data/session/session_providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/category_badge.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/components/list_row.dart';
@@ -25,6 +27,8 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../auth/sign_out_service.dart';
+import '../categories/category_photo_screen.dart';
+import '../categories/category_photo_sheet.dart';
 import '../expense/expense_snackbar_layer.dart';
 import '../reminders/reminder_settings.dart';
 import 'profile_account_card.dart';
@@ -102,6 +106,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _loggedSelfFromSession = false;
   bool _signingOut = false;
   bool _sendingLogs = false;
+  bool _changingPhoto = false;
 
   @override
   void initState() {
@@ -210,6 +215,108 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } finally {
       _sendingLogs = false;
     }
+  }
+
+  Future<void> _changePhoto({
+    required String name,
+    required CategoryColor color,
+  }) async {
+    if (_changingPhoto) {
+      _log.fine('avatar camera tap ignored: photo change already open');
+      return;
+    }
+    _changingPhoto = true;
+    try {
+      await _pickAndSavePhoto(name: name, color: color);
+    } finally {
+      _changingPhoto = false;
+    }
+  }
+
+  Future<void> _pickAndSavePhoto({
+    required String name,
+    required CategoryColor color,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final avatar = ref.read(accountAvatarProvider.notifier);
+    final hasPhoto = ref.read(ownAvatarProvider) != null;
+    _log.fine('avatar camera tap → photo sheet hasPhoto=$hasPhoto');
+    final choice = await showCategoryPhotoSheet(
+      context,
+      hasPhoto: hasPhoto,
+      title: l10n.profileAvatarSheetTitle,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case null:
+        _log.fine('avatar change cancelled in the sheet');
+        return;
+      case CategoryPhotoChoice.remove:
+        _log.fine('avatar source picked source=remove');
+        final result = await avatar.removePhoto();
+        if (mounted) _showAvatarResult(l10n, result);
+        return;
+      case CategoryPhotoChoice.gallery || CategoryPhotoChoice.camera:
+        _log.fine('avatar source picked source=${choice.name}');
+    }
+    final PickedPhoto? picked;
+    try {
+      picked = await pickCategoryPhoto(ref.read(imagePickerProvider), choice);
+    } on PhotoPickFailed catch (e) {
+      _log.warning('avatar photo not opened: $e → snackbar');
+      if (mounted) _showSnackbar(l10n.categoryPhotoOpenFailed);
+      return;
+    }
+    if (!mounted) return;
+    if (picked == null) {
+      _log.fine('avatar change cancelled in the picker source=${choice.name}');
+      return;
+    }
+    final result = await context.push<CategoryPhotoResult>(
+      AppRoutes.categoryPhoto,
+      extra: CategoryPhotoRequest(
+        bytes: picked.bytes,
+        source: picked.source,
+        name: name,
+        color: color,
+        target: 'avatar',
+        mask: PhotoMask.circle,
+        title: l10n.profileAvatarCropTitle,
+      ),
+    );
+    if (!mounted) return;
+    switch (result) {
+      case CategoryPhotoPicked(:final icon, :final encoded, :final encodeMs):
+        _log.info(
+          'avatar encoded format=${encoded?.format.name ?? '-'} '
+          'bytes=${avatarBytesOf(icon)} in ${encodeMs ?? '-'}ms '
+          'px=${encoded?.px ?? '-'} quality=${encoded?.quality ?? '-'}',
+        );
+        final saved = await avatar.setPhoto(icon, source: picked.source);
+        if (mounted) _showAvatarResult(l10n, saved);
+      case CategoryPhotoFailed():
+        _log.fine(
+          'avatar change stopped: crop screen could not open the photo',
+        );
+      case null:
+        _log.fine('avatar change cancelled on the crop screen');
+    }
+  }
+
+  void _showAvatarResult(AppLocalizations l10n, AvatarSaveResult result) {
+    final error = result.error;
+    final text = switch (result.status) {
+      AvatarSaveStatus.sent => null,
+      AvatarSaveStatus.offline => l10n.profileAvatarSavedOffline,
+      AvatarSaveStatus.notSaved => l10n.profileAvatarNotSaved,
+      AvatarSaveStatus.pending || AvatarSaveStatus.rejected =>
+        error == null ? l10n.profileAvatarNotSaved : apiErrorText(l10n, error),
+    };
+    _log.fine(
+      'avatar change result ${result.status.name} → '
+      '${text == null ? 'no snackbar' : 'snackbar'}',
+    );
+    if (text != null) _showSnackbar(text);
   }
 
   Future<void> _openPrivacy() async {
@@ -329,6 +436,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         login: user.login,
                         color: self?.avatarColor ?? CategoryColor.blue,
                         lastSyncAt: ref.watch(lastSyncAtProvider).value,
+                        image: ref
+                            .watch(avatarImageCacheProvider)
+                            .bytesOf(user.userId, ref.watch(ownAvatarProvider)),
+                        onImageError: (error) => ref
+                            .read(avatarImageCacheProvider)
+                            .reportBroken(user.userId, error),
+                        onChangePhoto: () => _changePhoto(
+                          name: self?.displayName ?? user.displayName,
+                          color: self?.avatarColor ?? CategoryColor.blue,
+                        ),
                       ),
                       const SizedBox(height: 12),
                     ],
