@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/data/sync/background_job.dart';
 import 'package:milionchik/data/sync/background_sync.dart';
+import 'package:workmanager/workmanager.dart' show NetworkType;
 
 import '../api/fake_api_adapter.dart';
 import 'background_sync_fixture.dart';
@@ -22,8 +23,9 @@ void main() {
   setUp(() => logs = LogCapture());
   tearDown(() => logs.dispose());
 
-  test('старт с сессией: периодическая задача раз в 30 минут с требованием '
-      'сети', () async {
+  test('старт с сессией: периодическая задача раз в 2 часа с требованием '
+      'сети и неразряженной батареи, повторы - экспоненциальная пауза '
+      'WorkManager от 30 с', () async {
     final rig = _Rig();
 
     rig.sync.start(signedIn: true, foreground: true);
@@ -32,14 +34,31 @@ void main() {
     expect(rig.scheduler.calls, ['schedule $periodicSyncUniqueName']);
     final request = rig.scheduler.scheduled.single;
     expect(request.task, periodicSyncTask);
-    expect(request.frequency, const Duration(minutes: 30));
+    expect(request.frequency, const Duration(hours: 2));
     expect(request.requiresNetwork, isTrue);
+    expect(request.requiresBatteryNotLow, isTrue);
+    expect(request.backoff, const Duration(seconds: 30));
+    expect(request.reason, 'periodic every 2h');
+    final constraints = workmanagerConstraints(request);
+    expect(constraints.networkType, NetworkType.connected);
+    expect(constraints.requiresBatteryNotLow, isTrue);
     expect(
       logs.linesOf('bg', Level.INFO).last,
+      matches(
+        RegExp(
+          r'INFO  \[bg\] background sync registered every=2h '
+          r'batteryNotLow=true network=connected backoff=exponential from 30s '
+          r'policy=update \(app started with a session\) in \d+ms$',
+        ),
+      ),
+    );
+    expect(
+      logs.linesOf('bg', Level.INFO).first,
       contains(
-        'background task scheduled BackgroundTaskRequest('
-        'ru.milionchik.sync.periodic task=sync-periodic every 30min '
-        'network=connected) (app started with a session) in',
+        'background sync on: periodic task every 2h with network and battery '
+        'not low, one-off task with network when the app goes to background '
+        'with unsent changes, retries by WorkManager exponential backoff from '
+        '30s;',
       ),
     );
   });
@@ -95,6 +114,9 @@ void main() {
     expect(once.task, pendingSyncTask);
     expect(once.periodic, isFalse);
     expect(once.requiresNetwork, isTrue);
+    expect(once.requiresBatteryNotLow, isFalse);
+    expect(once.backoff, const Duration(seconds: 30));
+    expect(workmanagerConstraints(once).requiresBatteryNotLow, isFalse);
     expect(once.reason, 'app went to background with 3 unsent change(s)');
 
     rig.queue = 0;

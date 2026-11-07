@@ -15,6 +15,9 @@ import 'background_job.dart';
 
 final _log = Logger('bg');
 
+String backgroundEvery(Duration every) =>
+    every.inMinutes % 60 == 0 ? '${every.inHours}h' : '${every.inMinutes}min';
+
 final class BackgroundTaskRequest {
   const BackgroundTaskRequest({
     required this.uniqueName,
@@ -22,6 +25,8 @@ final class BackgroundTaskRequest {
     required this.reason,
     this.frequency,
     this.requiresNetwork = true,
+    this.requiresBatteryNotLow = false,
+    this.backoff = backgroundRetryBackoff,
   });
 
   final String uniqueName;
@@ -29,15 +34,27 @@ final class BackgroundTaskRequest {
   final String reason;
   final Duration? frequency;
   final bool requiresNetwork;
+  final bool requiresBatteryNotLow;
+  final Duration backoff;
 
   bool get periodic => frequency != null;
 
   @override
   String toString() =>
       'BackgroundTaskRequest($uniqueName task=$task '
-      '${periodic ? 'every ${frequency!.inMinutes}min' : 'once'} '
-      'network=${requiresNetwork ? 'connected' : 'any'})';
+      '${periodic ? 'every ${backgroundEvery(frequency!)}' : 'once'} '
+      'network=${requiresNetwork ? 'connected' : 'any'} '
+      'batteryNotLow=$requiresBatteryNotLow '
+      'backoff=exponential from ${backoff.inSeconds}s)';
 }
+
+Constraints workmanagerConstraints(BackgroundTaskRequest request) =>
+    Constraints(
+      networkType: request.requiresNetwork
+          ? NetworkType.connected
+          : NetworkType.notRequired,
+      requiresBatteryNotLow: request.requiresBatteryNotLow,
+    );
 
 abstract interface class BackgroundTaskScheduler {
   Future<void> schedule(BackgroundTaskRequest request);
@@ -50,11 +67,7 @@ final class WorkmanagerTaskScheduler implements BackgroundTaskScheduler {
 
   @override
   Future<void> schedule(BackgroundTaskRequest request) {
-    final constraints = Constraints(
-      networkType: request.requiresNetwork
-          ? NetworkType.connected
-          : NetworkType.notRequired,
-    );
+    final constraints = workmanagerConstraints(request);
     final input = {backgroundReasonKey: request.reason};
     final frequency = request.frequency;
     if (frequency != null) {
@@ -64,6 +77,8 @@ final class WorkmanagerTaskScheduler implements BackgroundTaskScheduler {
         frequency: frequency,
         constraints: constraints,
         existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: request.backoff,
         inputData: input,
       );
     }
@@ -72,6 +87,8 @@ final class WorkmanagerTaskScheduler implements BackgroundTaskScheduler {
       request.task,
       constraints: constraints,
       existingWorkPolicy: ExistingWorkPolicy.keep,
+      backoffPolicy: BackoffPolicy.exponential,
+      backoffPolicyDelay: request.backoff,
       inputData: input,
     );
   }
@@ -141,8 +158,10 @@ class BackgroundSync {
     _host?.start(_runHandedOver);
     _log.info(
       'background sync on: periodic task every '
-      '${backgroundSyncFrequency.inMinutes}min with network, one-off task '
-      'with network when the app goes to background with unsent changes; '
+      '${backgroundEvery(backgroundSyncFrequency)} with network and battery '
+      'not low, one-off task with network when the app goes to background '
+      'with unsent changes, retries by WorkManager exponential backoff from '
+      '${backgroundRetryBackoff.inSeconds}s; '
       'session=${signedIn ? 'active' : 'none'} foreground=$foreground',
     );
     if (signedIn) {
@@ -202,14 +221,19 @@ class BackgroundSync {
       final request = BackgroundTaskRequest(
         uniqueName: periodicSyncUniqueName,
         task: periodicSyncTask,
-        reason: 'periodic every ${backgroundSyncFrequency.inMinutes}min',
+        reason: 'periodic every ${backgroundEvery(backgroundSyncFrequency)}',
         frequency: backgroundSyncFrequency,
+        requiresBatteryNotLow: true,
       );
       final sw = Stopwatch()..start();
       await _scheduler.schedule(request);
       _log.info(
-        'background task scheduled $request ($why) in '
-        '${sw.elapsedMilliseconds}ms',
+        'background sync registered '
+        'every=${backgroundEvery(backgroundSyncFrequency)} '
+        'batteryNotLow=${request.requiresBatteryNotLow} '
+        'network=${request.requiresNetwork ? 'connected' : 'any'} '
+        'backoff=exponential from ${request.backoff.inSeconds}s '
+        'policy=update ($why) in ${sw.elapsedMilliseconds}ms',
       );
     });
   }

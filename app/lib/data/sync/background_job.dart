@@ -18,7 +18,9 @@ const String periodicSyncUniqueName = 'ru.milionchik.sync.periodic';
 
 const String pendingSyncUniqueName = 'ru.milionchik.sync.pending';
 
-const Duration backgroundSyncFrequency = Duration(minutes: 30);
+const Duration backgroundSyncFrequency = Duration(hours: 2);
+
+const Duration backgroundRetryBackoff = Duration(seconds: 30);
 
 const String backgroundReasonKey = 'reason';
 
