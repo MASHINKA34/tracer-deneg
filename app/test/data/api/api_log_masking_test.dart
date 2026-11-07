@@ -99,6 +99,30 @@ void main() {
     ]);
   });
 
+  test('debug: фото категории в push и pull - маской с длиной, эмодзи и '
+      'цвет как есть', () {
+    final photo = '/9j/${'QUJD' * 400}';
+    final push = requestBodyForLog({
+      'changes': [
+        {
+          'entity': 'category',
+          'data': {'emoji': '🐱', 'colorHex': '#FF8800', 'icon': photo},
+        },
+      ],
+    })!;
+    final pull = responseBodyForLog(
+      '{"categories":[{"id":"c1","emoji":"🐱","icon":"$photo"},'
+      '{"id":"c2","emoji":"🍔","icon":null}]}',
+    )!;
+
+    expect(push, contains('"icon":"***(${photo.length})"'));
+    expect(push, contains('"emoji":"🐱"'));
+    expect(push, contains('"colorHex":"#FF8800"'));
+    expect(pull, contains('"icon":"***(${photo.length})"'));
+    expect(pull, contains('"icon":null'));
+    _expectNoSecrets([push, pull].join('\n'), [photo, '/9j/QUJD']);
+  });
+
   test('debug: тело длиннее 2 КБ обрезается с полным размером', () {
     final body = requestBodyForLog({'note': 'x' * 5000})!;
 
