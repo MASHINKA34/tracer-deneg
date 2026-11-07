@@ -615,8 +615,10 @@ Release-сборка на Windows - корневой [README.md](../README.md), 
 
 ```powershell
 cd app
-flutter build apk --release --split-per-abi --dart-define=API_URL=https://<домен>/api/v1
+flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 ```
+
+Готовый файл - `app\build\app\outputs\flutter-apk\app-release.apk`, один на все телефоны; в GitHub Releases он загружается под именем `milionchik.apk`. Без `--split-per-abi`: у раздельных APK versionCode другой (`2002` вместо `2`), и плашка обновления у них не появится.
 
 Перед раздачей APK проверить с Windows, что `curl.exe -sS https://<домен>/api/v1/health` отвечает `"status":"ok"`.
 
