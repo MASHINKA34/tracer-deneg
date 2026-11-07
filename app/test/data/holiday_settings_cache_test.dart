@@ -80,10 +80,12 @@ final class _Server {
 void main() {
   late LogCapture logs;
   late AppDatabase db;
+  late DateTime now;
 
   setUp(() {
     logs = LogCapture();
     db = AppDatabase.memory();
+    now = DateTime(2026, 10, 31, 12);
   });
 
   tearDown(() async {
@@ -101,9 +103,7 @@ void main() {
     final c = ProviderContainer.test(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
-        clockProvider.overrideWithValue(
-          Clock(now: () => DateTime(2026, 10, 31, 12)),
-        ),
+        clockProvider.overrideWithValue(Clock(now: () => now)),
         if (values != null) secureValuesProvider.overrideWithValue(values),
         apiClientProvider.overrideWith(
           (ref) => ApiClient(
@@ -169,14 +169,15 @@ void main() {
     }
   });
 
-  test('повторный pull с теми же настройками: GET /me есть, кэш не '
-      'переписывается, info нет', () async {
+  test('повторный GET /me при возврате через 31 минуту с теми же '
+      'настройками: кэш не переписывается, info нет', () async {
     final server = _Server(() => FakeReply.json(200, _me()));
     final c = container(server);
     await c.read(syncEngineProvider).sync(SyncReason.manual);
     await DriftPrefsRepository(db).setString(PrefKeys.holidaySettings, 'mark');
 
-    await c.read(syncEngineProvider).sync(SyncReason.periodic);
+    now = now.add(const Duration(minutes: 31));
+    await c.read(syncEngineProvider).sync(SyncReason.resume);
 
     expect(server.paths.where((p) => p.endsWith('/me')), hasLength(2));
     expect(await stored(), 'mark');

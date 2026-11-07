@@ -10,6 +10,7 @@ import 'package:shared/shared.dart';
 import '../../core/network_status.dart';
 import '../providers.dart';
 import 'sync_engine.dart';
+import 'sync_websocket.dart';
 
 final _log = Logger('sync');
 
@@ -26,16 +27,21 @@ typedef SyncTriggerTimer = Timer Function(
 
 bool _noRetry() => false;
 
+bool _noWebSocket() => false;
+
 final class SyncTriggers {
   SyncTriggers({
     required this._sync,
     bool Function()? retryScheduled,
+    bool Function()? websocketConnected,
     SyncTriggerTimer? timer,
   }) : _retryScheduled = retryScheduled ?? _noRetry,
+       _websocketConnected = websocketConnected ?? _noWebSocket,
        _timer = timer ?? Timer.new;
 
   final SyncRequest _sync;
   final bool Function() _retryScheduled;
+  final bool Function() _websocketConnected;
   final SyncTriggerTimer _timer;
 
   bool _started = false;
@@ -70,7 +76,8 @@ final class SyncTriggers {
     _log.info(
       'sync triggers on: startup, resume, network, outbox writes '
       '(delay ${outboxSyncDelay.inMilliseconds}ms), periodic every '
-      '${periodicSyncInterval.inSeconds}s in foreground, pull down, '
+      '${periodicSyncInterval.inSeconds}s in foreground without a connected '
+      'websocket, pull down, '
       'websocket; session=${signedIn ? 'active' : 'none'} '
       'foreground=$foreground updateRequired=$_updateRequired',
     );
@@ -344,6 +351,13 @@ final class SyncTriggers {
       return;
     }
     _periodic = _timer(periodicSyncInterval, _periodicTick);
+    if (_websocketConnected()) {
+      _log.fine(
+        'periodic pull skipped: websocket connected → changes come as '
+        '«changed» over it, next check in ${periodicSyncInterval.inSeconds}s',
+      );
+      return;
+    }
     if (_retryScheduled()) {
       _log.fine(
         'sync triggers: periodic tick while the engine waits for its retry '
@@ -417,11 +431,15 @@ final class SyncTriggers {
   }
 }
 
-final syncTriggersProvider = Provider<SyncTriggers>((ref) {
+final Provider<SyncTriggers> syncTriggersProvider = Provider<SyncTriggers>((
+  ref,
+) {
   final engine = ref.watch(syncEngineProvider);
   final triggers = SyncTriggers(
     sync: engine.sync,
     retryScheduled: () => engine.retryScheduled,
+    websocketConnected: () =>
+        ref.read(syncWebSocketProvider).phase == WsPhase.open,
   );
   ref.onDispose(triggers.dispose);
   return triggers;

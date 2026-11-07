@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../core/clock.dart';
 import 'api/account_api.dart';
 import 'api/api_exception.dart';
 import 'db/redact_db_error.dart';
@@ -226,10 +227,13 @@ enum HolidaySendOutcome {
   failed,
 }
 
+const Duration meRefreshOnResumeAfter = Duration(minutes: 30);
+
 final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
   Future<HolidaySendOutcome>? _sending;
   bool _sendAgain = false;
   Future<void> _changes = Future<void>.value();
+  DateTime? _answeredAt;
 
   Future<void> get sending => _sending ?? Future<void>.value();
 
@@ -239,11 +243,23 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
       sessionProvider.select((s) => s.userId),
       _sessionUserChanged,
     );
+    ref.listen<bool>(sessionProvider.select((s) => s is SessionActive), (
+      previous,
+      next,
+    ) {
+      if (!next || previous != false) return;
+      _answeredAt = null;
+      _log.fine(
+        'holiday settings: session active again → GET $mePath after the next '
+        'pull',
+      );
+    });
     return ref.read(startupHolidaySettingsProvider);
   }
 
   void _sessionUserChanged(String? previous, String? next) {
     if (previous == next) return;
+    _answeredAt = null;
     final dropped = state;
     if (dropped == null) return;
     state = null;
@@ -383,9 +399,9 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
   }
 
   Future<bool> refreshAfterPull(PullReason reason) =>
-      refresh('after pull ${reason.name}');
+      refresh('after pull ${reason.name}', reason: reason);
 
-  Future<bool> refresh(String why) async {
+  Future<bool> refresh(String why, {PullReason? reason}) async {
     final session = ref.read(sessionProvider);
     if (session is! SessionActive) {
       _log.fine(
@@ -402,8 +418,30 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
       );
       return await _sendUnsent(why) == HolidaySendOutcome.sent;
     }
+    final skipped = reason == null ? null : _getSkipped(reason);
+    if (skipped != null) {
+      _log.fine('me refresh skipped: $skipped ($why) → keeping ${_keptText()}');
+      return true;
+    }
     return _fetch(why, session.user.userId);
   }
+
+  String? _getSkipped(PullReason reason) {
+    final at = _answeredAt;
+    if (at == null) return null;
+    final ago = ref.read(clockProvider).now().difference(at);
+    final minutes = ago.isNegative ? 0 : ago.inMinutes;
+    if (reason == PullReason.resume) {
+      if (ago.isNegative || ago >= meRefreshOnResumeAfter) return null;
+      return 'refreshed ${minutes}m ago, on resume GET $mePath at most every '
+          '${meRefreshOnResumeAfter.inMinutes}m';
+    }
+    return 'refreshed ${minutes}m ago, GET $mePath only at start, after '
+        'sign-in, after own PATCH and on resume after '
+        '${meRefreshOnResumeAfter.inMinutes}m';
+  }
+
+  void _markAnswered() => _answeredAt = ref.read(clockProvider).now();
 
   Future<bool> _fetch(String why, String userId) async {
     final sw = Stopwatch()..start();
@@ -418,6 +456,7 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
         '${e.details} rid=${e.requestId ?? '-'} → keeping '
         '${_keptText()}, next try after the next pull',
       );
+      if (ref.mounted) _answeredAt = null;
       return false;
     } catch (e, st) {
       _log.warning(
@@ -427,6 +466,7 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
         e,
         st,
       );
+      if (ref.mounted) _answeredAt = null;
       return false;
     }
     if (!ref.mounted) {
@@ -436,6 +476,7 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
       );
       return false;
     }
+    _markAnswered();
     return apply(
       reply.user,
       source:
@@ -694,6 +735,7 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
       );
       return HolidaySendOutcome.failed;
     }
+    if (ref.mounted) _markAnswered();
     final next = CachedHolidaySettings.fromUser(reply.user);
     final bool committed;
     try {
