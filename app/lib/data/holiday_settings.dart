@@ -16,6 +16,7 @@ import 'session/session_state.dart';
 import 'sync/pull_service.dart';
 
 final _log = Logger('holidays');
+final _syncLog = Logger('sync');
 
 final class CachedHolidaySettings {
   const CachedHolidaySettings({
@@ -417,6 +418,18 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
         'fields=${_fieldsText(unsent)} → PATCH $mePath instead of GET',
       );
       return await _sendUnsent(why) == HolidaySendOutcome.sent;
+    }
+    if (reason == PullReason.manual) {
+      final at = _answeredAt;
+      final ago = at == null
+          ? null
+          : ref.read(clockProvider).now().difference(at);
+      _syncLog.fine(
+        'me refresh forced: manual pull, last answer '
+        '${ago == null ? 'none yet' : '${ago.isNegative ? 0 : ago.inMinutes}m ago'} '
+        '→ GET $mePath now, one per pull',
+      );
+      return _fetch(why, session.user.userId);
     }
     final skipped = reason == null ? null : _getSkipped(reason);
     if (skipped != null) {

@@ -143,8 +143,8 @@ void main() {
   ];
 
   test('GET /me после первого pull с запуска; после pull periodic, '
-      'websocket, outbox, network, manual, retry и background его нет, в '
-      'debug «me refresh skipped: refreshed N m ago»', () async {
+      'websocket, outbox, network, retry и background его нет, в debug «me '
+      'refresh skipped: refreshed N m ago»', () async {
     expect(await sync(SyncReason.startup), isA<SyncCycleDone>());
     expect(server.calls, ['GET /api/v1/sync/pull', 'GET /api/v1/me']);
 
@@ -154,7 +154,6 @@ void main() {
       SyncReason.websocket,
       SyncReason.outbox,
       SyncReason.network,
-      SyncReason.manual,
       SyncReason.retry,
       SyncReason.background,
     ]) {
@@ -164,9 +163,9 @@ void main() {
     expect(server.meGets, 1);
     expect(
       server.calls.where((c) => c == 'GET /api/v1/sync/pull'),
-      hasLength(8),
+      hasLength(7),
     );
-    expect(skipped(), hasLength(7));
+    expect(skipped(), hasLength(6));
     expect(
       skipped().first,
       endsWith(
@@ -176,6 +175,53 @@ void main() {
         'true, disabled: [], birthday: none)',
       ),
     );
+  });
+
+  test('ручное обновление свайпом (pull manual): GET /me всегда, даже '
+      'через минуту после прошлого, ровно один на свайп; periodic и resume '
+      'через минуту - пропуск, как раньше', () async {
+    await sync(SyncReason.startup);
+    expect(server.meGets, 1);
+
+    later(const Duration(minutes: 1));
+    server.holidaysEnabled = false;
+    server.avatar = photo;
+    final before = server.calls.length;
+    expect(await sync(SyncReason.manual), isA<SyncCycleDone>());
+    expect(server.calls.sublist(before), [
+      'GET /api/v1/sync/pull',
+      'GET /api/v1/me',
+    ]);
+    expect(c.read(holidaySettingsProvider).enabled, isFalse);
+    expect(c.read(ownAvatarProvider), photo);
+    expect(skipped(), isEmpty);
+    expect(
+      logs.linesOf('sync', Level.FINE),
+      contains(
+        endsWith(
+          'DEBUG [sync] me refresh forced: manual pull, last answer 1m ago → '
+          'GET /me now, one per pull',
+        ),
+      ),
+    );
+
+    later(const Duration(minutes: 1));
+    await sync(SyncReason.periodic);
+    expect(server.meGets, 2);
+    later(const Duration(minutes: 1));
+    await sync(SyncReason.resume);
+    expect(server.meGets, 2);
+    expect(skipped(), hasLength(2));
+
+    later(const Duration(minutes: 1));
+    server.avatar = other;
+    await sync(SyncReason.manual);
+    expect(server.meGets, 3);
+    expect(c.read(ownAvatarProvider), other);
+
+    later(const Duration(minutes: 1));
+    await sync(SyncReason.resume);
+    expect(server.meGets, 3);
   });
 
   test('возврат из фона: GET /me не чаще раза в 30 минут', () async {
