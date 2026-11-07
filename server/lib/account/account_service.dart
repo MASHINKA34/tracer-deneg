@@ -6,6 +6,7 @@ import '../auth/auth_service.dart';
 import '../auth/password_hasher.dart';
 import '../budgets/budget_service.dart';
 import '../db/database.dart';
+import '../sync/sync_notifier.dart';
 
 final _log = Logger('account');
 
@@ -41,6 +42,8 @@ class ProfileUpdate {
     if (!identical(avatar, keep)) 'avatar',
   ];
 }
+
+const Set<String> _fieldsSeenByMembers = {'displayName', 'birthday', 'avatar'};
 
 class ProfileChange {
   const ProfileChange({
@@ -133,10 +136,15 @@ class AccountDeletionPlan {
 }
 
 class AccountService {
-  AccountService({required this.db, required this.hasher});
+  AccountService({
+    required this.db,
+    required this.hasher,
+    this._notifier = const NoopSyncNotifier(),
+  });
 
   final Database db;
   final PasswordHasher hasher;
+  final SyncNotifier _notifier;
 
   Future<User> me(String userId) async {
     final sw = Stopwatch()..start();
@@ -246,8 +254,62 @@ class AccountService {
         '${change.seqAfter == change.seqBefore ? ' (profile unchanged)' : ''} '
         'in ${sw.elapsedMilliseconds}ms',
       );
+      await _notifyMembers(userId, change);
     }
     return change;
+  }
+
+  Future<void> _notifyMembers(String userId, ProfileChange change) async {
+    final seen = change.changed.where(_fieldsSeenByMembers.contains).toList();
+    if (seen.isEmpty) {
+      _log.fine(
+        'profile change not sent to members: '
+        'changed=${change.changed.join(',')} is not shown to them '
+        'userId=$userId',
+      );
+      return;
+    }
+    final context = {
+      'userId': userId,
+      'changed': seen.join(','),
+      'cursor': change.seqAfter,
+    };
+    try {
+      final rows = await db.execute(
+        'SELECT m.budget_id FROM budget_members m '
+        'JOIN budgets b ON b.id = m.budget_id '
+        r'WHERE m.user_id = $1::uuid AND m.left_at IS NULL '
+        "AND b.deleted_at IS NULL AND b.kind = 'shared'",
+        parameters: [userId],
+        what: 'shared budgets that show this profile',
+        logParams: context,
+      );
+      final budgetIds = {for (final row in rows) row[0]! as String};
+      if (budgetIds.isEmpty) {
+        _log.fine(
+          'profile change not sent to members: no shared budgets '
+          'userId=$userId changed=${seen.join(',')}',
+        );
+        return;
+      }
+      final event = BudgetsChanged(
+        reason: 'profile',
+        userId: userId,
+        budgetIds: budgetIds,
+        cursor: change.seqAfter,
+      );
+      _notifier.budgetsChanged(event);
+      _log.info(
+        'profile change handed to notifier changed=${seen.join(',')} $event',
+      );
+    } catch (e, st) {
+      _log.warning(
+        'profile change event failed after commit, members learn on next pull '
+        '${formatContext(context)}: ${describeError(e)}',
+        e,
+        st,
+      );
+    }
   }
 
   Future<String> loginOf(String userId) async {

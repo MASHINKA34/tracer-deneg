@@ -43,7 +43,11 @@ Handler buildHandler({
 }) {
   final requestLimits = limits ?? RequestLimits();
   final requireAuth = authMiddleware(auth);
-  final account = AccountService(db: db, hasher: auth.hasher);
+  final account = AccountService(
+    db: db,
+    hasher: auth.hasher,
+    notifier: notifier,
+  );
   final pull = PullService(db: db);
   final push = PushService(db: db, notifier: notifier);
   final budgets = BudgetService(
