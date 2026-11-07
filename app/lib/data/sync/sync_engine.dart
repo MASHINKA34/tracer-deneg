@@ -271,6 +271,8 @@ class SyncEngine implements SyncService {
   int? _reread;
   String? _heldBy;
   bool _disposed = false;
+  bool _background = false;
+  int? _pausedAttempt;
 
   SyncEngineState get state => _state;
 
@@ -281,6 +283,10 @@ class SyncEngine implements SyncService {
   String? get heldBy => _heldBy;
 
   bool get retryScheduled => _retryTimer != null;
+
+  bool get retryPaused => _pausedAttempt != null;
+
+  bool get inBackground => _background;
 
   Future<void> whenIdle() => _tail;
 
@@ -335,9 +341,43 @@ class SyncEngine implements SyncService {
     return _exclusive('pull ${reason.name}', () => _pullOnly(reason, attempt));
   }
 
+  void foregroundChanged(bool foreground) {
+    if (_disposed || _background == !foreground) return;
+    _background = !foreground;
+    if (foreground) {
+      final paused = _pausedAttempt;
+      _log.fine(
+        'sync engine: app on screen → retries after errors use the timer '
+        'again${paused == null ? '' : ', retry attempt=$paused paused in background waits for the next sync'}',
+      );
+      return;
+    }
+    final timer = _retryTimer;
+    if (timer == null) {
+      _log.fine(
+        'sync engine: app in background, no retry timer → nothing to pause, '
+        'errors in background do not start a timer',
+      );
+      return;
+    }
+    timer.cancel();
+    _retryTimer = null;
+    final attempt = _failures + 1;
+    _pausedAttempt = attempt;
+    final due = _state.retryAt;
+    final left = due?.difference(_now()).inMilliseconds;
+    _log.info(
+      'retry timer paused: app in background → attempt=$attempt was due in '
+      '${left == null ? '?' : math.max(left, 0)}ms, no sync attempts until the '
+      'app is back or the network appears',
+    );
+    _setState(_state.copyWith(retryAt: null));
+  }
+
   Future<void> hold(String why) async {
     final sw = Stopwatch()..start();
     _heldBy = why;
+    _pausedAttempt = null;
     final cancelled = _cancelRetry();
     final running = _running;
     _log.info(
@@ -365,6 +405,7 @@ class SyncEngine implements SyncService {
     final before = previous?.userId;
     final after = next.userId;
     final cancelled = _cancelRetry();
+    _pausedAttempt = null;
     _failures = 0;
     if (before != after) {
       _push.forget('session user changed ${before ?? '-'}→${after ?? '-'}');
@@ -389,6 +430,7 @@ class SyncEngine implements SyncService {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _pausedAttempt = null;
     final cancelled = _cancelRetry();
     _unwatch();
     unawaited(_states.close());
@@ -451,6 +493,14 @@ class SyncEngine implements SyncService {
       _log.fine(
         'sync cycle reason=${reason.name} starts before the retry timer → '
         'timer cancelled',
+      );
+    }
+    final paused = _pausedAttempt;
+    if (paused != null) {
+      _pausedAttempt = null;
+      _log.info(
+        'retry resumed: ${_resumedBy(reason)} → cycle reason=${reason.name} '
+        'runs the retry attempt=$paused paused in background',
       );
     }
     final attempt = _failures + 1;
@@ -589,6 +639,24 @@ class SyncEngine implements SyncService {
         '${detail.isEmpty ? '' : ' $detail'} attempt=$attempt';
     Duration? retryIn;
     switch (failure) {
+      case _Failure.network || _Failure.transient
+          when reason == SyncReason.background:
+        _failures = attempt;
+        _log.warning(
+          'sync cycle failed $where $description rid=$rid after '
+          '${sw.elapsedMilliseconds}ms → no retry timer: background job, '
+          'WorkManager repeats the task with its backoff, '
+          'queue=${remaining ?? '?'} kept',
+        );
+      case _Failure.network || _Failure.transient when _background:
+        _failures = attempt;
+        _pausedAttempt = attempt + 1;
+        _log.warning(
+          'sync cycle failed $where $description rid=$rid after '
+          '${sw.elapsedMilliseconds}ms → retry timer paused: app in '
+          'background, attempt=${attempt + 1} waits for the app to come back '
+          'or the network to appear, queue=${remaining ?? '?'} kept',
+        );
       case _Failure.network || _Failure.transient:
         _failures = attempt;
         retryIn = syncRetryDelay(attempt, _random.nextDouble());
@@ -975,6 +1043,17 @@ PullReason _pullReasonOf(SyncReason reason) => switch (reason) {
   SyncReason.periodic => PullReason.periodic,
   SyncReason.websocket => PullReason.websocket,
   SyncReason.background => PullReason.background,
+};
+
+String _resumedBy(SyncReason reason) => switch (reason) {
+  SyncReason.resume => 'app back from background',
+  SyncReason.network => 'network appeared',
+  _ => 'sync reason=${reason.name} started',
+};
+
+bool syncFailureIsTemporary(Object error) => switch (_classify(error)) {
+  _Failure.network || _Failure.transient => true,
+  _ => false,
 };
 
 _Failure _classify(Object error) => switch (error) {

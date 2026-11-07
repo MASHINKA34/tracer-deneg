@@ -29,18 +29,26 @@ bool _noRetry() => false;
 
 bool _noWebSocket() => false;
 
+void _noEngine(bool foreground) {}
+
 final class SyncTriggers {
   SyncTriggers({
     required this._sync,
     bool Function()? retryScheduled,
+    bool Function()? retryPaused,
+    void Function(bool foreground)? foregroundChanged,
     bool Function()? websocketConnected,
     SyncTriggerTimer? timer,
   }) : _retryScheduled = retryScheduled ?? _noRetry,
+       _retryPaused = retryPaused ?? _noRetry,
+       _foregroundChanged = foregroundChanged ?? _noEngine,
        _websocketConnected = websocketConnected ?? _noWebSocket,
        _timer = timer ?? Timer.new;
 
   final SyncRequest _sync;
   final bool Function() _retryScheduled;
+  final bool Function() _retryPaused;
+  final void Function(bool foreground) _foregroundChanged;
   final bool Function() _websocketConnected;
   final SyncTriggerTimer _timer;
 
@@ -73,6 +81,7 @@ final class SyncTriggers {
     _started = true;
     _signedIn = signedIn;
     _foreground = foreground;
+    if (!foreground) _foregroundChanged(false);
     _log.info(
       'sync triggers on: startup, resume, network, outbox writes '
       '(delay ${outboxSyncDelay.inMilliseconds}ms), periodic every '
@@ -157,6 +166,7 @@ final class SyncTriggers {
       return;
     }
     _foreground = true;
+    _foregroundChanged(true);
     if (!_signedIn) {
       _log.fine(
         'sync triggers: app back from background, no active session → no '
@@ -178,6 +188,7 @@ final class SyncTriggers {
   void paused() {
     if (_disposed || !_started) return;
     _foreground = false;
+    _foregroundChanged(false);
     final periodic = _cancelPeriodic();
     _log.fine(
       'sync triggers: app in background → periodic timer '
@@ -221,6 +232,17 @@ final class SyncTriggers {
       return;
     }
     if (!_foreground) {
+      if (_retryPaused()) {
+        _log.info(
+          'network appeared types=$types while the app is in background → '
+          'one sync reason=network for the retry paused in background',
+        );
+        _fire(
+          SyncReason.network,
+          'network appeared types=$types in background',
+        );
+        return;
+      }
       _log.info(
         'network appeared types=$types while the app is in background → no '
         'sync now, resume runs one',
@@ -438,6 +460,8 @@ final Provider<SyncTriggers> syncTriggersProvider = Provider<SyncTriggers>((
   final triggers = SyncTriggers(
     sync: engine.sync,
     retryScheduled: () => engine.retryScheduled,
+    retryPaused: () => engine.retryPaused,
+    foregroundChanged: engine.foregroundChanged,
     websocketConnected: () =>
         ref.read(syncWebSocketProvider).phase == WsPhase.open,
   );

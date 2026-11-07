@@ -111,7 +111,7 @@ final class BackgroundJob {
       sync = _describeSync(result);
       if (task == pendingSyncTask &&
           result is SyncCycleFailed &&
-          result.retryIn != null) {
+          syncFailureIsTemporary(result.error)) {
         outcome = BackgroundJobOutcome.retry;
         _log.info(
           'background job task=$task: sync failed with a network or server '
