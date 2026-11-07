@@ -5,6 +5,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/logging/error_reporting.dart';
 import '../db/redact_db_error.dart';
+import '../providers.dart';
 import '../recurring_service.dart';
 import 'sync_engine.dart';
 
@@ -31,6 +32,8 @@ typedef BackgroundRecurringRun = Future<RecurringRunResult> Function();
 typedef HomeWidgetUpdate = Future<void> Function(String reason);
 
 typedef BackgroundErrorReport = void Function(Object error, StackTrace stack);
+
+typedef BackgroundQueueSize = Future<int> Function();
 
 enum BackgroundJobOutcome { success, retry }
 
@@ -80,6 +83,7 @@ final class BackgroundJob {
     required this._recurring,
     required this._updateWidget,
     required this._report,
+    this._queueSize,
   });
 
   factory BackgroundJob.from(
@@ -90,12 +94,14 @@ final class BackgroundJob {
     updateWidget: read(homeWidgetUpdateProvider),
     report: (error, stack) =>
         read(errorReportingProvider)?.queue.add('error', error, stack),
+    queueSize: () => read(outboxQueueProvider).count(),
   );
 
   final BackgroundSyncRun _sync;
   final BackgroundRecurringRun _recurring;
   final HomeWidgetUpdate _updateWidget;
   final BackgroundErrorReport _report;
+  final BackgroundQueueSize? _queueSize;
 
   Future<BackgroundJobResult> run({
     required String task,
@@ -109,16 +115,21 @@ final class BackgroundJob {
 
     String sync;
     try {
-      final result = await _sync();
-      sync = _describeSync(result);
-      if (task == pendingSyncTask &&
-          result is SyncCycleFailed &&
-          syncFailureIsTemporary(result.error)) {
-        outcome = BackgroundJobOutcome.retry;
-        _log.info(
-          'background job task=$task: sync failed with a network or server '
-          'error → the system retries this task later with its backoff',
-        );
+      final empty = task == pendingSyncTask && await _queueEmpty(task);
+      if (empty) {
+        sync = 'skipped (queue empty)';
+      } else {
+        final result = await _sync();
+        sync = _describeSync(result);
+        if (task == pendingSyncTask &&
+            result is SyncCycleFailed &&
+            syncFailureIsTemporary(result.error)) {
+          outcome = BackgroundJobOutcome.retry;
+          _log.info(
+            'background job task=$task: sync failed with a network or server '
+            'error → the system retries this task later with its backoff',
+          );
+        }
       }
     } catch (e, st) {
       errors++;
@@ -163,6 +174,37 @@ final class BackgroundJob {
       '${result.summary} in ${sw.elapsedMilliseconds}ms',
     );
     return result;
+  }
+
+  Future<bool> _queueEmpty(String task) async {
+    final read = _queueSize;
+    if (read == null) return false;
+    final sw = Stopwatch()..start();
+    try {
+      final queue = await read();
+      if (queue > 0) {
+        _log.fine(
+          'background job task=$task: queue=$queue unsent change(s) read in '
+          '${sw.elapsedMilliseconds}ms → sync',
+        );
+        return false;
+      }
+      _log.info(
+        'background job task=$task: queue empty in ${sw.elapsedMilliseconds}ms '
+        '→ nothing to send, sync skipped (the open app or an earlier run sent '
+        'it; changes from others come on resume or with the periodic task)',
+      );
+      return true;
+    } catch (e, st) {
+      final error = redactDbError(e);
+      _log.warning(
+        'background job task=$task: queue size not read after '
+        '${sw.elapsedMilliseconds}ms → syncing anyway: ${describeError(error)}',
+        error,
+        st,
+      );
+      return false;
+    }
   }
 
   void _crashed(
