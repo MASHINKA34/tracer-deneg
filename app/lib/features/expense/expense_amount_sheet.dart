@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../../core/screen_timer.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/sheet.dart';
@@ -60,7 +61,17 @@ class _ExpenseAmountSheetState extends State<ExpenseAmountSheet>
     duration: amountShakeDuration,
   );
   late KeypadInput _input = _initialInput();
-  Timer? _blink;
+  late final ScreenTimer _caret = ScreenTimer(
+    name: 'cursor timer',
+    interval: caretBlinkInterval,
+    log: _log,
+    onTick: () {
+      if (mounted) setState(() => _caretOn = !_caretOn);
+    },
+    onResumed: () {
+      if (mounted) setState(() => _caretOn = true);
+    },
+  );
   bool _caretOn = true;
   bool _animate = true;
 
@@ -80,27 +91,18 @@ class _ExpenseAmountSheetState extends State<ExpenseAmountSheet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final animate = !MediaQuery.disableAnimationsOf(context);
-    if (animate != _animate || _blink == null && animate) {
+    if (animate != _animate) {
       _animate = animate;
       _caretOn = true;
-      _startBlink();
     }
+    _caret.update(context, enabled: animate);
   }
 
   @override
   void dispose() {
-    _blink?.cancel();
+    _caret.dispose();
     _shake.dispose();
     super.dispose();
-  }
-
-  void _startBlink() {
-    _blink?.cancel();
-    _blink = null;
-    if (!_animate) return;
-    _blink = Timer.periodic(caretBlinkInterval, (_) {
-      if (mounted) setState(() => _caretOn = !_caretOn);
-    });
   }
 
   void _press(String key, KeypadInput? next, {bool shake = true}) {
@@ -114,7 +116,7 @@ class _ExpenseAmountSheetState extends State<ExpenseAmountSheet>
       _input = next;
       _caretOn = true;
     });
-    _startBlink();
+    _caret.restart();
     _log.fine(
       'amount sheet keypad $key → text=${next.text} '
       'kopecks=${next.amount.kopecks}',

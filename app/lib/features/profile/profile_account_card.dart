@@ -1,12 +1,13 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:logging/logging.dart';
 import 'package:shared/shared.dart' show CategoryColor;
 
 import '../../core/clock.dart';
+import '../../core/screen_timer.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/avatar.dart';
 import '../../ui/components/fitting_text.dart';
@@ -15,6 +16,8 @@ import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../month/month_header.dart' show avatarLetterOf;
+
+final _log = Logger('profile');
 
 const Duration profileSyncTick = Duration(seconds: 30);
 
@@ -57,19 +60,27 @@ class ProfileAccountCard extends ConsumerStatefulWidget {
 }
 
 class _ProfileAccountCardState extends ConsumerState<ProfileAccountCard> {
-  Timer? _tick;
+  late final ScreenTimer _tick = ScreenTimer(
+    name: 'sync age ticker',
+    interval: profileSyncTick,
+    log: _log,
+    onTick: _refresh,
+    onResumed: _refresh,
+  );
+
+  void _refresh() {
+    if (mounted && widget.lastSyncAt != null) setState(() {});
+  }
 
   @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(profileSyncTick, (_) {
-      if (mounted && widget.lastSyncAt != null) setState(() {});
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tick.update(context);
   }
 
   @override
   void dispose() {
-    _tick?.cancel();
+    _tick.dispose();
     super.dispose();
   }
 

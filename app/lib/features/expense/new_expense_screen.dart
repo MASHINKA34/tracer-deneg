@@ -13,6 +13,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../core/router.dart';
+import '../../core/screen_timer.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
@@ -87,7 +88,17 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     vsync: this,
     duration: amountShakeDuration,
   );
-  Timer? _blink;
+  late final ScreenTimer _caret = ScreenTimer(
+    name: 'cursor timer',
+    interval: caretBlinkInterval,
+    log: _log,
+    onTick: () {
+      if (mounted) setState(() => _caretOn = !_caretOn);
+    },
+    onResumed: () {
+      if (mounted) setState(() => _caretOn = true);
+    },
+  );
   bool _caretOn = true;
   bool _animate = true;
   String _closedBy = 'back';
@@ -106,16 +117,16 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final animate = !MediaQuery.disableAnimationsOf(context);
-    if (animate != _animate || _blink == null && animate) {
+    if (animate != _animate) {
       _animate = animate;
       _caretOn = true;
-      _startBlink();
     }
+    _caret.update(context, enabled: animate);
   }
 
   @override
   void dispose() {
-    _blink?.cancel();
+    _caret.dispose();
     _shake.dispose();
     _scroll.dispose();
     super.dispose();
@@ -246,18 +257,9 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     });
   }
 
-  void _startBlink() {
-    _blink?.cancel();
-    _blink = null;
-    if (!_animate) return;
-    _blink = Timer.periodic(caretBlinkInterval, (_) {
-      if (mounted) setState(() => _caretOn = !_caretOn);
-    });
-  }
-
   void _restartCaret() {
     if (!_caretOn) setState(() => _caretOn = true);
-    _startBlink();
+    _caret.restart();
   }
 
   void _shakeAmount() {
