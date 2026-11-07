@@ -1657,9 +1657,9 @@
   "profileAvatarCropTitle": "Фото профиля",
   "@profileAvatarCropTitle": { "description": "Экран кадрирования фото профиля с круглой маской: заголовок" },
   "profileAvatarSavedOffline": "Сохранится при появлении сети",
-  "@profileAvatarSavedOffline": { "description": "Снекбар: фото профиля сохранено на телефоне, но не ушло на сервер — нет сети; уйдёт само, когда сеть появится" },
+  "@profileAvatarSavedOffline": { "description": "Снекбар: фото профиля сохранено на телефоне, но не ушло на сервер - нет сети; уйдёт само, когда сеть появится" },
   "profileAvatarNotSaved": "Не удалось сохранить фото. Попробуй ещё раз",
-  "@profileAvatarNotSaved": { "description": "Снекбар: фото профиля не записалось в базу на телефоне — осталось прежнее" },
+  "@profileAvatarNotSaved": { "description": "Снекбар: фото профиля не записалось в базу на телефоне - осталось прежнее" },
 
   "themeTitle": "Тема",
   "@themeTitle": { "description": "Тема (47:5458): заголовок экрана" },
