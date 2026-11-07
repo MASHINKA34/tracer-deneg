@@ -26,6 +26,8 @@ Future<void> seedMemberBirthdays(
   MonthDay? self,
   bool selectFamily = true,
   bool expenses = false,
+  String? dimaAvatar,
+  String? mamaAvatar,
 }) async {
   await BudgetScreenFixture.seed(db, owner: true, expenses: expenses);
   await DriftMembersRepository(db).applyProfilesFromServer([
@@ -34,12 +36,14 @@ Future<void> seedMemberBirthdays(
       displayName: 'Дима',
       avatarColor: CategoryColor.green,
       birthday: dima,
+      avatar: dimaAvatar,
     ),
     MemberProfile(
       userId: mamaId,
       displayName: 'Мама',
       avatarColor: CategoryColor.pink,
       birthday: mama,
+      avatar: mamaAvatar,
     ),
     if (self != null)
       MemberProfile(

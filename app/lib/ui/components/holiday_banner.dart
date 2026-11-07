@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:shared/shared.dart' show CategoryColor;
 
@@ -31,7 +33,9 @@ class HolidayBanner extends StatelessWidget {
     required this.onClose,
   }) : type = HolidayBannerType.countdown,
        avatarLetter = null,
-       avatarColor = null;
+       avatarColor = null,
+       avatarImage = null,
+       onAvatarImageError = null;
 
   const HolidayBanner.greeting({
     super.key,
@@ -41,7 +45,9 @@ class HolidayBanner extends StatelessWidget {
     required this.onClose,
   }) : type = HolidayBannerType.greeting,
        avatarLetter = null,
-       avatarColor = null;
+       avatarColor = null,
+       avatarImage = null,
+       onAvatarImageError = null;
 
   const HolidayBanner.member({
     super.key,
@@ -50,6 +56,8 @@ class HolidayBanner extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onClose,
+    this.avatarImage,
+    this.onAvatarImageError,
   }) : type = HolidayBannerType.member,
        emoji = null;
 
@@ -57,6 +65,8 @@ class HolidayBanner extends StatelessWidget {
   final String? emoji;
   final String? avatarLetter;
   final CategoryColor? avatarColor;
+  final Uint8List? avatarImage;
+  final ValueChanged<Object>? onAvatarImageError;
   final String title;
   final String subtitle;
 
@@ -74,7 +84,12 @@ class HolidayBanner extends StatelessWidget {
     final bordered = !greeting;
 
     final Widget leading = type == HolidayBannerType.member
-        ? AppAvatar(letter: avatarLetter!, color: avatarColor!)
+        ? AppAvatar(
+            letter: avatarLetter!,
+            color: avatarColor!,
+            image: avatarImage,
+            onImageError: onAvatarImageError,
+          )
         : Container(
             width: 40,
             height: 40,
