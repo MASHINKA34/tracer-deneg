@@ -94,7 +94,10 @@ final class BackgroundJob {
     updateWidget: read(homeWidgetUpdateProvider),
     report: (error, stack) =>
         read(errorReportingProvider)?.queue.add('error', error, stack),
-    queueSize: () => read(outboxQueueProvider).count(),
+    queueSize: () async {
+      await read(syncEngineProvider).whenIdle();
+      return read(outboxQueueProvider).count();
+    },
   );
 
   final BackgroundSyncRun _sync;
@@ -184,13 +187,14 @@ final class BackgroundJob {
       final queue = await read();
       if (queue > 0) {
         _log.fine(
-          'background job task=$task: queue=$queue unsent change(s) read in '
-          '${sw.elapsedMilliseconds}ms → sync',
+          'background job task=$task: queue=$queue unsent change(s) after the '
+          'running sync, checked in ${sw.elapsedMilliseconds}ms → sync',
         );
         return false;
       }
       _log.info(
-        'background job task=$task: queue empty in ${sw.elapsedMilliseconds}ms '
+        'background job task=$task: queue empty after the running sync, '
+        'checked in ${sw.elapsedMilliseconds}ms '
         '→ nothing to send, sync skipped (the open app or an earlier run sent '
         'it; changes from others come on resume or with the periodic task)',
       );

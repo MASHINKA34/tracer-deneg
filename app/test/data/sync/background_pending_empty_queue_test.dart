@@ -70,8 +70,9 @@ void main() {
       contains(
         matches(
           RegExp(
-            r'INFO  \[bg\] background job task=sync-pending: queue empty in '
-            r'\d+ms → nothing to send, sync skipped \(the open app or an '
+            r'INFO  \[bg\] background job task=sync-pending: queue empty after '
+            r'the running sync, checked in \d+ms → nothing to send, sync '
+            r'skipped \(the open app or an '
             r'earlier run sent it; changes from others come on resume or '
             r'with the periodic task\)$',
           ),
