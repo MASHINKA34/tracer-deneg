@@ -14,6 +14,7 @@ import 'app_isolate_link.dart';
 import 'background_job.dart';
 
 final _log = Logger('bg');
+final _syncLog = Logger('sync');
 
 String backgroundEvery(Duration every) =>
     every.inMinutes % 60 == 0 ? '${every.inHours}h' : '${every.inMinutes}min';
@@ -227,7 +228,7 @@ class BackgroundSync {
       );
       final sw = Stopwatch()..start();
       await _scheduler.schedule(request);
-      _log.info(
+      _syncLog.info(
         'background sync registered '
         'every=${backgroundEvery(backgroundSyncFrequency)} '
         'batteryNotLow=${request.requiresBatteryNotLow} '

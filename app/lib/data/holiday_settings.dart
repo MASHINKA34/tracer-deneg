@@ -433,7 +433,9 @@ final class AccountHolidaySettings extends Notifier<CachedHolidaySettings?> {
     }
     final skipped = reason == null ? null : _getSkipped(reason);
     if (skipped != null) {
-      _log.fine('me refresh skipped: $skipped ($why) → keeping ${_keptText()}');
+      _syncLog.fine(
+        'me refresh skipped: $skipped ($why) → keeping ${_keptText()}',
+      );
       return true;
     }
     return _fetch(why, session.user.userId);

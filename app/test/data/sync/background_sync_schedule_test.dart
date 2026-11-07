@@ -43,10 +43,10 @@ void main() {
     expect(constraints.networkType, NetworkType.connected);
     expect(constraints.requiresBatteryNotLow, isTrue);
     expect(
-      logs.linesOf('bg', Level.INFO).last,
+      logs.linesOf('sync', Level.INFO).single,
       matches(
         RegExp(
-          r'INFO  \[bg\] background sync registered every=2h '
+          r'INFO  \[sync\] background sync registered every=2h '
           r'batteryNotLow=true network=connected backoff=exponential from 30s '
           r'policy=update \(app started with a session\) in \d+ms$',
         ),

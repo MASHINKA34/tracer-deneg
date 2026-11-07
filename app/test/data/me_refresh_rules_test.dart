@@ -138,7 +138,7 @@ void main() {
   void later(Duration by) => now = now.add(by);
 
   List<String> skipped() => [
-    for (final line in logs.linesOf('holidays', Level.FINE))
+    for (final line in logs.linesOf('sync', Level.FINE))
       if (line.contains('me refresh skipped')) line,
   ];
 
@@ -169,7 +169,7 @@ void main() {
     expect(
       skipped().first,
       endsWith(
-        'DEBUG [holidays] me refresh skipped: refreshed 5m ago, GET /me only '
+        'DEBUG [sync] me refresh skipped: refreshed 5m ago, GET /me only '
         'at start, after sign-in, after own PATCH and on resume after 30m '
         '(after pull periodic) → keeping cached HolidaySettings(enabled: '
         'true, disabled: [], birthday: none)',
