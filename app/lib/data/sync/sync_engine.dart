@@ -548,9 +548,17 @@ class SyncEngine implements SyncService {
 
     final PullResult pull;
     final from = _reread;
+    final manualJoined =
+        reason != SyncReason.manual && cycle.joined.contains(SyncReason.manual);
+    if (manualJoined) {
+      _log.fine(
+        'manual pull joined queued cycle reason=${reason.name} → pull '
+        'reason=manual, me refresh forced after it',
+      );
+    }
     try {
       pull = await _pullService().pull(
-        _pullReasonOf(reason),
+        manualJoined ? PullReason.manual : _pullReasonOf(reason),
         attempt: attempt,
         from: from,
         selectedBudget: _selectedBudgetId,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,8 @@ final class _Server {
   bool holidaysEnabled = true;
   String? avatar;
   FakeReply? meReply;
+  Completer<void>? pullGate;
+  final StreamController<void> pullsArrived = StreamController.broadcast();
   int _rid = 0;
 
   late final FakeApiAdapter adapter = FakeApiAdapter(handle);
@@ -66,6 +69,8 @@ final class _Server {
   Future<FakeReply> handle(FakeCall call) async {
     if (!online) throw const SocketException('Network is unreachable');
     if (call.path.endsWith('/sync/pull')) {
+      pullsArrived.add(null);
+      await pullGate?.future;
       return FakeReply.json(
         200,
         SyncPullResponse(cursor: 0, hasMore: false).toJson(),
@@ -222,6 +227,63 @@ void main() {
     later(const Duration(minutes: 1));
     await sync(SyncReason.resume);
     expect(server.meGets, 3);
+  });
+
+  test('свайп пришёл, пока идёт цикл periodic, а в очереди цикл outbox: '
+      'свайп присоединился к outbox, после этого цикла ровно один GET /me, '
+      'порядок и число циклов прежние', () async {
+    await sync(SyncReason.startup);
+    expect(server.meGets, 1);
+    later(const Duration(minutes: 1));
+    server.holidaysEnabled = false;
+    server.avatar = photo;
+    final engine = c.read(syncEngineProvider);
+    final before = server.calls.length;
+
+    server.pullGate = Completer<void>();
+    final periodicPull = server.pullsArrived.stream.first;
+    final periodic = engine.sync(SyncReason.periodic);
+    await periodicPull;
+    final outbox = engine.sync(SyncReason.outbox);
+    final manual = engine.sync(SyncReason.manual);
+    expect(identical(manual, outbox), isTrue);
+    server.pullGate!.complete();
+
+    expect(await periodic, isA<SyncCycleDone>());
+    final joined = await manual;
+    expect(joined, isA<SyncCycleDone>());
+    expect(joined.reason, SyncReason.outbox);
+    for (var i = 0; i < 5; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    expect(server.calls.sublist(before), [
+      'GET /api/v1/sync/pull',
+      'GET /api/v1/sync/pull',
+      'GET /api/v1/me',
+    ]);
+    expect(c.read(holidaySettingsProvider).enabled, isFalse);
+    expect(c.read(ownAvatarProvider), photo);
+    expect(skipped(), [contains('(after pull periodic)')]);
+    expect(
+      logs.linesOf('sync', Level.FINE),
+      containsAllInOrder([
+        endsWith(
+          'DEBUG [sync] sync reason=manual joins the cycle queued for '
+          'reason=outbox',
+        ),
+        contains('INFO  [sync] sync cycle start reason=outbox joined=[manual]'),
+        endsWith(
+          'DEBUG [sync] manual pull joined queued cycle reason=outbox → pull '
+          'reason=manual, me refresh forced after it',
+        ),
+        endsWith(
+          'DEBUG [sync] me refresh forced: manual pull, last answer 1m ago → '
+          'GET /me now, one per pull',
+        ),
+        contains('INFO  [sync] sync cycle done reason=outbox'),
+      ]),
+    );
   });
 
   test('возврат из фона: GET /me не чаще раза в 30 минут', () async {
