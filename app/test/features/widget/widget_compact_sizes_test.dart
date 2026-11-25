@@ -43,12 +43,24 @@ void main() {
     expect(info['maxResizeHeight'], '${_cells(2)}dp');
   });
 
+  test('узкие раскладки: 2×1 без изменений - одна строка с «+» 40 dp, 2×2 - '
+      'с «+» 52 dp, который Kotlin ужимает до 40 dp отступом внутри', () {
+    String add(String layout) => RegExp(
+      r'android:id="@\+id/widget_add"\s+android:layout_width="@dimen/(\w+)"',
+    ).firstMatch(File('$_res/layout/$layout.xml').readAsStringSync())!.group(1)!;
+
+    expect(add('widget_month_narrow'), 'widget_compact_add_size');
+    expect(add('widget_month_narrow_tall'), 'widget_add_size');
+    expect(add('widget_month_row'), 'widget_compact_add_size');
+    expect(add('widget_month'), 'widget_add_size');
+  });
+
   test('система не будит виджет по таймеру: updatePeriodMillis 0, данные '
       'пишет приложение', () {
     expect(info['updatePeriodMillis'], '0');
   });
 
-  test('во всех трёх раскладках есть виды, которые Kotlin трогает в любом '
+  test('во всех четырёх раскладках есть виды, которые Kotlin трогает в любом '
       'размере, иначе лаунчер покажет ошибку загрузки виджета', () {
     const common = {
       'widget_root',
@@ -65,6 +77,12 @@ void main() {
     const twoLines = {'widget_heading', 'widget_month', 'widget_today'};
 
     expect(_ids('widget_month_narrow'), common);
+    expect(_ids('widget_month_narrow_tall'), {
+      ...common,
+      ...twoLines,
+      'widget_today_label',
+      'widget_today_amount',
+    });
     expect(_ids('widget_month_row'), {...common, ...twoLines});
     expect(_ids('widget_month'), {...common, ...twoLines});
   });

@@ -20,6 +20,10 @@
     <dimen name="widget_narrow_padding_end">8dp</dimen>
     <dimen name="widget_narrow_padding_vertical">6dp</dimen>
     <dimen name="widget_narrow_add_gap">6dp</dimen>
+    <dimen name="widget_narrow_tall_padding_start">14dp</dimen>
+    <dimen name="widget_narrow_tall_padding_top">14dp</dimen>
+    <dimen name="widget_narrow_tall_padding_end">12dp</dimen>
+    <dimen name="widget_narrow_tall_padding_bottom">12dp</dimen>
     <dimen name="widget_compact_add_size">40dp</dimen>
     <dimen name="widget_compact_add_icon_size">20dp</dimen>
 </resources>

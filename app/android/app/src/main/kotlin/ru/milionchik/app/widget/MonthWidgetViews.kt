@@ -23,18 +23,21 @@ internal const val ADD_LINK = "milionchik://add"
 
 internal enum class WidgetLayout(val key: String) {
     NARROW("narrow"),
+    NARROW_TALL("narrow-tall"),
     ROW("row"),
     TALL("tall"),
     ;
 
     companion object {
         const val NARROW_BELOW_WIDTH_DP = 160f
+        const val NARROW_TALL_FROM_HEIGHT_DP = 110f
         const val ROW_FROM_HEIGHT_DP = 70f
         const val TALL_FROM_HEIGHT_DP = 110f
         const val TODAY_IN_ROW_FROM_WIDTH_DP = 220f
 
         fun of(size: SizeF): WidgetLayout =
             when {
+                size.width < NARROW_BELOW_WIDTH_DP && size.height >= NARROW_TALL_FROM_HEIGHT_DP -> NARROW_TALL
                 size.width < NARROW_BELOW_WIDTH_DP || size.height < ROW_FROM_HEIGHT_DP -> NARROW
                 size.height < TALL_FROM_HEIGHT_DP -> ROW
                 else -> TALL
@@ -178,6 +181,16 @@ internal class MonthWidgetViews(private val context: Context) {
                     R.dimen.widget_compact_add_size,
                     R.dimen.widget_narrow_add_gap,
                 )
+            WidgetLayout.NARROW_TALL ->
+                Frame(
+                    R.layout.widget_month_narrow_tall,
+                    R.dimen.widget_narrow_tall_padding_start,
+                    R.dimen.widget_narrow_tall_padding_top,
+                    R.dimen.widget_narrow_tall_padding_end,
+                    R.dimen.widget_narrow_tall_padding_bottom,
+                    R.dimen.widget_add_size,
+                    R.dimen.widget_narrow_add_gap,
+                )
             WidgetLayout.ROW ->
                 Frame(
                     R.layout.widget_month_row,
@@ -221,12 +234,14 @@ internal class MonthWidgetViews(private val context: Context) {
             px(frame.end).roundToInt(),
             bottom.roundToInt(),
         )
+        val inner = (widthPx - px(frame.start) - px(frame.end)).coerceAtLeast(1f)
         val width = (widthPx - px(frame.start) - px(frame.end) - px(frame.addGap) - add).coerceAtLeast(1f)
         val height = (heightPx - top - bottom).coerceAtLeast(1f)
 
         val fit =
             when (layout) {
                 WidgetLayout.NARROW -> narrow(views, data, width, height, size)
+                WidgetLayout.NARROW_TALL -> narrowTall(views, data, inner, height, size)
                 WidgetLayout.ROW -> row(views, data, width, height, size.width) ?: return null
                 WidgetLayout.TALL -> tall(views, data, width, height)
             }
@@ -242,6 +257,10 @@ internal class MonthWidgetViews(private val context: Context) {
         if (layout != WidgetLayout.NARROW) {
             tint(views, R.id.widget_month, data.theme, data.light, data.dark) { it.onSoft }
             tint(views, R.id.widget_today, data.theme, data.light, data.dark) { it.textSecondary }
+        }
+        if (layout == WidgetLayout.NARROW_TALL) {
+            tint(views, R.id.widget_today_label, data.theme, data.light, data.dark) { it.textSecondary }
+            tint(views, R.id.widget_today_amount, data.theme, data.light, data.dark) { it.textSecondary }
         }
         tint(views, R.id.widget_total, data.theme, data.light, data.dark) { it.textPrimary }
         tint(views, R.id.widget_add_circle, data.theme, data.light, data.dark) { it.accent }
@@ -297,6 +316,125 @@ internal class MonthWidgetViews(private val context: Context) {
         views.setImageViewBitmap(R.id.widget_emoji, text.emoji(data.emoji, WidgetStyles.emoji, emojiScale).bitmap)
         views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
         return Fit(scale, listOf("month", "today"))
+    }
+
+    private fun narrowTall(
+        views: RemoteViews,
+        data: WidgetData.Month,
+        width: Float,
+        height: Float,
+        size: SizeF,
+    ): Fit {
+        val addLarge = px(R.dimen.widget_add_size)
+        val addCompact = px(R.dimen.widget_compact_add_size)
+        val addGap = px(R.dimen.widget_narrow_add_gap)
+        val monthGap = px(R.dimen.widget_month_gap)
+        val gap = px(R.dimen.widget_column_gap)
+        val todayLines = listOfNotNull(data.todayLabel, data.todayAmount).takeIf { it.size == 2 } ?: listOf(data.today)
+        val twoLines = todayLines.size == 2
+        val headingLine = text.lineHeightPx(WidgetStyles.labelM, 1f)
+        val totalLine = text.lineHeightPx(WidgetStyles.displayM, 1f)
+        val todayLine = text.lineHeightPx(WidgetStyles.caption, 1f) * todayLines.size
+        val headingWidth = text.emWidth(WidgetStyles.emoji, 1f) + text.width(data.month, WidgetStyles.labelM, 1f)
+        val totalWidth = text.width(data.total, WidgetStyles.displayM, 1f)
+        val todayWidths = todayLines.map { text.width(it, WidgetStyles.caption, 1f) }
+        val fontGrowth =
+            text.sizePx(WidgetStyles.caption) / (WidgetStyles.caption.sizeSp * resources.displayMetrics.density)
+        val labelWidth = todayWidths.first() / max(1f, fontGrowth)
+
+        fun todayRoom(add: Float) = max(0f, width - add - addGap - 1f)
+
+        fun todayOwn(add: Float) = min(1f, todayRoom(add) / todayWidths.max().coerceAtLeast(1f))
+
+        val headingOwn = min(1f, max(0f, width - monthGap - 1f) / headingWidth)
+        val totalWidthScale = widthScale(data.total, WidgetStyles.displayM, width)
+        val totalOwn = min(1f, totalWidthScale)
+        var heading = headingOwn >= MIN_SCALE
+        var today = todayOwn(addCompact) >= MIN_SCALE
+
+        fun shrunk(own: Float, squeeze: Float) = max(own * squeeze, min(own, MIN_SCALE))
+
+        fun bottomRow(add: Float, squeeze: Float) =
+            if (today) max(add, todayLine * shrunk(todayOwn(add), squeeze)) else add
+
+        fun need(add: Float, squeeze: Float) =
+            (if (heading) headingLine * shrunk(headingOwn, squeeze) + gap else 0f) +
+                totalLine * shrunk(totalOwn, squeeze) + gap + bottomRow(add, squeeze)
+
+        fun narrowForLarge() = today && (labelWidth > todayRoom(addLarge) || todayOwn(addLarge) < MIN_SCALE)
+
+        fun addSize() = if (narrowForLarge() || need(addLarge, 1f) > height) addCompact else addLarge
+
+        fun squeezed(add: Float): Float {
+            var squeeze = 1f
+            while (squeeze > MIN_SCALE && need(add, squeeze) > height) squeeze = max(MIN_SCALE, squeeze - SCALE_STEP)
+            return squeeze
+        }
+
+        var add = addSize()
+        var squeeze = squeezed(add)
+        while (need(add, squeeze) > height && (today || heading)) {
+            if (today) today = false else heading = false
+            add = addSize()
+            squeeze = squeezed(add)
+        }
+        val hidden = listOfNotNull("today".takeUnless { today }, "month".takeUnless { heading })
+
+        val headingScale = shrunk(headingOwn, squeeze)
+        val todayScale = shrunk(todayOwn(add), squeeze)
+        val fixed = (if (heading) headingLine * headingScale + gap else 0f) + gap + bottomRow(add, squeeze)
+        val scale =
+            minOf(MAX_GROWTH, totalWidthScale, (height - fixed) / totalLine).coerceAtLeast(min(totalOwn, MIN_SCALE))
+        val left = max(0f, height - fixed - totalLine * scale)
+        val headingGap = if (heading) min(px(R.dimen.widget_gap_max), gap + left) else 0f
+        val todayLift = max(0f, (add - todayLine * todayScale) / 2f)
+
+        WidgetLog.debug {
+            val density = resources.displayMetrics.density
+            val lines = if (twoLines) "two lines" else "one line, no todayLabel and todayAmount in the saved data"
+            val compactBecause =
+                when {
+                    add == addLarge -> ""
+                    narrowForLarge() ->
+                        " (next to ${dp(addLarge, density)}dp only ${dp(todayRoom(addLarge), density)}dp is left for " +
+                            "${dp(labelWidth, density)}dp of «Сегодня»)"
+                    else ->
+                        " (with ${dp(addLarge, density)}dp the height is ${dp(need(addLarge, 1f), density)}dp at scale 1)"
+                }
+            "widget layout narrow-tall at ${WidgetSizes.describe(listOf(size))}: room ${dp(width, density)}x" +
+                "${dp(height, density)}dp for emoji and month ${dp(headingWidth, density)}dp + gap " +
+                "${dp(monthGap, density)}dp, total ${dp(totalWidth, density)}dp, «Сегодня» " +
+                "${todayWidths.joinToString("/") { dp(it, density) }}dp at scale 1 ($lines); add ${dp(add, density)}dp" +
+                "$compactBecause, squeeze ${ratio(squeeze)} to fit the height → month " +
+                "${if (heading) ratio(headingScale) else "hidden"}, total ${ratio(scale)}, «Сегодня» " +
+                "${if (today) ratio(todayScale) else "hidden"}, MIN_SCALE ${ratio(MIN_SCALE)}, hidden " +
+                hidden.ifEmpty { listOf("none") }.joinToString(",")
+        }
+
+        if (heading) setHeading(views, data, headingScale)
+        views.setViewVisibility(R.id.widget_heading, if (heading) View.VISIBLE else View.GONE)
+        views.setImageViewBitmap(R.id.widget_total, text.line(data.total, WidgetStyles.displayM, scale).bitmap)
+        views.setViewPadding(R.id.widget_total, 0, headingGap.roundToInt(), 0, 0)
+        if (today) {
+            val ids = if (twoLines) listOf(R.id.widget_today_label, R.id.widget_today_amount) else listOf(R.id.widget_today)
+            ids.zip(todayLines).forEach { (id, line) ->
+                views.setImageViewBitmap(id, text.line(line, WidgetStyles.caption, todayScale).bitmap)
+            }
+            views.setViewPadding(ids.last(), 0, 0, 0, todayLift.roundToInt())
+        }
+        views.setViewVisibility(R.id.widget_today, if (today && !twoLines) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_today_label, if (today && twoLines) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_today_amount, if (today && twoLines) View.VISIBLE else View.GONE)
+        val addInset = (addLarge - add).roundToInt()
+        val iconInset =
+            if (add == addLarge) {
+                0
+            } else {
+                ((px(R.dimen.widget_add_icon_size) - px(R.dimen.widget_compact_add_icon_size)) / 2f).roundToInt()
+            }
+        views.setViewPadding(R.id.widget_add, addInset, addInset, 0, 0)
+        views.setViewPadding(R.id.widget_add_icon, iconInset, iconInset, iconInset, iconInset)
+        return Fit(scale, hidden)
     }
 
     private fun dp(px: Float, density: Float): String = "%.1f".format(Locale.ROOT, px / density)
