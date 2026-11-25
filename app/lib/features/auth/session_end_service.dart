@@ -11,6 +11,7 @@ import '../../data/session/session_providers.dart';
 import '../../data/session/session_state.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/sync_engine.dart';
+import '../feedback/feedback_sender.dart';
 import '../widget/widget_updater.dart';
 
 final _log = Logger('auth');
@@ -152,6 +153,7 @@ class SessionEndService {
     final removal = await _ref
         .read(accountDataCleanerProvider)
         .clearAccountData('account-switch');
+    _ref.read(feedbackSenderProvider).clear('account-switch');
     await _ref
         .read(widgetUpdaterProvider)
         .updateImmediately(WidgetUpdateSource.accountCleared);

@@ -10,6 +10,7 @@ import '../../data/repositories/account_data_cleaner.dart';
 import '../../data/session/session_providers.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/sync_engine.dart';
+import '../feedback/feedback_sender.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../widget/widget_updater.dart';
 import 'sign_in_notice.dart';
@@ -83,6 +84,7 @@ class AccountDeleteService {
     _ref.read(signInNoticeProvider.notifier).post(SignInNotice.accountDeleted);
     await _ref.read(reminderSchedulerProvider).cancelAll('account-delete');
     await _ref.read(syncEngineProvider).hold('account-delete');
+    _ref.read(feedbackSenderProvider).clear('account-delete');
 
     final AccountDataRemoval removal;
     try {

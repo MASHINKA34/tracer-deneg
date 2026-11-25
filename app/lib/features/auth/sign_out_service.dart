@@ -11,6 +11,7 @@ import '../../data/session/session_providers.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_service.dart';
+import '../feedback/feedback_sender.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../widget/widget_updater.dart';
 
@@ -130,6 +131,7 @@ class SignOutService {
       return SignOutFailed(error);
     }
 
+    _ref.read(feedbackSenderProvider).clear('sign-out');
     await _ref
         .read(widgetUpdaterProvider)
         .updateImmediately(WidgetUpdateSource.accountCleared);

@@ -33,6 +33,7 @@ import '../features/widget/widget_updater.dart';
 import 'app_version.dart';
 import 'auth_gate.dart';
 import 'clock.dart';
+import 'feedback_triggers_scope.dart';
 import 'isolate_lock.dart';
 import 'logging/error_report_triggers.dart';
 import 'logging/error_reporting.dart';
@@ -322,10 +323,12 @@ Widget appRoot(
       observers: const [ProviderLogger()],
       child: const RecurringTriggersScope(
         child: ErrorReportTriggersScope(
-          child: SyncTriggersScope(
-            child: ReminderTriggersScope(
-              child: WidgetTriggersScope(
-                child: AppUpdateScope(child: MilionchikApp()),
+          child: FeedbackTriggersScope(
+            child: SyncTriggersScope(
+              child: ReminderTriggersScope(
+                child: WidgetTriggersScope(
+                  child: AppUpdateScope(child: MilionchikApp()),
+                ),
               ),
             ),
           ),

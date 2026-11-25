@@ -24,6 +24,10 @@ const Set<String> _personalTextKeys = {
   'icon',
 };
 
+const Set<String> _feedbackTextKeys = {'text', 'logs'};
+
+const String _feedbackImagesKey = 'images';
+
 const Set<String> _birthdayKeys = {'birthdayMonth', 'birthdayDay'};
 
 const String _birthdayMask = '***';
@@ -52,6 +56,10 @@ Object? _maskField(String key, Object? value, String? parentKey) {
     return maskInviteCode(_text(value));
   }
   if (_personalTextKeys.contains(key)) return maskToken(_text(value));
+  if (_feedbackTextKeys.contains(key)) return maskToken(_text(value));
+  if (key == _feedbackImagesKey && value is List) {
+    return '<${value.length} images>';
+  }
   if (_birthdayKeys.contains(key)) return _birthdayMask;
   return maskJsonForLog(value, key);
 }
