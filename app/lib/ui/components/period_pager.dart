@@ -39,6 +39,7 @@ class PeriodPager<T extends Comparable<Object>> extends StatefulWidget {
     required this.log,
     this.pageKey,
     this.behavior,
+    this.excludeFromSemantics = false,
   });
 
   final T period;
@@ -52,6 +53,7 @@ class PeriodPager<T extends Comparable<Object>> extends StatefulWidget {
   final PeriodPagerLog log;
   final Key Function(T period)? pageKey;
   final HitTestBehavior? behavior;
+  final bool excludeFromSemantics;
 
   @override
   State<PeriodPager<T>> createState() => _PeriodPagerState<T>();
@@ -282,6 +284,7 @@ class _PeriodPagerState<T extends Comparable<Object>>
     final sidePage = side == null ? null : widget.page(side);
     return GestureDetector(
       behavior: widget.behavior,
+      excludeFromSemantics: widget.excludeFromSemantics,
       dragStartBehavior: DragStartBehavior.down,
       onHorizontalDragStart: _dragStart,
       onHorizontalDragUpdate: _dragUpdate,

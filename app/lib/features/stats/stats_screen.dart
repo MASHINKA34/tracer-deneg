@@ -464,6 +464,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         name: 'stats-year',
         log: _yearPagerLog,
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         page: (shown) => _YearStatsPage(
           year: shown,
           onMonthTap: _openMonth,
@@ -490,6 +491,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         name: 'stats-month',
         log: _monthPagerLog,
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         page: (shown) =>
             _MonthStatsPage(month: shown, onCategoryTap: _openCategory),
       );

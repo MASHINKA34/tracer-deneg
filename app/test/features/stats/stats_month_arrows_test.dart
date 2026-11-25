@@ -187,9 +187,19 @@ void main() {
 
   testWidgets('TalkBack: стрелки - кнопки «Предыдущий месяц» и «Следующий '
       'месяц», › на текущем месяце неактивна, нажатие ‹ по TalkBack - '
-      'сентябрь', (tester) async {
+      'сентябрь; листалка не склеивает тексты карточки в один элемент', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final h = await _start(tester);
+
+    for (final label in [
+      'Диаграмма по категориям: 7 категорий',
+      'Всего за октябрь',
+      'По категориям',
+    ]) {
+      expect(find.semantics.byLabel(label), findsOne, reason: label);
+    }
 
     expect(
       tester.getSemantics(_arrow(_prev)),
