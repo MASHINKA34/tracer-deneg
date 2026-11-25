@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,6 +28,8 @@ const String _newCode = 'H3JD-8KQZ-W2XN';
 const String _comment = 'kommentariy-logs-golf-hotel';
 const int _rubles = 98765;
 const String _row = 'Отправить логи разработчику';
+const String _label = 'Опиши, что случилось';
+const String _typed = 'Итог дня не сошёлся';
 
 const String _leakedJwt =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
@@ -57,7 +58,8 @@ final class _Logs {
   final AppLogging logging;
 
   ErrorReporting get reporting => ErrorReporting(
-    queue: ErrorReportQueue(),
+    queue: ErrorReportQueue()
+      ..attach(File('${dir.path}/logs/pending_reports.jsonl')),
     device: _device,
     logFiles: () => [?logging.previousLogFile, ?logging.logFile],
   );
@@ -70,8 +72,8 @@ FakeReply _server(FakeCall call) {
     }
     return FakeReply.json(200, {'recoveryCode': _newCode.replaceAll('-', '')});
   }
-  if (call.path.endsWith('/client-errors')) {
-    return FakeReply.json(202, {'id': 'srv-user-report-1'});
+  if (call.path.endsWith('/feedback')) {
+    return FakeReply.json(202, {'id': call.json['id']});
   }
   throw StateError('unexpected ${call.method} ${call.path}');
 }
@@ -104,6 +106,12 @@ Future<void> _addExpense(AppDatabase db) =>
       comment: _comment,
     );
 
+Future<void> _sendFeedback(ProfileHarness h) async {
+  await h.tap(h.row(_row));
+  await h.enter(_label, _typed);
+  await h.tap(find.widgetWithText(AppButton, 'Отправить'));
+}
+
 Finder _snackbar(String text) =>
     find.descendant(of: find.byType(AppSnackbar), matching: find.text(text));
 
@@ -126,9 +134,11 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  testUnmounting('«Отправить логи»: user_report с хвостом лога и устройством, '
-      'снекбар «Логи отправлены»; в отчёте нет пароля, кода, токенов, '
-      'суммы, комментария, логина и названий', (tester) async {
+  testUnmounting('«Отправить логи»: обращение с текстом, хвостом лога и '
+      'устройством, снекбар «Отправлено»; в нём нет пароля, кода, токенов, '
+      'суммы, комментария, логина и названий; сам текст в лог не попал', (
+    tester,
+  ) async {
     final h = await _start(tester, logs);
     await tester.runAsync(() => _addExpense(h.db));
     await h.tap(h.row('Код восстановления'));
@@ -143,28 +153,23 @@ void main() {
     );
     expect(fileText, contains('amount=${_rubles * 100}'));
 
-    await h.tap(h.row(_row));
+    await _sendFeedback(h);
 
-    expect(_snackbar('Логи отправлены'), findsOneWidget);
-    final call = h.adapter.callsTo('/client-errors').single;
+    expect(_snackbar('Отправлено'), findsOneWidget);
+    expect(h.adapter.callsTo('/client-errors'), isEmpty);
+    final call = h.adapter.callsTo('/feedback').single;
     expect(call.method, 'POST');
     expect(
       call.header('Authorization'),
       'Bearer ${ProfileHarness.tokens.accessToken}',
     );
     final body = call.json;
-    expect(body['kind'], 'user_report');
+    expect(body['text'], _typed);
+    expect(body['images'], isEmpty);
     expect(body['appVersion'], '0.1.0+1');
     expect(body['androidSdk'], 36);
     expect(body['deviceModel'], 'sdk_gphone64_x86_64');
-    expect(body['stack'], isNull);
     final report = body['logs']! as String;
-    expect(
-      body['message'],
-      'user report from profile: manufacturer=Google '
-      'model=sdk_gphone64_x86_64 android=16 sdk=36 app=0.1.0+1 build=debug '
-      'log=debug logsBytes=${utf8.encode(report).length} files=1',
-    );
     expect(report, contains('[profile] recovery code reissued'));
     expect(report, contains('INFO  [api] POST /api/v1/auth/recovery-code 200'));
     expect(report, isNot(contains('DEBUG')));
@@ -183,19 +188,16 @@ void main() {
       expect(call.body, isNot(contains(secret)), reason: secret);
     }
     expect(
-      h.linesOf('errors', Level.INFO),
-      containsAllInOrder([
+      h.linesOf('feedback', Level.INFO),
+      contains(
         matches(
-          r'INFO  \[errors\] user report sending logsBytes=\d+ of \d+ '
-          r'limit=204800 files=1 debugSkipped=[1-9]\d* truncated=false '
-          r'masked=0 session=yes$',
+          'feedback sent id=${body['id']} chars=${_typed.length} images=0 '
+          r'imageBytes=0 logsBytes=\d+ rid=ridprofile000001 in \d+ms$',
         ),
-        matches(
-          r'INFO  \[errors\] user report sent id=srv-user-report-1 '
-          r'logsBytes=\d+ rid=ridprofile000001 in \d+ms$',
-        ),
-      ]),
+      ),
     );
+    expect(h.logs.text, isNot(contains(_typed)));
+    expect(report, isNot(contains(_typed)));
     await _closeSnackbar(tester);
   });
 
@@ -204,20 +206,20 @@ void main() {
     final h = await _start(tester, logs);
     Logger('api').info('deep link token=$_leakedJwt opened');
 
-    await h.tap(h.row(_row));
+    await _sendFeedback(h);
 
-    final report = h.adapter.callsTo('/client-errors').single.json['logs']!;
+    final report = h.adapter.callsTo('/feedback').single.json['logs']!;
     expect(report, isNot(contains(_leakedJwt)));
     expect(
       report,
       contains('deep link token=***(${_leakedJwt.length}) opened'),
     );
     expect(
-      h.linesOf('errors', Level.WARNING),
+      h.linesOf('feedback', Level.WARNING),
       contains(
         endsWith(
-          'user report logs: secret-like text found (jwt=1) → masked in the '
-          'report only, log file unchanged',
+          'feedback logs: secret-like text found (jwt=1) → masked in the '
+          'feedback only, log file unchanged',
         ),
       ),
     );
@@ -232,10 +234,10 @@ void main() {
     }
     Logger('sync').info('the newest line before sending');
 
-    await h.tap(h.row(_row));
+    await _sendFeedback(h);
 
     final report =
-        h.adapter.callsTo('/client-errors').single.json['logs']! as String;
+        h.adapter.callsTo('/feedback').single.json['logs']! as String;
     expect(
       utf8.encode(report).length,
       lessThanOrEqualTo(maxClientErrorLogsBytes),
@@ -246,73 +248,43 @@ void main() {
     );
     expect(report, contains('the newest line before sending'));
     expect(report, isNot(contains('filler line number=0 ')));
-    expect(
-      h.linesOf('errors', Level.INFO),
-      contains(contains('truncated=true')),
-    );
+    expect(h.linesOf('feedback'), contains(contains('truncated=true')));
     await _closeSnackbar(tester);
   });
 
-  testUnmounting(
-    'нет сети - снекбар ошибки, в логе warn с видом отчёта и rid',
-    (tester) async {
-      final h = await _start(
-        tester,
-        logs,
-        server: (call) => throw const SocketException('Network is unreachable'),
-      );
-
-      await h.tap(h.row(_row));
-
-      expect(
-        _snackbar('Нет связи с сервером. Проверь интернет и попробуй ещё раз'),
-        findsOneWidget,
-      );
-      expect(_snackbar('Логи отправлены'), findsNothing);
-      expect(
-        h.linesOf('errors', Level.WARNING),
-        contains(
-          allOf(
-            matches(
-              RegExp(
-                r'WARN  \[errors\] user report not sent kind=user_report '
-                r'logsBytes=\d+ rid=ridprofile000001: ApiNetworkFailure '
-                r'connection .* after \d+ms → error snackbar$',
-                multiLine: true,
-              ),
-            ),
-            contains('\n  stack:\n'),
-          ),
-        ),
-      );
-      await _closeSnackbar(tester);
-    },
-  );
-
-  testUnmounting('два быстрых нажатия - один отчёт', (tester) async {
-    final gate = Completer<void>();
+  testUnmounting('нет сети - снекбар «Отправим, когда появится интернет», в '
+      'логе warn с причиной и rid, обращение лежит рядом с журналом', (
+    tester,
+  ) async {
     final h = await _start(
       tester,
       logs,
-      server: (call) async {
-        await gate.future;
-        return _server(call);
-      },
+      server: (call) => throw const SocketException('Network is unreachable'),
     );
 
-    await tester.ensureVisible(h.row(_row));
-    await tester.pumpAndSettle();
-    await tester.tap(h.row(_row));
-    await tester.pump();
-    await tester.tap(h.row(_row));
-    await tester.pump();
-    gate.complete();
-    await h.settle();
+    await _sendFeedback(h);
 
-    expect(h.adapter.callsTo('/client-errors'), hasLength(1));
+    expect(_snackbar('Отправим, когда появится интернет'), findsOneWidget);
+    expect(_snackbar('Отправлено'), findsNothing);
     expect(
-      h.linesOf('profile'),
-      contains(endsWith('profile send logs tap ignored: logs are being sent')),
+      Directory('${dir.path}/logs/feedback_queue').listSync(),
+      hasLength(1),
+    );
+    expect(
+      h.linesOf('feedback', Level.WARNING),
+      contains(
+        allOf(
+          matches(
+            RegExp(
+              r'WARN  \[feedback\] feedback not sent id=[0-9a-f-]{36} '
+              r'rid=ridprofile000001: ApiNetworkFailure connection .* '
+              r'after \d+ms$',
+              multiLine: true,
+            ),
+          ),
+          contains('\n  stack:\n'),
+        ),
+      ),
     );
     await _closeSnackbar(tester);
   });

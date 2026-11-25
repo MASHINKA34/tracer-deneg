@@ -36,6 +36,8 @@ class AppTextField extends StatefulWidget {
     this.autofocus = false,
     this.enabled = true,
     this.readOnly = false,
+    this.minLines,
+    this.maxLines = 1,
     this.onTap,
     this.onChanged,
     this.onSubmitted,
@@ -69,6 +71,8 @@ class AppTextField extends StatefulWidget {
   final bool autofocus;
   final bool enabled;
   final bool readOnly;
+  final int? minLines;
+  final int? maxLines;
   final VoidCallback? onTap;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -142,6 +146,8 @@ class _AppTextFieldState extends State<AppTextField> {
       autofocus: widget.autofocus,
       enabled: widget.enabled,
       readOnly: widget.readOnly,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
       showCursor: widget.readOnly ? false : null,
       enableInteractiveSelection: !widget.readOnly,
       onTap: widget.onTap,

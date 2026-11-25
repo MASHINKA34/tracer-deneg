@@ -12,7 +12,6 @@ import '../../core/router.dart';
 import '../../core/web_links.dart';
 import '../../data/account_avatar.dart';
 import '../../data/api/api_error_text.dart';
-import '../../data/api/api_exception.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/holiday_settings.dart';
 import '../../data/providers.dart';
@@ -32,11 +31,12 @@ import '../budgets/own_avatar_color.dart';
 import '../categories/category_photo_screen.dart';
 import '../categories/category_photo_sheet.dart';
 import '../expense/expense_snackbar_layer.dart';
+import '../feedback/feedback_service.dart';
+import '../feedback/feedback_sheet.dart';
 import '../reminders/reminder_settings.dart';
 import 'profile_account_card.dart';
 import 'profile_budgets.dart';
 import 'profile_version.dart';
-import 'send_logs_service.dart';
 import 'sign_out_dialog.dart';
 import 'theme_mode.dart';
 
@@ -108,7 +108,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _loggedSession = false;
   bool _loggedSelfFromSession = false;
   bool _signingOut = false;
-  bool _sendingLogs = false;
+  bool _feedbackOpen = false;
   bool _changingPhoto = false;
 
   @override
@@ -200,29 +200,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _sendLogs() async {
-    if (_sendingLogs) {
-      _log.fine('profile send logs tap ignored: logs are being sent');
+  Future<void> _openFeedback() async {
+    if (_feedbackOpen) {
+      _log.fine('profile send logs tap ignored: feedback sheet already open');
       return;
     }
-    _sendingLogs = true;
-    _log.fine('profile row send logs tap → sending user report');
+    _feedbackOpen = true;
+    _log.fine('profile row send logs tap → feedback sheet');
     try {
-      final outcome = await ref.read(sendLogsServiceProvider).send();
+      final outcome = await showFeedbackSheet(context);
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       final text = switch (outcome) {
-        LogsSent() => l10n.profileSendLogsDone,
-        SendLogsFailed(error: final ApiException e) => apiErrorText(l10n, e),
-        SendLogsFailed() => l10n.profileSendLogsFailed,
+        FeedbackOutcome.sent => l10n.feedbackSent,
+        FeedbackOutcome.queued => l10n.feedbackQueued,
+        FeedbackOutcome.failed || null => null,
       };
       _log.fine(
-        'profile send logs ${outcome is LogsSent ? 'done' : 'failed'} → '
-        'snackbar',
+        'profile feedback ${outcome?.name ?? 'closed'} → '
+        '${text == null ? 'no snackbar' : 'snackbar'}',
       );
-      _showSnackbar(text);
+      if (text != null) _showSnackbar(text);
     } finally {
-      _sendingLogs = false;
+      _feedbackOpen = false;
     }
   }
 
@@ -526,7 +526,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ListRow(
                           icon: AppIcons.message,
                           title: l10n.profileSendLogs,
-                          onTap: _sendLogs,
+                          onTap: _openFeedback,
                         ),
                         Semantics(
                           link: true,

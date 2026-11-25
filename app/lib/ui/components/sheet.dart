@@ -65,19 +65,54 @@ Future<T?> showAppSheet<T>(
   required List<Widget> Function(BuildContext context) builder,
   EdgeInsets? padding,
   double? spacing,
+  bool askBeforeClose = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    enableDrag: !askBeforeClose,
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: context.colors.scrim,
     constraints: const BoxConstraints(maxWidth: maxContentWidth),
-    builder: (context) => AppSheet(
-      padding: padding ?? AppSheet.defaultPadding,
-      spacing: spacing ?? AppSheet.defaultSpacing,
-      children: builder(context),
-    ),
+    builder: (context) {
+      final sheet = AppSheet(
+        padding: padding ?? AppSheet.defaultPadding,
+        spacing: spacing ?? AppSheet.defaultSpacing,
+        children: builder(context),
+      );
+      return askBeforeClose ? _SwipeDownToAsk(child: sheet) : sheet;
+    },
+  );
+}
+
+class _SwipeDownToAsk extends StatefulWidget {
+  const _SwipeDownToAsk({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SwipeDownToAsk> createState() => _SwipeDownToAskState();
+}
+
+class _SwipeDownToAskState extends State<_SwipeDownToAsk> {
+  static const double _distance = 80;
+  static const double _velocity = 700;
+
+  double _dragged = 0;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onVerticalDragStart: (_) => _dragged = 0,
+    onVerticalDragUpdate: (details) => _dragged += details.delta.dy,
+    onVerticalDragEnd: (details) {
+      final fling = details.velocity.pixelsPerSecond.dy > _velocity;
+      if (!fling && _dragged < _distance) return;
+      Navigator.of(context).maybePop();
+    },
+    child: widget.child,
   );
 }

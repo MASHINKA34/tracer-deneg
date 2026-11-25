@@ -1668,6 +1668,58 @@
   "@profileSendLogsDone": { "description": "Профиль: снекбар после «Отправить логи разработчику», сервер принял отчёт user_report" },
   "profileSendLogsFailed": "Не получилось отправить логи. Попробуй ещё раз",
   "@profileSendLogsFailed": { "description": "Профиль: снекбар, если «Отправить логи разработчику» сломалось не из-за сервера или сети (для ошибок сети и сервера — тексты apiError*)" },
+  "feedbackTitle": "Что не так?",
+  "@feedbackTitle": { "description": "Шторка обращения (профиль → «Отправить логи разработчику»): заголовок" },
+  "feedbackCounter": "{count} / {max}",
+  "@feedbackCounter": {
+    "description": "Шторка обращения: счётчик символов справа от заголовка",
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "feedbackLabel": "Опиши, что случилось",
+  "@feedbackLabel": { "description": "Шторка обращения: подпись над полем текста" },
+  "feedbackScreenshot": "Скриншот",
+  "@feedbackScreenshot": { "description": "Шторка обращения: кнопка выбора картинки из галереи (до 3)" },
+  "a11yFeedbackScreenshot": "Скриншот {number}",
+  "@a11yFeedbackScreenshot": {
+    "description": "Шторка обращения: подпись миниатюры для TalkBack",
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "a11yFeedbackRemoveScreenshot": "Убрать скриншот {number}",
+  "@a11yFeedbackRemoveScreenshot": {
+    "description": "Шторка обращения: крестик на миниатюре для TalkBack",
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "a11yFeedbackAddingScreenshot": "Скриншот добавляется",
+  "@a11yFeedbackAddingScreenshot": { "description": "Шторка обращения: подпись плитки, пока картинка сжимается" },
+  "feedbackLogsNote": "Вместе с текстом уйдёт журнал приложения",
+  "@feedbackLogsNote": { "description": "Шторка обращения: подпись над кнопкой «Отправить»" },
+  "feedbackSend": "Отправить",
+  "@feedbackSend": { "description": "Шторка обращения: кнопка, активна при тексте от 1 до 1000 символов" },
+  "feedbackSending": "Отправляем…",
+  "@feedbackSending": { "description": "Шторка обращения: подпись кнопки, пока обращение уходит" },
+  "feedbackSent": "Отправлено",
+  "@feedbackSent": { "description": "Снекбар: обращение принято сервером" },
+  "feedbackQueued": "Отправим, когда появится интернет",
+  "@feedbackQueued": { "description": "Снекбар: обращение сохранено на телефоне и уйдёт само" },
+  "feedbackFailed": "Не получилось отправить. Попробуй ещё раз",
+  "@feedbackFailed": { "description": "Снекбар в шторке обращения: сервер отклонил или не удалось сохранить, текст остаётся" },
+  "feedbackImageNotOpened": "Не получилось открыть картинку. Попробуй другую",
+  "@feedbackImageNotOpened": { "description": "Снекбар в шторке обращения: картинка не прочиталась" },
+  "feedbackImageTooLarge": "Картинка слишком большая. Попробуй другую",
+  "@feedbackImageTooLarge": { "description": "Снекбар в шторке обращения: картинка не сжалась до 400 КБ" },
+  "feedbackDiscardTitle": "Не отправлять?",
+  "@feedbackDiscardTitle": { "description": "Диалог при закрытии шторки обращения с набранным текстом" },
+  "feedbackDiscard": "Не отправлять",
+  "@feedbackDiscard": { "description": "Диалог «Не отправлять?»: закрыть шторку, текст теряется" },
+  "feedbackStay": "Остаться",
+  "@feedbackStay": { "description": "Диалог «Не отправлять?»: вернуться к тексту" },
   "profileSignOut": "Выйти",
   "@profileSignOut": { "description": "Профиль (47:13952): строка «Выйти» красным" },
   "profileDeleteAccount": "Удалить аккаунт",
