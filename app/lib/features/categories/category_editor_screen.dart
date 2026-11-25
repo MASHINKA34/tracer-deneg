@@ -25,6 +25,7 @@ import '../../ui/tokens/tokens.g.dart';
 import 'categories_budget.dart';
 import 'categories_top_bar.dart';
 import 'category_color_sheet.dart';
+import 'category_copy_actions.dart';
 import 'category_editor_controller.dart';
 import 'category_emoji_sheet.dart';
 import 'category_photo_screen.dart';
@@ -331,6 +332,19 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     }
   }
 
+  Future<void> _copy(Category category, CategoryCopyAction action) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final unsaved = ref
+        .read(categoryEditorControllerProvider(_id))
+        .changedFields(category);
+    _log.fine(
+      'category editor $_target ${action.name} tap'
+      '${unsaved.isEmpty ? '' : ' unsaved=${categoryFieldNames(unsaved)} '
+                '→ the saved category is copied'}',
+    );
+    await runCategoryCopy(context, ref, category, action, by: 'editor');
+  }
+
   Future<void> _delete(Category category) async {
     if (_deleting != null ||
         ref.read(categoryEditorControllerProvider(_id)).busy) {
@@ -474,6 +488,11 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final photoKey = 'draft:${_id ?? 'new'}';
     final error = draft.visibleNameError(original);
     final canSave = !draft.busy && _deleting == null;
+    final copyAction = original == null
+        ? null
+        : ref
+              .watch(categoryCopyRulesProvider(original.budgetId))
+              .actionOf(original);
     final bottom = MediaQuery.paddingOf(context).bottom;
     const inset = EdgeInsets.symmetric(horizontal: _emojiSlack);
 
@@ -575,6 +594,18 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
               onPressed: canSave ? () => _save(original, budgetId) : null,
             ),
           ),
+          if (original != null && copyAction != null) ...[
+            const SizedBox(height: 16),
+            Padding(
+              padding: inset,
+              child: AppButton(
+                label: categoryCopyLabel(l10n, copyAction),
+                type: AppButtonType.soft,
+                expand: true,
+                onPressed: canSave ? () => _copy(original, copyAction) : null,
+              ),
+            ),
+          ],
           if (original != null) ...[
             const SizedBox(height: 16),
             Padding(

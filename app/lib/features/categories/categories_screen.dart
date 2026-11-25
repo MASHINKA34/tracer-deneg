@@ -20,6 +20,7 @@ import '../budgets/expense_authors.dart';
 import 'categories_budget.dart';
 import 'categories_top_bar.dart';
 import 'category_author.dart';
+import 'category_copy_actions.dart';
 
 final _log = Logger('categories');
 
@@ -167,6 +168,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     context.push(AppRoutes.categoryOf(category.id));
   }
 
+  VoidCallback? _copyMenu(Category category, CategoryCopyAction? action) =>
+      action == null
+      ? null
+      : () => openCategoryCopyMenu(context, ref, category, action);
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -194,6 +200,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         ref.watch(budgetProvider(budgetId)),
       );
       final authors = ref.watch(expenseAuthorsProvider(budgetId));
+      final copyRules = ref.watch(categoryCopyRulesProvider(budgetId));
       final categories = ref.watch(categoriesProvider(budgetId));
       final countsValue = ref.watch(categoryExpenseCountsProvider(budgetId));
       if (!identical(categories, _loggedCategories)) {
@@ -237,6 +244,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         : l10n.categoriesExpenses(counts[category.id] ?? 0),
                     author: _authorText(l10n, category, authors),
                     onTap: () => _open(category, i),
+                    onLongPress: _copyMenu(
+                      category,
+                      copyRules.actionOf(category),
+                    ),
+                    longPressHint: switch (copyRules.actionOf(category)) {
+                      null => null,
+                      final action => categoryCopyLabel(l10n, action),
+                    },
                   ),
             ],
           );
@@ -325,12 +340,16 @@ class _CategoryRow extends StatelessWidget {
     required this.subtitle,
     this.author,
     this.onTap,
+    this.onLongPress,
+    this.longPressHint,
   });
 
   final Category category;
   final String? subtitle;
   final String? author;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
 
   @override
   Widget build(BuildContext context) {
@@ -342,8 +361,11 @@ class _CategoryRow extends StatelessWidget {
       label: [category.name, ?text, ?author].join(', '),
       excludeSemantics: true,
       onTap: onTap,
+      onLongPress: onLongPress,
+      onLongPressHint: longPressHint,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
