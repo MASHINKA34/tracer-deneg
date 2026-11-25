@@ -1672,6 +1672,13 @@
   "@profileSignOut": { "description": "Профиль (47:13952): строка «Выйти» красным" },
   "profileDeleteAccount": "Удалить аккаунт",
   "@profileDeleteAccount": { "description": "Профиль (47:13952): строка «Удалить аккаунт» красным" },
+  "profileVersion": "Версия {version}",
+  "@profileVersion": {
+    "description": "Профиль: мелкая подпись по центру под последней карточкой, не нажимается; version - номер версии приложения без номера сборки, например 1.0.1",
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
   "profileSoon": "скоро",
   "@profileSoon": { "description": "Профиль: значение справа в строке, которой ещё нет в приложении (заглушка)" },
   "profileSoonSnackbar": "Появится в следующем обновлении",

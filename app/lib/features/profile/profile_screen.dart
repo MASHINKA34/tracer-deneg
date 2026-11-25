@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../../core/app_version.dart';
 import '../../core/router.dart';
 import '../../core/web_links.dart';
 import '../../data/account_avatar.dart';
@@ -33,6 +34,7 @@ import '../expense/expense_snackbar_layer.dart';
 import '../reminders/reminder_settings.dart';
 import 'profile_account_card.dart';
 import 'profile_budgets.dart';
+import 'profile_version.dart';
 import 'send_logs_service.dart';
 import 'sign_out_dialog.dart';
 import 'theme_mode.dart';
@@ -112,6 +114,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _log.fine('profile screen opened');
+    final version = profileVersionName(ref.read(appVersionProvider));
+    _log.fine(
+      version == null
+          ? 'profile version hidden: app version unknown'
+          : 'profile version shown name=$version',
+    );
     ref.listenManual(profileBudgetsProvider, _onBudgets, fireImmediately: true);
     ref.listenManual(lastSyncAtProvider, _onLastSync, fireImmediately: true);
   }
@@ -381,6 +389,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       (previous, next) => _logUnavailable('member profiles', previous, next),
     );
     final profiles = ref.watch(memberProfilesProvider);
+    final version = profileVersionName(ref.watch(appVersionProvider));
     final selectedId = ref.watch(selectedBudgetIdProvider).value;
     if (selectedId != null) {
       ref.listen(
@@ -543,6 +552,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                       ],
                     ),
+                    if (version != null) ProfileVersion(name: version),
                   ],
                 ),
               ),
