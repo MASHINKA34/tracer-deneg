@@ -1,0 +1,239 @@
+import 'dart:convert';
+
+import 'package:cryptography/dart.dart' show DartSha256;
+
+import '../web/web_page.dart';
+
+const String adminPath = '/admin';
+const String adminLoginPath = '/admin/login';
+const String adminLogoutPath = '/admin/logout';
+const String adminLogoutAllPath = '/admin/logout-all';
+const String adminErrorsPath = '/admin/errors';
+const String adminCsrfField = 'csrf';
+const String adminWrongCredentials = 'Неверный пароль или код';
+
+const String adminCss =
+    ':root{--on-accent:#FFFFFF}'
+    '@media (prefers-color-scheme:dark){:root{--on-accent:#1F130A}}'
+    'main{max-width:960px}'
+    '.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;'
+    'margin:0 0 20px}'
+    '.top .brand{margin:0 auto 0 0}'
+    '.nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px}'
+    '.nav form{margin:0}'
+    '.nav a,.nav button{display:inline-flex;align-items:center;width:auto;'
+    'min-height:40px;margin:0;padding:8px 14px;border:0;border-radius:999px;'
+    'background:none;color:var(--text);font:inherit;font-size:15px;'
+    'font-weight:600;text-decoration:none;cursor:pointer}'
+    '.nav a[aria-current=page]{background:var(--soft);color:var(--on-soft)}'
+    '.nav button{color:var(--text-2)}'
+    '.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}'
+    '.filters a{display:inline-flex;align-items:center;min-height:36px;'
+    'padding:4px 14px;border:1px solid var(--border-strong);'
+    'border-radius:999px;color:var(--text);font-size:15px;'
+    'text-decoration:none}'
+    '.filters a[aria-current=page]{background:var(--text);'
+    'border-color:var(--text);color:var(--bg)}'
+    '.list{list-style:none;margin:0;padding:0}'
+    '.list li{margin:0 0 8px}'
+    '.item{display:block;padding:14px 16px;background:var(--surface);'
+    'border:1px solid var(--border);border-radius:16px;color:var(--text);'
+    'text-decoration:none}'
+    '.item:hover,.item:focus-visible{border-color:var(--accent)}'
+    '.meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;'
+    'color:var(--text-2);font-size:14px}'
+    '.snippet{margin:6px 0 0;overflow-wrap:anywhere}'
+    '.badge{display:inline-block;padding:1px 10px;border-radius:999px;'
+    'background:var(--surface-2);color:var(--text-2);font-size:13px;'
+    'font-weight:600}'
+    '.badge.new{background:var(--soft);color:var(--on-soft)}'
+    '.text{white-space:pre-wrap;overflow-wrap:anywhere}'
+    'pre{margin:0;padding:12px;max-height:480px;overflow:auto;'
+    'background:var(--surface-2);border-radius:12px;'
+    'font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;'
+    'white-space:pre-wrap;overflow-wrap:anywhere}'
+    '.shots{display:flex;flex-wrap:wrap;gap:12px}'
+    '.shots a{display:block;flex:0 1 160px;min-width:88px}'
+    '.shots img{display:block;width:100%;height:auto;'
+    'border:1px solid var(--border);border-radius:12px;'
+    'background:var(--surface-2)}'
+    'textarea{display:block;width:100%;min-height:96px;font:inherit;'
+    'padding:10px 14px;border:1px solid var(--border-strong);'
+    'border-radius:12px;background:var(--surface-2);color:var(--text);'
+    'resize:vertical}'
+    'textarea:focus{outline:2px solid var(--accent);outline-offset:1px}'
+    'button.primary{background:var(--accent);color:var(--on-accent)}'
+    'button.secondary{background:var(--surface-2);color:var(--text);'
+    'border:1px solid var(--border-strong)}'
+    '.actions{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0 0}'
+    '.actions form{margin:0;flex:1 1 200px}'
+    '.actions button,.actions .button{margin-top:0}'
+    '.button{display:flex;flex:1 1 200px;align-items:center;'
+    'justify-content:center;min-height:48px;padding:10px 16px;'
+    'border-radius:12px;font-weight:600;text-decoration:none}'
+    '.button.danger{background:var(--danger);color:var(--on-danger)}'
+    '.button.secondary{background:var(--surface-2);color:var(--text);'
+    'border:1px solid var(--border-strong)}'
+    '.pager{display:flex;flex-wrap:wrap;justify-content:space-between;'
+    'gap:12px;margin:16px 0}'
+    'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}'
+    'dt{color:var(--text-2)}'
+    'dd{margin:0;overflow-wrap:anywhere}'
+    '.foot{margin:32px 0 0;padding-top:16px;border-top:1px solid var(--border)}'
+    '.foot form{margin:0}'
+    '.foot button{width:auto;min-height:40px;margin:0;padding:8px 14px;'
+    'background:none;border:1px solid var(--border-strong);'
+    'color:var(--text-2);font-size:15px}';
+
+const String adminPageCss = '$pageCss$adminCss';
+
+final String adminCssHash =
+    'sha256-${base64.encode(const DartSha256().hashSync(utf8.encode(adminPageCss)).bytes)}';
+
+final String adminContentSecurityPolicy =
+    "default-src 'none'; style-src '$adminCssHash'; img-src 'self'; "
+    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+
+Map<String, String> get adminSecurityHeaders => {
+  'cache-control': 'no-store',
+  'x-robots-tag': 'noindex, nofollow',
+  'content-security-policy': adminContentSecurityPolicy,
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+};
+
+enum AdminSection { feedback, errors }
+
+final class AdminChrome {
+  const AdminChrome({required this.csrf, required this.section});
+
+  final String csrf;
+  final AdminSection? section;
+}
+
+String csrfInput(String csrf) =>
+    '<input type="hidden" name="$adminCsrfField" value="${escapeHtml(csrf)}">';
+
+String renderAdminPage({
+  required String title,
+  required String body,
+  AdminChrome? chrome,
+}) =>
+    '<!doctype html>\n'
+    '<html lang="ru">\n'
+    '<head>\n'
+    '<meta charset="utf-8">\n'
+    '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+    '<meta name="color-scheme" content="light dark">\n'
+    '<meta name="robots" content="noindex, nofollow">\n'
+    '<title>${escapeHtml(title)} · Милиончик</title>\n'
+    '<style>$adminPageCss</style>\n'
+    '</head>\n'
+    '<body>\n'
+    '<main>\n'
+    '${chrome == null ? '<p class="brand">Милиончик · админка</p>\n' : _header(chrome)}'
+    '$body'
+    '${chrome == null ? '' : _footer(chrome)}'
+    '</main>\n'
+    '</body>\n'
+    '</html>\n';
+
+String _navLink(String href, String label, bool current) =>
+    '<a href="$href"${current ? ' aria-current="page"' : ''}>$label</a>';
+
+String _header(AdminChrome chrome) =>
+    '<header class="top">\n'
+    '<p class="brand">Милиончик · админка</p>\n'
+    '<nav class="nav" aria-label="Разделы">\n'
+    '${_navLink(adminPath, 'Обращения', chrome.section == AdminSection.feedback)}\n'
+    '${_navLink(adminErrorsPath, 'Падения', chrome.section == AdminSection.errors)}\n'
+    '<form method="post" action="$adminLogoutPath">${csrfInput(chrome.csrf)}'
+    '<button type="submit">Выйти</button></form>\n'
+    '</nav>\n'
+    '</header>\n';
+
+String _footer(AdminChrome chrome) =>
+    '<footer class="foot">\n'
+    '<form method="post" action="$adminLogoutAllPath">${csrfInput(chrome.csrf)}'
+    '<button type="submit">Выйти везде</button></form>\n'
+    '</footer>\n';
+
+String renderAdminLogin({String? error}) => renderAdminPage(
+  title: 'Вход',
+  body:
+      '<h1>Вход в админку</h1>\n'
+      '<p class="muted">Пароль админа и 6 цифр из приложения-аутентификатора.</p>\n'
+      '${error == null ? '' : '<p class="alert" role="alert">${escapeHtml(error)}</p>\n'}'
+      '<form class="card" method="post" action="$adminLoginPath">\n'
+      '<label for="password">Пароль</label>\n'
+      '<input id="password" name="password" type="password" required '
+      'maxlength="256" autocomplete="current-password">\n'
+      '<label for="code">Код из аутентификатора</label>\n'
+      '<input id="code" name="code" type="text" required inputmode="numeric" '
+      'pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" '
+      'spellcheck="false">\n'
+      '<button class="primary" type="submit">Войти</button>\n'
+      '</form>\n',
+);
+
+String renderAdminLocked(int seconds) => renderAdminPage(
+  title: 'Слишком много попыток',
+  body:
+      '<h1>Слишком много попыток</h1>\n'
+      '<p class="alert" role="alert">Слишком много неудачных попыток входа. '
+      'Попробуй через ${escapeHtml(_waitText(seconds))}.</p>\n'
+      '<p><a href="$adminLoginPath">Вернуться ко входу</a></p>\n',
+);
+
+String renderAdminMessage({
+  required String title,
+  required String text,
+  AdminChrome? chrome,
+  String backHref = adminPath,
+  String backLabel = 'К обращениям',
+}) => renderAdminPage(
+  title: title,
+  chrome: chrome,
+  body:
+      '<h1>${escapeHtml(title)}</h1>\n'
+      '<p>${escapeHtml(text)}</p>\n'
+      '<p><a href="$backHref">${escapeHtml(backLabel)}</a></p>\n',
+);
+
+String renderAdminFailure(String? rid) => renderAdminPage(
+  title: 'Ошибка сервера',
+  body:
+      '<h1>Что-то пошло не так</h1>\n'
+      '<p>Сервер не смог выполнить запрос. Попробуй ещё раз через несколько '
+      'минут.</p>\n'
+      '${rid == null ? '' : '<p class="muted">Код запроса: ${escapeHtml(rid)}</p>\n'}'
+      '<p><a href="$adminPath">В админку</a></p>\n',
+);
+
+String _waitText(int seconds) =>
+    seconds < 60 ? '$seconds с' : '${(seconds + 59) ~/ 60} мин';
+
+String adminZoneLabel(Duration offset) {
+  if (offset == const Duration(hours: 3)) return 'МСК';
+  final sign = offset.isNegative ? '-' : '+';
+  final minutes = offset.inMinutes.abs();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return 'UTC$sign${two(minutes ~/ 60)}:${two(minutes % 60)}';
+}
+
+String formatAdminTime(DateTime instant, {Duration? utcOffset}) {
+  final offset = utcOffset ?? instant.toLocal().timeZoneOffset;
+  final t = instant.toUtc().add(offset);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(t.day)}.${two(t.month)}.${t.year} '
+      '${two(t.hour)}:${two(t.minute)} ${adminZoneLabel(offset)}';
+}
+
+String formatAdminSize(int bytes) {
+  if (bytes < 1024) return '$bytes Б';
+  if (bytes < 1024 * 1024) {
+    return '${(bytes / 1024).toStringAsFixed(1).replaceAll('.', ',')} КБ';
+  }
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} МБ';
+}

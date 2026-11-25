@@ -2,6 +2,8 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../account/account_service.dart';
+import '../admin/admin_panel.dart';
+import '../admin/admin_settings.dart';
 import '../auth/auth_middleware.dart';
 import '../auth/auth_service.dart';
 import '../budgets/budget_service.dart';
@@ -41,6 +43,7 @@ Handler buildHandler({
   WsHub? ws,
   PrivacySettings privacy = const PrivacySettings(),
   AppVersionSettings appVersion = AppVersionSettings.disabled,
+  AdminSettings admin = AdminSettings.disabled,
   DateTime Function() now = DateTime.now,
 }) {
   final requestLimits = limits ?? RequestLimits();
@@ -198,6 +201,15 @@ Handler buildHandler({
             ),
           ),
     );
+  if (admin.enabled) {
+    AdminPanel(
+      db: db,
+      settings: admin,
+      hasher: auth.hasher,
+      trustedProxies: requestLimits.trustedProxies,
+      now: now,
+    ).addRoutes(router);
+  }
   if (ws != null) {
     router.get(
       wsPath,

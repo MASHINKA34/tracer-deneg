@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import 'test_support.dart';
 
 const List<String> dailyJobNames = [
+  'admin-log-cleanup',
   'client-errors-cleanup',
   'feedback-cleanup',
   'invites-cleanup',
@@ -16,6 +17,7 @@ const List<String> dailyJobNames = [
 ];
 
 const Map<String, String> tableOfJob = {
+  'admin-log-cleanup': 'admin_log',
   'client-errors-cleanup': 'client_errors',
   'feedback-cleanup': 'feedback',
   'invites-cleanup': 'invites',
@@ -53,6 +55,16 @@ class MaintenanceDatabase {
 
   Future<void> seed(DateTime now) async {
     const day = Duration(days: 1);
+    for (final (label, at) in [
+      ('old', now.subtract(day * 181)),
+      ('fresh', now.subtract(day * 179)),
+    ]) {
+      await db.execute(
+        "INSERT INTO admin_log (at, action, object_id, ip, outcome) VALUES "
+        r"($1::timestamptz, 'login', $2, '198.51.100.1', 'ok')",
+        parameters: [at, label],
+      );
+    }
     for (final (label, receivedAt) in [
       ('old', now.subtract(day * 45)),
       ('fresh', now.subtract(day)),
@@ -107,6 +119,7 @@ class MaintenanceDatabase {
   }
 
   Future<Map<String, List<String>>> remaining() async => {
+    'admin_log': await _labels('SELECT object_id FROM admin_log'),
     'client_errors': await _labels('SELECT message FROM client_errors'),
     'feedback': await _labels('SELECT text FROM feedback'),
     'invites': await _labels('SELECT code_hash FROM invites'),

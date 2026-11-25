@@ -165,9 +165,9 @@ void main() {
     expect(
       logs.text,
       contains(
-        'INFO  [jobs] daily jobs scheduled jobs=client-errors-cleanup,'
-        'feedback-cleanup,invites-cleanup,sessions-cleanup interval=1d '
-        'firstRun=now',
+        'INFO  [jobs] daily jobs scheduled jobs=admin-log-cleanup,'
+        'client-errors-cleanup,feedback-cleanup,invites-cleanup,'
+        'sessions-cleanup interval=1d firstRun=now',
       ),
     );
     expect(
@@ -176,7 +176,7 @@ void main() {
         RegExp(
           r'INFO  \[jobs\] daily jobs run #1 started reason=startup '
           r'at=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d '
-          r'jobs=client-errors-cleanup',
+          r'jobs=admin-log-cleanup,client-errors-cleanup',
         ),
       ),
     );
@@ -194,7 +194,7 @@ void main() {
       logs.text,
       contains(
         RegExp(
-          r'INFO  \[jobs\] daily jobs run #1 finished ok=4 failed=0 in \d+ms '
+          r'INFO  \[jobs\] daily jobs run #1 finished ok=5 failed=0 in \d+ms '
           r'nextRun=\d{4}-\d\d-\d\dT',
         ),
       ),

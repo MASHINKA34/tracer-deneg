@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -37,6 +38,7 @@ void main(List<String> args) {
         envFile: File('.env'),
         out: stdout.writeln,
         setLogLevel: (level) => Logger.root.level = level,
+        readSecret: _readSecret,
       );
       await finish(code);
     },
@@ -49,4 +51,19 @@ void main(List<String> args) {
       unawaited(finish(adminExitFailure));
     },
   );
+}
+
+String? _readSecret(String prompt) {
+  stderr.write(prompt);
+  final terminal = stdin.hasTerminal;
+  if (!terminal) {
+    _log.fine('stdin is not a terminal → reading the password from the pipe');
+  }
+  if (terminal) stdin.echoMode = false;
+  try {
+    return stdin.readLineSync(encoding: utf8);
+  } finally {
+    if (terminal) stdin.echoMode = true;
+    stderr.writeln();
+  }
 }

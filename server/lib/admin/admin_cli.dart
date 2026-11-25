@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
@@ -13,6 +14,7 @@ import '../config/dotenv.dart';
 import '../db/database.dart';
 import '../jobs/daily_job_list.dart';
 import '../jobs/daily_jobs.dart';
+import 'admin_setup.dart';
 import 'errors_table.dart';
 
 final _log = Logger('admin');
@@ -43,11 +45,18 @@ Commands:
       budgets left or passed to the earliest member (erased if nobody else
       is left), sessions deleted. Exit code 1 if there is no such account
       or it is already deleted.
+  setup
+      Settings for the admin panel /admin: asks for the admin password
+      twice (input hidden, at least 12 characters) and prints
+      ADMIN_PASSWORD_HASH (argon2id), a new ADMIN_TOTP_SECRET with its
+      otpauth:// link for an authenticator app and a new
+      ADMIN_SESSION_SECRET. Saves nothing and needs no database.
   help
       This text.
 
 Reads DATABASE_URL (and LOG_LEVEL) from the environment or server/.env,
-like the server. Logs go to stderr, the table and job results to stdout.''';
+like the server. Logs go to stderr, the table, job results and setup
+lines to stdout.''';
 
 class AdminUsageException implements Exception {
   AdminUsageException(this.message);
@@ -210,13 +219,15 @@ Future<int> runAdmin(
   void Function(Level level)? setLogLevel,
   DateTime Function() now = DateTime.now,
   int connectAttempts = 1,
+  SecretReader? readSecret,
+  Random? random,
 }) async {
   if (args.isEmpty || const ['help', '--help', '-h'].contains(args.first)) {
     out(adminUsage);
     return args.isEmpty ? adminExitUsage : adminExitOk;
   }
   final command = args.first;
-  if (!const {'errors', 'jobs', 'delete-account'}.contains(command)) {
+  if (!const {'errors', 'jobs', 'delete-account', 'setup'}.contains(command)) {
     _log.severe(
       'unknown command "${terminalSafe(command, maxChars: 32)}" '
       '→ see usage below',
@@ -233,6 +244,8 @@ Future<int> runAdmin(
         query = parseErrorsArgs(args.sublist(1));
       case 'jobs':
         _checkJobsArgs(args.sublist(1));
+      case 'setup':
+        _checkSetupArgs(args.sublist(1));
       default:
         deletion = parseDeleteAccountArgs(args.sublist(1));
     }
@@ -255,6 +268,15 @@ Future<int> runAdmin(
       setLogLevel?.call(parsed);
     }
   }
+  if (command == 'setup') {
+    final ok = await runAdminSetup(
+      readSecret: readSecret,
+      out: out,
+      random: random,
+    );
+    return ok ? adminExitOk : adminExitFailure;
+  }
+
   final url = settings['DATABASE_URL'];
   if (url == null) {
     _log.severe(
@@ -346,6 +368,13 @@ void _checkJobsArgs(List<String> args) {
   if (args.isEmpty) return;
   throw AdminUsageException(
     'jobs takes no options, got "${terminalSafe(args.first, maxChars: 32)}"',
+  );
+}
+
+void _checkSetupArgs(List<String> args) {
+  if (args.isEmpty) return;
+  throw AdminUsageException(
+    'setup takes no options, got "${terminalSafe(args.first, maxChars: 32)}"',
   );
 }
 

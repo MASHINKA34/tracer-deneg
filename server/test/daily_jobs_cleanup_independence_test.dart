@@ -13,19 +13,16 @@ void main() {
 
   setUp(() => logs = LogCapture());
 
-  test(
-    'в списке ежедневных задач четыре уборки в постоянном порядке',
-    () async {
-      final db = Database.open(await deadDatabaseConfig());
-      addTearDown(db.close);
+  test('в списке ежедневных задач пять уборок в постоянном порядке', () async {
+    final db = Database.open(await deadDatabaseConfig());
+    addTearDown(db.close);
 
-      expect([for (final job in dailyJobList(db)) job.name], dailyJobNames);
-    },
-  );
+    expect([for (final job in dailyJobList(db)) job.name], dailyJobNames);
+  });
 
   for (final broken in dailyJobNames) {
     test('$broken падает (таблица ${tableOfJob[broken]} недоступна) → error '
-        'со стеком, остальные три уборки всё равно выполнены', () async {
+        'со стеком, остальные четыре уборки всё равно выполнены', () async {
       final maintenance = await MaintenanceDatabase.create();
       final now = DateTime.now().toUtc();
       await maintenance.seed(now);
@@ -64,7 +61,7 @@ void main() {
         logs.text,
         contains(
           RegExp(
-            r'WARN  \[jobs\] daily jobs run #1 finished ok=3 failed=1 '
+            r'WARN  \[jobs\] daily jobs run #1 finished ok=4 failed=1 '
             '\\($broken\\) in \\d+ms',
           ),
         ),
@@ -94,6 +91,7 @@ void main() {
 
     await waitUntil(() => logs.text.contains('daily jobs run #1 finished'));
     expect(await maintenance.remaining(), {
+      'admin_log': ['fresh'],
       'client_errors': ['fresh'],
       'feedback': ['fresh'],
       'invites': ['fresh'],
@@ -116,7 +114,7 @@ void main() {
     expect(
       logs.text,
       contains(
-        RegExp(r'INFO  \[jobs\] daily jobs run #1 finished ok=4 failed=0 in '),
+        RegExp(r'INFO  \[jobs\] daily jobs run #1 finished ok=5 failed=0 in '),
       ),
     );
   });

@@ -52,9 +52,10 @@ void main() {
         '0006_user_avatar.sql',
         '0007_category_author.sql',
         '0008_feedback.sql',
+        '0009_admin.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 8);
+      expect(first.schemaVersion, 9);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -64,6 +65,7 @@ void main() {
         [6, '0006_user_avatar.sql'],
         [7, '0007_category_author.sql'],
         [8, '0008_feedback.sql'],
+        [9, '0009_admin.sql'],
       ]);
       expect(
         logs.text,
@@ -87,17 +89,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 8);
-      expect(second.schemaVersion, 8);
+      expect(second.alreadyApplied, 9);
+      expect(second.schemaVersion, 9);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 8 already applied, '
-          'schema version 8 (0008_feedback.sql)',
+          'INFO  [db] migrations: nothing to apply, 9 already applied, '
+          'schema version 9 (0009_admin.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(8));
+      expect(await _appliedRows(db), hasLength(9));
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -229,12 +231,13 @@ void main() {
             '0006_user_avatar.sql',
             '0007_category_author.sql',
             '0008_feedback.sql',
+            '0009_admin.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(8));
-      expect(await _appliedRows(first), hasLength(8));
+      expect(results.map((r) => r.schemaVersion), everyElement(9));
+      expect(await _appliedRows(first), hasLength(9));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -266,6 +269,7 @@ void main() {
             '0006_user_avatar.sql',
             '0007_category_author.sql',
             '0008_feedback.sql',
+            '0009_admin.sql',
           ]);
         });
 
@@ -369,6 +373,7 @@ void main() {
         [6, '0006_user_avatar.sql'],
         [7, '0007_category_author.sql'],
         [8, '0008_feedback.sql'],
+        [9, '0009_admin.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

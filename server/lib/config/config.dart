@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 
+import '../admin/admin_settings.dart';
 import '../limits/trusted_proxies.dart';
 import 'app_version_settings.dart';
 
@@ -104,6 +105,7 @@ class ServerConfig {
     this.privacyContact,
     this.privacyOperator,
     this.appVersion = AppVersionSettings.disabled,
+    this.admin = AdminSettings.disabled,
   });
 
   static const defaultHost = '0.0.0.0';
@@ -123,6 +125,7 @@ class ServerConfig {
   final String? privacyContact;
   final String? privacyOperator;
   final AppVersionSettings appVersion;
+  final AdminSettings admin;
 
   /// Разбирает и проверяет конфиг. [environment] (переменные окружения)
   /// важнее [dotEnv] (значения из файла `.env`).
@@ -212,6 +215,7 @@ class ServerConfig {
     }
 
     final appVersion = AppVersionSettings.parse(value, problems);
+    final admin = AdminSettings.parse(value, problems, host: host);
 
     if (problems.isNotEmpty) throw ConfigException(problems);
     return ServerConfig(
@@ -226,6 +230,7 @@ class ServerConfig {
       privacyContact: value('PRIVACY_CONTACT'),
       privacyOperator: value('PRIVACY_OPERATOR'),
       appVersion: appVersion,
+      admin: admin,
     );
   }
 
@@ -242,5 +247,6 @@ class ServerConfig {
     'privacyContact': privacyContact == null ? 'empty' : 'set',
     'privacyOperator': privacyOperator == null ? 'empty' : 'set',
     ...appVersion.toLogContext(),
+    ...admin.toLogContext(),
   };
 }

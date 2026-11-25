@@ -22,6 +22,8 @@ const _tables = {
   'client_errors',
   'feedback',
   'feedback_images',
+  'admin_sessions',
+  'admin_log',
   'used_refresh_tokens',
   'sync_seq_gate',
 };

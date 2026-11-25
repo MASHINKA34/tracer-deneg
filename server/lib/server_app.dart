@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
+import 'admin/admin_panel.dart';
 import 'auth/auth_service.dart';
 import 'auth/password_hasher.dart';
 import 'auth/tokens.dart';
@@ -154,6 +155,7 @@ Future<RunningServer> startServer(
   }
 
   logAppVersionConfig(config.appVersion);
+  await prepareAdmin(db, config.admin);
 
   final sw = Stopwatch()..start();
   _log.info('starting HTTP server on ${config.host}:${config.port}');
@@ -168,6 +170,7 @@ Future<RunningServer> startServer(
         ws: ws,
         privacy: privacy,
         appVersion: config.appVersion,
+        admin: config.admin,
       ),
       config.host,
       config.port,

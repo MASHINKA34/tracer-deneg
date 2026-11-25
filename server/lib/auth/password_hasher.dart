@@ -260,6 +260,9 @@ Future<List<int>> deriveArgon2id(
   List<int> salt,
 ) => state.deriveKeyBytes(password: utf8.encode(secret), nonce: salt);
 
+Argon2Params? argon2idParamsOf(String encoded) =>
+    _PhcHash.tryParse(encoded)?.params;
+
 String _encode(List<int> bytes) => base64.encode(bytes).replaceAll('=', '');
 
 List<int>? _decode(String text) {
