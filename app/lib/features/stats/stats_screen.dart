@@ -504,7 +504,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TopBar(title: l10n.statsTitle, period: period),
+            _TopBar(
+              title: l10n.statsTitle,
+              period: period,
+              periodMargin: _mode == StatsMode.month ? _MonthPeriod.margin : 0,
+            ),
             Expanded(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(12, 0, 12, 20 + bottom),
@@ -536,10 +540,17 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.period});
+  const _TopBar({
+    required this.title,
+    required this.period,
+    required this.periodMargin,
+  });
 
   final String title;
   final Widget period;
+  final double periodMargin;
+
+  static const double _gap = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -547,12 +558,12 @@ class _TopBar extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        padding: EdgeInsets.fromLTRB(16, 6, _gap - periodMargin, 6),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           runAlignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
+          spacing: _gap - periodMargin,
           runSpacing: 4,
           children: [
             Semantics(
@@ -585,47 +596,80 @@ class _MonthPeriod extends StatelessWidget {
 
   static const double arrow = 16;
 
-  static double _widestChip(BuildContext context, int year) {
+  static const double margin = 12;
+
+  static const double _padding = 26;
+
+  static const double _emojiGap = 6;
+
+  static Size _slot(BuildContext context, int year, double available) {
     var widest = 0.0;
+    var tallest = 0.0;
     for (var m = 1; m <= 12; m++) {
       final month = YearMonth(year, m);
-      final width =
-          12 +
-          _YearTotals._lineWidth(context, seasonEmoji(month), AppText.bodyM) +
-          6 +
-          _YearTotals._lineWidth(context, monthTitle(month), AppText.labelM) +
-          14;
-      widest = math.max(widest, width);
+      final emoji = _YearTotals._lineWidth(
+        context,
+        seasonEmoji(month),
+        AppText.bodyM,
+      );
+      final rest = _padding + _emojiGap + emoji;
+      final label = monthTitle(month);
+      widest = math.max(
+        widest,
+        rest + _YearTotals._lineWidth(context, label, AppText.labelM),
+      );
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: DefaultTextStyle.of(context).style.merge(AppText.labelM),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(available - rest, 0));
+      tallest = math.max(tallest, painter.height + 16);
+      painter.dispose();
     }
-    return widest;
+    final width = widest.ceilToDouble();
+    return width <= available ? Size(width, 0) : Size(available, tallest);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final period = monthTitle(month);
-    return _PeriodArrows(
-      arrow: arrow,
-      previousLabel: l10n.a11yPrevMonth,
-      nextLabel: l10n.a11yNextMonth,
-      onPrevious: onPrevious,
-      onNext: onNext,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: _widestChip(context, month.year).ceilToDouble(),
-        ),
-        child: Semantics(
-          button: true,
-          label: l10n.a11yStatsChoosePeriod(period),
-          excludeSemantics: true,
-          onTap: onTap,
-          child: AppChip(
-            emoji: seasonEmoji(month),
-            label: period,
-            onTap: onTap,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slot = _slot(
+          context,
+          month.year,
+          constraints.maxWidth - 2 * (margin + arrow),
+        );
+        return _PeriodArrows(
+          arrow: arrow,
+          margin: margin,
+          previousLabel: l10n.a11yPrevMonth,
+          nextLabel: l10n.a11yNextMonth,
+          onPrevious: onPrevious,
+          onNext: onNext,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: slot.width,
+              minHeight: slot.height,
+            ),
+            child: Semantics(
+              button: true,
+              label: l10n.a11yStatsChoosePeriod(period),
+              excludeSemantics: true,
+              onTap: onTap,
+              child: AppChip(
+                emoji: seasonEmoji(month),
+                label: period,
+                onTap: onTap,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -660,6 +704,7 @@ class _YearPeriod extends StatelessWidget {
 class _PeriodArrows extends StatelessWidget {
   const _PeriodArrows({
     required this.arrow,
+    this.margin = 0,
     required this.previousLabel,
     required this.nextLabel,
     required this.child,
@@ -668,6 +713,7 @@ class _PeriodArrows extends StatelessWidget {
   });
 
   final double arrow;
+  final double margin;
   final String previousLabel;
   final String nextLabel;
   final Widget child;
@@ -680,7 +726,7 @@ class _PeriodArrows extends StatelessWidget {
       alignment: Alignment.center,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: arrow),
+          padding: EdgeInsets.symmetric(horizontal: margin + arrow),
           child: child,
         ),
         Positioned(
@@ -693,6 +739,7 @@ class _PeriodArrows extends StatelessWidget {
             label: previousLabel,
             alignment: Alignment.centerLeft,
             width: arrow,
+            margin: margin,
             onTap: onPrevious,
           ),
         ),
@@ -706,6 +753,7 @@ class _PeriodArrows extends StatelessWidget {
             label: nextLabel,
             alignment: Alignment.centerRight,
             width: arrow,
+            margin: margin,
             onTap: onNext,
           ),
         ),
@@ -720,6 +768,7 @@ class _PeriodArrow extends StatelessWidget {
     required this.label,
     required this.alignment,
     required this.width,
+    required this.margin,
     this.onTap,
   });
 
@@ -727,6 +776,7 @@ class _PeriodArrow extends StatelessWidget {
   final String label;
   final Alignment alignment;
   final double width;
+  final double margin;
   final VoidCallback? onTap;
 
   static const double _height = 32;
@@ -748,24 +798,27 @@ class _PeriodArrow extends StatelessWidget {
         onTap: onTap,
         child: Align(
           alignment: alignment,
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              child: SizedBox(
-                width: width,
-                height: _height,
-                child: OverflowBox(
-                  minWidth: 0,
-                  minHeight: 0,
-                  maxWidth: _icon,
-                  maxHeight: _icon,
-                  child: AppIcon(
-                    icon,
-                    size: _icon,
-                    color: enabled ? colors.textPrimary : colors.textDisabled,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: margin),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: SizedBox(
+                  width: width,
+                  height: _height,
+                  child: OverflowBox(
+                    minWidth: 0,
+                    minHeight: 0,
+                    maxWidth: _icon,
+                    maxHeight: _icon,
+                    child: AppIcon(
+                      icon,
+                      size: _icon,
+                      color: enabled ? colors.textPrimary : colors.textDisabled,
+                    ),
                   ),
                 ),
               ),

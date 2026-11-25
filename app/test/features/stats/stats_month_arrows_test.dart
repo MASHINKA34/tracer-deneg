@@ -113,36 +113,98 @@ void main() {
     expect(find.byType(MonthPicker), findsOneWidget);
   });
 
-  testWidgets('стрелки, пилюля, заголовок и переключатель не двигаются при '
-      'смене месяца: от октября стрелкой до мая и обратно', (tester) async {
+  testWidgets('тап по эмодзи и по последним цифрам пилюли открывает шторку, '
+      'а не листает месяц', (tester) async {
+    final h = await _start(tester);
+    final text = find.descendant(
+      of: _inStats(find.byType(AppChip)),
+      matching: find.byType(Text),
+    );
+    final emoji = tester.getRect(text.first);
+    final label = tester.getRect(text.last);
+
+    for (final at in [
+      emoji.center,
+      label.centerLeft + const Offset(2, 0),
+      label.center,
+      label.centerRight - const Offset(2, 0),
+    ]) {
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(find.byType(MonthPicker), findsOneWidget, reason: '$at');
+      Navigator.of(tester.element(find.byType(MonthPicker))).pop();
+      await tester.pumpAndSettle();
+      expect(_chip('Октябрь 2026'), findsOneWidget, reason: '$at');
+    }
+    expect(_statsDebug(h), isNot(contains(contains('by=arrow'))));
+  });
+
+  testWidgets('у всех месяцев области стрелок 48×48 и почти не заходят на '
+      'надпись пилюли: не больше 9 dp эмодзи и 7 dp цифр', (tester) async {
     await _start(tester);
 
-    Map<String, Rect> layout() => {
-      'prev': tester.getRect(_arrow(_prev)),
-      'next': tester.getRect(_arrow(_next)),
-      'chip': tester.getRect(_inStats(find.byType(AppChip))),
-      'title': tester.getRect(_inStats(find.text('Статистика'))),
-      'mode': tester.getRect(_inStats(find.byType(AppSegmented<StatsMode>))),
-    };
-
-    final october = layout();
-    for (final label in [
-      'Сентябрь 2026',
-      'Август 2026',
-      'Июль 2026',
-      'Июнь 2026',
-      'Май 2026',
-    ]) {
+    for (var month = 10; month >= 1; month--) {
+      final prev = tester.getRect(_arrow(_prev));
+      final next = tester.getRect(_arrow(_next));
+      final text = find.descendant(
+        of: _inStats(find.byType(AppChip)),
+        matching: find.byType(Text),
+      );
+      expect(prev.size, const Size(48, 48), reason: 'месяц $month');
+      expect(next.size, const Size(48, 48), reason: 'месяц $month');
+      expect(
+        prev.right - tester.getRect(text.first).left,
+        lessThan(9),
+        reason: 'месяц $month',
+      );
+      expect(
+        tester.getRect(text.last).right - next.left,
+        lessThan(7),
+        reason: 'месяц $month',
+      );
       await tester.tap(_arrow(_prev));
       await tester.pumpAndSettle();
-      expect(_chip(label), findsOneWidget);
-      expect(layout(), october, reason: label);
     }
-    await tester.tap(_arrow(_next));
-    await tester.pumpAndSettle();
-    expect(_chip('Июнь 2026'), findsOneWidget);
-    expect(layout(), october);
   });
+
+  for (final width in const [360.0, 320.0]) {
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('$width dp, шрифт $scale: стрелки, место пилюли, заголовок и '
+          'переключатель не двигаются ни на одном месяце года', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _start(tester, size: Size(width, 800));
+
+        Map<String, Rect> layout() => {
+          'prev': tester.getRect(_arrow(_prev)),
+          'next': tester.getRect(_arrow(_next)),
+          'chip': tester.getRect(_inStats(find.byType(AppChip))),
+          'title': tester.getRect(_inStats(find.text('Статистика'))),
+          'mode': tester.getRect(
+            _inStats(find.byType(AppSegmented<StatsMode>)),
+          ),
+        };
+
+        final october = layout();
+        for (final name in [
+          'Сентябрь',
+          'Август',
+          'Июль',
+          'Июнь',
+          'Май',
+          'Апрель',
+          'Март',
+          'Февраль',
+          'Январь',
+        ]) {
+          await tester.tap(_arrow(_prev));
+          await tester.pumpAndSettle();
+          expect(_chip('$name 2026'), findsOneWidget);
+          expect(layout(), october, reason: name);
+        }
+      });
+    }
+  }
 
   for (final width in const [360.0, 320.0]) {
     for (final scale in const [1.0, 2.0]) {
