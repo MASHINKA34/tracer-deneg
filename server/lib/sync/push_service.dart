@@ -515,7 +515,13 @@ class PushService {
           );
           continue;
         }
-        if (record is Category) batch.categoryBudgets[record.id] = target;
+        if (record is Category) {
+          batch.categoryBudgets[record.id] = target;
+          _log.fine(
+            'category insert author=${batch.userId} budgetId=$target '
+            'id=${record.id} sentAuthor=${_sentAuthor(record, batch)}',
+          );
+        }
         _log.fine(
           'push change applied as insert entity=${change.entity.name} '
           'id=${change.id} budgetId=$target seq=$seq '
@@ -647,9 +653,10 @@ class PushService {
     final (String sql, List<Object?> parameters) = switch (record) {
       Category c => (
         'INSERT INTO categories (id, budget_id, name, emoji, color, '
-            'sort_order, is_system, updated_at, updated_by, color_hex, icon) '
+            'sort_order, is_system, updated_at, updated_by, color_hex, icon, '
+            'author_id) '
             r'VALUES ($1::uuid, $2::uuid, $3, $4, $5::text, $6::int, false, '
-            r'$7::timestamptz, $8::uuid, $9::text, $10::text) '
+            r'$7::timestamptz, $8::uuid, $9::text, $10::text, $8::uuid) '
             'ON CONFLICT (id) DO NOTHING RETURNING seq',
         [
           c.id,
@@ -870,6 +877,13 @@ class PushService {
     );
     return _Done.rejected(problem.code, visibleSeq: visibleSeq);
   }
+
+  String _sentAuthor(Category record, _Batch batch) =>
+      switch (record.authorId) {
+        null => 'none',
+        final sent when sent == batch.userId => 'same',
+        _ => 'ignored',
+      };
 
   SyncRecord _keepLook(SyncRecord record, SyncChange change, _Stored stored) {
     if (record is! Category) return record;

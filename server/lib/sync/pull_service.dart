@@ -41,7 +41,7 @@ const String _membersSql =
 const String _categoriesSql =
     '${_activeBudgets}SELECT id, budget_id, name, emoji, color, sort_order, '
     'is_system, updated_at, updated_by, deleted_at, seq, is_preset, '
-    'color_hex, icon FROM categories '
+    'color_hex, icon, author_id FROM categories '
     'WHERE budget_id IN (SELECT id FROM active) AND $_range';
 
 const String _expensesSql =
@@ -374,6 +374,7 @@ Category _category(pg.ResultRow row) => Category(
   isPreset: row[11]! as bool,
   colorHex: row[12] as String?,
   icon: row[13] as String?,
+  authorId: row[14] as String?,
 );
 
 Expense _expense(pg.ResultRow row) => Expense(
