@@ -11,6 +11,13 @@ import 'app_database/generated/schema.dart';
 
 const _updatedAt = '2026-10-01T10:00:00.000Z';
 
+class _AtV3 extends AppDatabase {
+  _AtV3(super.executor);
+
+  @override
+  int get schemaVersion => 3;
+}
+
 const _insertProfile =
     'INSERT INTO member_profiles (user_id, display_name, avatar_color, '
     'birthday_month, birthday_day) VALUES (?, ?, ?, ?, ?)';
@@ -52,7 +59,7 @@ void main() {
   ]);
 
   Future<Map<String, MemberProfile>> open(InitializedSchema schema) async {
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV3(schema.newConnection());
     addTearDown(db.close);
     final rows = await db.select(db.memberProfiles).get();
     return {for (final r in rows) r.userId: profileFromRow(r)};
@@ -90,7 +97,7 @@ void main() {
   test('после миграции фото участника пишется и читается', () async {
     final schema = await verifier.schemaAt(2);
     profile(schema, 'user-dima', 'Дима');
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV3(schema.newConnection());
     addTearDown(db.close);
 
     await db
@@ -120,7 +127,7 @@ void main() {
         "VALUES (0, 91, '$_updatedAt')",
       );
 
-      final db = AppDatabase(schema.newConnection());
+      final db = _AtV3(schema.newConnection());
       addTearDown(db.close);
       final state = await db.select(db.syncStates).getSingle();
 
@@ -153,7 +160,7 @@ void main() {
         "INSERT INTO local_prefs (key, value) VALUES ('theme', 'dark')",
       );
 
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV3(schema.newConnection());
     addTearDown(db.close);
 
     final category = categoryFromRow(
@@ -168,7 +175,7 @@ void main() {
 
   test('итоговая схема совпадает со снимком версии 3', () async {
     final schema = await verifier.schemaAt(2);
-    final db = AppDatabase(schema.newConnection());
+    final db = _AtV3(schema.newConnection());
     addTearDown(db.close);
 
     await verifier.migrateAndValidate(
@@ -187,7 +194,7 @@ void main() {
         "VALUES (0, 40, '$_updatedAt')",
       );
 
-      final db = AppDatabase(schema.newConnection());
+      final db = _AtV3(schema.newConnection());
       addTearDown(db.close);
       final state = await db.select(db.syncStates).getSingle();
 
@@ -223,7 +230,7 @@ void main() {
         "BEGIN SELECT RAISE(ABORT, 'blocked by test'); END",
       );
 
-    final broken = AppDatabase(schema.newConnection());
+    final broken = _AtV3(schema.newConnection());
     await expectLater(
       broken.customSelect('SELECT 1').get(),
       throwsA(isA<Exception>()),

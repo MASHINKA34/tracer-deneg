@@ -158,7 +158,8 @@ final class DriftCategoriesRepository implements CategoriesRepository {
       'create',
       id: id,
       describe: (c) =>
-          'budget=${c.budgetId} order=${c.sortOrder} outbox=upsert#$outboxId',
+          'budget=${c.budgetId} author=${c.authorId} order=${c.sortOrder} '
+          'outbox=upsert#$outboxId',
       body: (c) async {
         final draft = Category(
           id: id,
@@ -172,6 +173,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
           updatedBy: c.userId,
           colorHex: colorHex,
           icon: icon,
+          authorId: c.userId,
         );
         _validate(draft);
         final existing = await (_db.select(

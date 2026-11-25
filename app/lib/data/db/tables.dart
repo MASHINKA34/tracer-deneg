@@ -54,6 +54,7 @@ class Categories extends Table with SyncColumns {
   BoolColumn get isPreset => boolean().withDefault(const Constant(false))();
   TextColumn get colorHex => text().nullable()();
   TextColumn get icon => text().nullable()();
+  TextColumn get authorId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

@@ -30,6 +30,7 @@ class UnknownSchemaVersionException implements Exception {
 final SchemaMigrationSteps appSchemaSteps = migrationSteps(
   from1To2: _addCategoryPresetsAndLook,
   from2To3: _addMemberAvatar,
+  from3To4: _addCategoryAuthor,
 );
 
 Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
@@ -58,6 +59,20 @@ Future<void> _addMemberAvatar(Migrator m, Schema3 schema) {
       'photos come back with a full re-read',
     );
     await m.database.customStatement('PRAGMA user_version = 3');
+  });
+}
+
+Future<void> _addCategoryAuthor(Migrator m, Schema4 schema) {
+  final categories = schema.categories;
+  return m.database.transaction(() async {
+    await m.addColumn(categories, categories.authorId);
+    await _rewindPullCursor(
+      m.database,
+      'the previous version dropped authorId of categories from pull, '
+      'authors come back with a full re-read',
+    );
+    await m.database.customStatement('PRAGMA user_version = 4');
+    _log.info('migration 3→4 authorId column added, pull cursor reset');
   });
 }
 
