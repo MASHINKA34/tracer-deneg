@@ -32,7 +32,11 @@ Finder _inStats(Finder finder) =>
 Text _text(WidgetTester tester, String text) =>
     tester.widget<Text>(_inStats(find.text(text)));
 
-Finder _trendIcon() => _inStats(find.byType(AppIcon));
+Finder _trendIcon() => _inStats(
+  find.byWidgetPredicate(
+    (w) => w is AppIcon && w.icon == AppIcons.trendingDown,
+  ),
+);
 
 Finder _flippedTrendIcon() => _inStats(
   find.byWidgetPredicate((w) => w is Transform && w.child is AppIcon),
@@ -264,7 +268,16 @@ void main() {
     );
     expect(find.byType(DonutChart), findsNothing);
     expect(find.byType(StatRow), findsNothing);
-    final icon = tester.widget<AppIcon>(_inStats(find.byType(AppIcon)));
+    final icon = tester.widget<AppIcon>(
+      _inStats(
+        find.byWidgetPredicate(
+          (w) =>
+              w is AppIcon &&
+              w.icon != AppIcons.chevronLeft &&
+              w.icon != AppIcons.chevronRight,
+        ),
+      ),
+    );
     expect(icon.icon, AppIcons.pieChart);
   });
 

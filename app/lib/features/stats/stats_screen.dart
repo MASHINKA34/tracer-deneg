@@ -14,6 +14,7 @@ import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/chip.dart';
 import '../../ui/components/fitting_text.dart';
+import '../../ui/components/period_pager.dart';
 import '../../ui/components/segmented.dart';
 import '../../ui/components/stat_row.dart';
 import '../../ui/components/tap_target.dart';
@@ -29,6 +30,22 @@ import 'stats_year.dart';
 import 'year_chart.dart';
 
 final _log = Logger('stats');
+
+final PeriodPagerLog _monthPagerLog = PeriodPagerLog(
+  _log,
+  unit: 'month',
+  swipe: 'stats month swipe',
+  page: 'stats month page',
+  settledFrom: true,
+);
+
+final PeriodPagerLog _yearPagerLog = PeriodPagerLog(
+  _log,
+  unit: 'year',
+  swipe: 'stats year swipe',
+  page: 'stats year page',
+  settledFrom: true,
+);
 
 enum StatsMode { month, year }
 
@@ -74,6 +91,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   ({String? budgetId, int year, int months, int categories, int expenses})?
   _yearShown;
   String? _yearFailed;
+  ProviderSubscription<AsyncValue<StatsMonth>>? _monthSub;
+  YearMonth? _monthListened;
+  ProviderSubscription<int>? _yearControllerSub;
+  int? _yearListened;
 
   @override
   void initState() {
@@ -82,7 +103,24 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       'stats screen opened month=${ref.read(statsMonthControllerProvider)} '
       'today=${ref.read(clockProvider).today()}',
     );
-    ref.listenManual(statsMonthProvider, _onData, fireImmediately: true);
+    ref.listenManual<YearMonth>(
+      statsMonthControllerProvider,
+      (previous, next) => _listenMonth(next),
+      fireImmediately: true,
+    );
+  }
+
+  void _listenMonth(YearMonth month) {
+    if (month == _monthListened) return;
+    _monthListened = month;
+    _monthSub?.close();
+    _loading = true;
+    _sw = Stopwatch()..start();
+    _monthSub = ref.listenManual(
+      statsMonthProvider(month),
+      _onData,
+      fireImmediately: true,
+    );
   }
 
   void _onData(AsyncValue<StatsMonth>? previous, AsyncValue<StatsMonth> next) {
@@ -214,20 +252,36 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 
   void _setMode(StatsMode mode) {
+    _yearControllerSub?.close();
+    _yearControllerSub = null;
     _yearSub?.close();
     _yearSub = null;
+    _yearListened = null;
     _yearShown = null;
     _yearFailed = null;
     _yearLoading = true;
     _yearSw = Stopwatch()..start();
     if (mode == StatsMode.year) {
-      _yearSub = ref.listenManual(
-        statsYearProvider,
-        (previous, next) => _onYearData(next),
+      _yearControllerSub = ref.listenManual<int>(
+        statsYearControllerProvider,
+        (previous, next) => _listenYear(next),
         fireImmediately: true,
       );
     }
     setState(() => _mode = mode);
+  }
+
+  void _listenYear(int year) {
+    if (year == _yearListened) return;
+    _yearListened = year;
+    _yearSub?.close();
+    _yearLoading = true;
+    _yearSw = Stopwatch()..start();
+    _yearSub = ref.listenManual(
+      statsYearProvider(year),
+      (previous, next) => _onYearData(next),
+      fireImmediately: true,
+    );
   }
 
   void _onYearData(AsyncValue<StatsYear> value) {
@@ -326,6 +380,24 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         .open(year + delta, by: 'arrow');
   }
 
+  void _changeMonth(YearMonth month) {
+    ref.read(statsMonthControllerProvider.notifier).open(month, by: 'arrow');
+  }
+
+  bool _onMonthSwiped(bool forward) {
+    final from = ref.read(statsMonthControllerProvider);
+    return ref
+        .read(statsMonthControllerProvider.notifier)
+        .open(forward ? from.next : from.previous, by: 'swipe');
+  }
+
+  bool _onYearSwiped(bool forward) {
+    final from = ref.read(statsYearControllerProvider);
+    return ref
+        .read(statsYearControllerProvider.notifier)
+        .open(forward ? from + 1 : from - 1, by: 'swipe');
+  }
+
   void _openMonth(YearMonth month) {
     final today = ref.read(clockProvider).today();
     if (isFutureMonth(month, today)) {
@@ -369,60 +441,56 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final month = ref.watch(statsMonthControllerProvider);
-    final value = ref.watch(statsMonthProvider);
+    final today = ref.watch(clockProvider).today();
     final bottom = MediaQuery.paddingOf(context).bottom;
 
     final Widget period;
     final Widget content;
     if (_mode == StatsMode.year) {
       final year = ref.watch(statsYearControllerProvider);
-      final today = ref.watch(clockProvider).today();
-      final yearValue = ref.watch(statsYearProvider);
       period = _YearPeriod(
         year: year,
         onPrevious: year > 1 ? () => _changeYear(year, -1) : null,
         onNext: year < today.year ? () => _changeYear(year, 1) : null,
       );
-      switch (yearValue) {
-        case AsyncData(value: final stats) when stats.isEmpty:
-          content = _Empty(
-            title: l10n.statsYearEmptyTitle('${stats.year}'),
-            text: l10n.statsYearEmptyText,
-          );
-        case AsyncData(value: final stats):
-          content = _YearStats(
-            stats: stats,
-            today: today,
-            onMonthTap: _openMonth,
-            onCategoryTap: (category, index) =>
-                _openYearCategory(stats, category, index),
-          );
-        case AsyncError():
-          content = _LoadFailed(text: l10n.statsYearLoadFailed);
-        default:
-          content = const SizedBox.shrink();
-      }
+      content = PeriodPager<int>(
+        key: const ValueKey<String>('stats-year-pager'),
+        period: year,
+        today: today,
+        previous: (shown) => shown - 1,
+        next: (shown) => shown + 1,
+        canGoForward: (shown) => shown < today.year,
+        onSwiped: _onYearSwiped,
+        name: 'stats-year',
+        log: _yearPagerLog,
+        page: (shown) => _YearStatsPage(
+          year: shown,
+          onMonthTap: _openMonth,
+          onCategoryTap: _openYearCategory,
+        ),
+      );
     } else {
-      period = _MonthPeriod(month: month, onTap: () => _openPicker(month));
-      switch (value) {
-        case AsyncData(value: final stats) when stats.isEmpty:
-          content = _Empty(
-            title: l10n.statsEmptyTitle(
-              l10n.monthPrepositional(_monthKeys[stats.month.month - 1]),
-            ),
-            text: l10n.statsEmptyText,
-          );
-        case AsyncData(value: final stats):
-          content = _MonthStats(
-            stats: stats,
-            onCategoryTap: (category, index) =>
-                _openCategory(stats, category, index),
-          );
-        case AsyncError():
-          content = _LoadFailed(text: l10n.statsLoadFailed);
-        default:
-          content = const SizedBox.shrink();
-      }
+      period = _MonthPeriod(
+        month: month,
+        onTap: () => _openPicker(month),
+        onPrevious: () => _changeMonth(month.previous),
+        onNext: canGoToNextMonth(month, today)
+            ? () => _changeMonth(month.next)
+            : null,
+      );
+      content = PeriodPager<YearMonth>(
+        key: const ValueKey<String>('stats-month-pager'),
+        period: month,
+        today: today,
+        previous: (shown) => shown.previous,
+        next: (shown) => shown.next,
+        canGoForward: (shown) => canGoToNextMonth(shown, today),
+        onSwiped: _onMonthSwiped,
+        name: 'stats-month',
+        log: _monthPagerLog,
+        page: (shown) =>
+            _MonthStatsPage(month: shown, onCategoryTap: _openCategory),
+      );
     }
 
     return Scaffold(
@@ -499,21 +567,61 @@ class _TopBar extends StatelessWidget {
 }
 
 class _MonthPeriod extends StatelessWidget {
-  const _MonthPeriod({required this.month, required this.onTap});
+  const _MonthPeriod({
+    required this.month,
+    required this.onTap,
+    required this.onPrevious,
+    this.onNext,
+  });
 
   final YearMonth month;
   final VoidCallback onTap;
+  final VoidCallback onPrevious;
+  final VoidCallback? onNext;
+
+  static const double arrow = 16;
+
+  static double _widestChip(BuildContext context, int year) {
+    var widest = 0.0;
+    for (var m = 1; m <= 12; m++) {
+      final month = YearMonth(year, m);
+      final width =
+          12 +
+          _YearTotals._lineWidth(context, seasonEmoji(month), AppText.bodyM) +
+          6 +
+          _YearTotals._lineWidth(context, monthTitle(month), AppText.labelM) +
+          14;
+      widest = math.max(widest, width);
+    }
+    return widest;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final period = monthTitle(month);
-    return Semantics(
-      button: true,
-      label: l10n.a11yStatsChoosePeriod(period),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: AppChip(emoji: seasonEmoji(month), label: period, onTap: onTap),
+    return _PeriodArrows(
+      arrow: arrow,
+      previousLabel: l10n.a11yPrevMonth,
+      nextLabel: l10n.a11yNextMonth,
+      onPrevious: onPrevious,
+      onNext: onNext,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: _widestChip(context, month.year).ceilToDouble(),
+        ),
+        child: Semantics(
+          button: true,
+          label: l10n.a11yStatsChoosePeriod(period),
+          excludeSemantics: true,
+          onTap: onTap,
+          child: AppChip(
+            emoji: seasonEmoji(month),
+            label: period,
+            onTap: onTap,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -530,26 +638,57 @@ class _YearPeriod extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    return _PeriodArrows(
+      arrow: arrow,
+      previousLabel: l10n.a11yPrevYear,
+      nextLabel: l10n.a11yNextYear,
+      onPrevious: onPrevious,
+      onNext: onNext,
+      child: Semantics(
+        label: l10n.a11yStatsChooseYear('$year'),
+        excludeSemantics: true,
+        child: AppChip(emoji: '📅', label: '$year'),
+      ),
+    );
+  }
+}
+
+class _PeriodArrows extends StatelessWidget {
+  const _PeriodArrows({
+    required this.arrow,
+    required this.previousLabel,
+    required this.nextLabel,
+    required this.child,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final double arrow;
+  final String previousLabel;
+  final String nextLabel;
+  final Widget child;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
     return Stack(
       alignment: Alignment.center,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: arrow),
-          child: Semantics(
-            label: l10n.a11yStatsChooseYear('$year'),
-            excludeSemantics: true,
-            child: AppChip(emoji: '📅', label: '$year'),
-          ),
+          padding: EdgeInsets.symmetric(horizontal: arrow),
+          child: child,
         ),
         Positioned(
           left: 0,
           top: 0,
           bottom: 0,
           width: kMinTapTarget,
-          child: _YearArrow(
+          child: _PeriodArrow(
             icon: AppIcons.chevronLeft,
-            label: l10n.a11yPrevYear,
+            label: previousLabel,
             alignment: Alignment.centerLeft,
+            width: arrow,
             onTap: onPrevious,
           ),
         ),
@@ -558,10 +697,11 @@ class _YearPeriod extends StatelessWidget {
           top: 0,
           bottom: 0,
           width: kMinTapTarget,
-          child: _YearArrow(
+          child: _PeriodArrow(
             icon: AppIcons.chevronRight,
-            label: l10n.a11yNextYear,
+            label: nextLabel,
             alignment: Alignment.centerRight,
+            width: arrow,
             onTap: onNext,
           ),
         ),
@@ -570,18 +710,24 @@ class _YearPeriod extends StatelessWidget {
   }
 }
 
-class _YearArrow extends StatelessWidget {
-  const _YearArrow({
+class _PeriodArrow extends StatelessWidget {
+  const _PeriodArrow({
     required this.icon,
     required this.label,
     required this.alignment,
+    required this.width,
     this.onTap,
   });
 
   final AppIcons icon;
   final String label;
   final Alignment alignment;
+  final double width;
   final VoidCallback? onTap;
+
+  static const double _height = 32;
+
+  static const double _icon = 18;
 
   @override
   Widget build(BuildContext context) {
@@ -604,12 +750,17 @@ class _YearArrow extends StatelessWidget {
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
-              child: SizedBox.square(
-                dimension: _YearPeriod.arrow,
-                child: Center(
+              child: SizedBox(
+                width: width,
+                height: _height,
+                child: OverflowBox(
+                  minWidth: 0,
+                  minHeight: 0,
+                  maxWidth: _icon,
+                  maxHeight: _icon,
                   child: AppIcon(
                     icon,
-                    size: 18,
+                    size: _icon,
                     color: enabled ? colors.textPrimary : colors.textDisabled,
                   ),
                 ),
@@ -619,6 +770,76 @@ class _YearArrow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _MonthStatsPage extends ConsumerWidget {
+  const _MonthStatsPage({required this.month, required this.onCategoryTap});
+
+  final YearMonth month;
+  final void Function(StatsMonth stats, StatsCategory category, int index)
+  onCategoryTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    switch (ref.watch(statsMonthProvider(month))) {
+      case AsyncData(value: final stats) when stats.isEmpty:
+        return _Empty(
+          title: l10n.statsEmptyTitle(
+            l10n.monthPrepositional(_monthKeys[stats.month.month - 1]),
+          ),
+          text: l10n.statsEmptyText,
+        );
+      case AsyncData(value: final stats):
+        return _MonthStats(
+          stats: stats,
+          onCategoryTap: (category, index) =>
+              onCategoryTap(stats, category, index),
+        );
+      case AsyncError():
+        return _LoadFailed(text: l10n.statsLoadFailed);
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class _YearStatsPage extends ConsumerWidget {
+  const _YearStatsPage({
+    required this.year,
+    required this.onMonthTap,
+    required this.onCategoryTap,
+  });
+
+  final int year;
+  final ValueChanged<YearMonth> onMonthTap;
+  final void Function(StatsYear stats, StatsCategory category, int index)
+  onCategoryTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final today = ref.watch(clockProvider).today();
+    switch (ref.watch(statsYearProvider(year))) {
+      case AsyncData(value: final stats) when stats.isEmpty:
+        return _Empty(
+          title: l10n.statsYearEmptyTitle('${stats.year}'),
+          text: l10n.statsYearEmptyText,
+        );
+      case AsyncData(value: final stats):
+        return _YearStats(
+          stats: stats,
+          today: today,
+          onMonthTap: onMonthTap,
+          onCategoryTap: (category, index) =>
+              onCategoryTap(stats, category, index),
+        );
+      case AsyncError():
+        return _LoadFailed(text: l10n.statsYearLoadFailed);
+      default:
+        return const SizedBox.shrink();
+    }
   }
 }
 

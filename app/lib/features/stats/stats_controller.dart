@@ -54,13 +54,10 @@ final class StatsDataError implements Exception {
   String toString() => 'StatsDataError($what): $cause';
 }
 
-final statsMonthProvider = Provider.autoDispose<AsyncValue<StatsMonth>>(
-  _statsMonth,
-  name: 'statsMonth',
-);
+final statsMonthProvider = Provider.autoDispose
+    .family<AsyncValue<StatsMonth>, YearMonth>(_statsMonth, name: 'statsMonth');
 
-AsyncValue<StatsMonth> _statsMonth(Ref ref) {
-  final month = ref.watch(statsMonthControllerProvider);
+AsyncValue<StatsMonth> _statsMonth(Ref ref, YearMonth month) {
   final today = ref.watch(clockProvider).today();
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
@@ -160,13 +157,10 @@ final statsYearControllerProvider = NotifierProvider<StatsYearController, int>(
   name: 'statsYearController',
 );
 
-final statsYearProvider = Provider.autoDispose<AsyncValue<StatsYear>>(
-  _statsYear,
-  name: 'statsYear',
-);
+final statsYearProvider = Provider.autoDispose
+    .family<AsyncValue<StatsYear>, int>(_statsYear, name: 'statsYear');
 
-AsyncValue<StatsYear> _statsYear(Ref ref) {
-  final year = ref.watch(statsYearControllerProvider);
+AsyncValue<StatsYear> _statsYear(Ref ref, int year) {
   final today = ref.watch(clockProvider).today();
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
