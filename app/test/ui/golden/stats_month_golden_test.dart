@@ -110,6 +110,23 @@ void main() {
           await expectGolden(tester, 'stats_month', 'october_${name}_end');
         });
 
+        testWidgets('статистика сентября $name: стрелка ‹ открыла прошлый '
+            'месяц, › активна', (tester) async {
+          await _pump(
+            tester,
+            brightness: brightness,
+            width: width,
+            scale: scale,
+            seed: seedMockupOctober,
+          );
+          await tester.tap(find.bySemanticsLabel('Предыдущий месяц'));
+          await tester.pumpAndSettle();
+          await settleAssets(tester);
+          expect(tester.takeException(), isNull);
+
+          await expectGolden(tester, 'stats_month', 'september_$name');
+        });
+
         testWidgets('пустой месяц $name (в духе Figma 47:5951)', (
           tester,
         ) async {
