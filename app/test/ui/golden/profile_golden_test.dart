@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:milionchik/core/app_version.dart';
 import 'package:milionchik/core/clock.dart';
 import 'package:milionchik/core/router.dart';
 import 'package:milionchik/data/providers.dart';
@@ -55,6 +56,7 @@ Future<void> _pump(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         clockProvider.overrideWithValue(Clock(now: () => testNow)),
+        appVersionProvider.overrideWithValue(profileAppVersion),
         sessionProvider.overrideWithBuild(
           (ref, _) => const SessionActive(profileUser),
         ),
