@@ -33,11 +33,13 @@ void main() {
     expect(code, adminExitOk, reason: logs.text);
     expect(out, [
       'client-errors-cleanup: ok deleted=1',
+      'feedback-cleanup: ok deleted=1',
       'invites-cleanup: ok deleted=1 expired=0 revoked=1',
       'sessions-cleanup: ok deleted=1 revoked=1 expired=0 usedRefreshTokens=0',
     ]);
     expect(await maintenance.remaining(), {
       'client_errors': ['fresh'],
+      'feedback': ['fresh'],
       'invites': ['fresh'],
       'sessions': ['fresh'],
     });
@@ -59,7 +61,7 @@ void main() {
       logs.text,
       contains(
         RegExp(
-          r'INFO  \[admin\] admin jobs done ok=3 failed=0 in \d+ms → exit 0',
+          r'INFO  \[admin\] admin jobs done ok=4 failed=0 in \d+ms → exit 0',
         ),
       ),
     );
@@ -85,11 +87,13 @@ void main() {
     expect(code, adminExitFailure);
     expect(out, [
       'client-errors-cleanup: ok deleted=1',
+      'feedback-cleanup: ok deleted=1',
       'invites-cleanup: FAILED, see the error in the log',
       'sessions-cleanup: ok deleted=1 revoked=1 expired=0 usedRefreshTokens=0',
     ]);
     expect(await maintenance.remaining(), {
       'client_errors': ['fresh'],
+      'feedback': ['fresh'],
       'invites': ['fresh', 'old'],
       'sessions': ['fresh'],
     });
@@ -99,7 +103,7 @@ void main() {
       logs.text,
       contains(
         RegExp(
-          r'ERROR \[admin\] admin jobs done ok=2 failed=1 \(invites-cleanup\) '
+          r'ERROR \[admin\] admin jobs done ok=3 failed=1 \(invites-cleanup\) '
           r'in \d+ms → exit 1',
         ),
       ),
@@ -168,9 +172,10 @@ void main() {
       expect(stdoutText, isNot(contains('[jobs]')));
       expect(stderrText, contains('INFO  [jobs] job invites-cleanup done'));
       expect(stderrText, contains('INFO  [jobs] job sessions-cleanup done'));
-      expect(stderrText, contains('INFO  [admin] admin jobs done ok=3'));
+      expect(stderrText, contains('INFO  [admin] admin jobs done ok=4'));
       expect(await maintenance.remaining(), {
         'client_errors': ['fresh'],
+        'feedback': ['fresh'],
         'invites': ['fresh'],
         'sessions': ['fresh'],
       });

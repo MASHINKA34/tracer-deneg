@@ -10,12 +10,14 @@ import 'test_support.dart';
 
 const List<String> dailyJobNames = [
   'client-errors-cleanup',
+  'feedback-cleanup',
   'invites-cleanup',
   'sessions-cleanup',
 ];
 
 const Map<String, String> tableOfJob = {
   'client-errors-cleanup': 'client_errors',
+  'feedback-cleanup': 'feedback',
   'invites-cleanup': 'invites',
   'sessions-cleanup': 'sessions',
 };
@@ -61,6 +63,16 @@ class MaintenanceDatabase {
         parameters: [receivedAt, label],
       );
     }
+    for (final (label, createdAt) in [
+      ('old', now.subtract(day * 100)),
+      ('fresh', now.subtract(day * 45)),
+    ]) {
+      await db.execute(
+        'INSERT INTO feedback (id, created_at, text, app_version) '
+        r"VALUES ($1::uuid, $2::timestamptz, $3, '1.0.1+2')",
+        parameters: [newId(), createdAt, label],
+      );
+    }
     for (final (label, expiresAt, revokedAt) in [
       ('old', now.add(day), now.subtract(day)),
       ('fresh', now.add(const Duration(hours: 12)), null),
@@ -96,6 +108,7 @@ class MaintenanceDatabase {
 
   Future<Map<String, List<String>>> remaining() async => {
     'client_errors': await _labels('SELECT message FROM client_errors'),
+    'feedback': await _labels('SELECT text FROM feedback'),
     'invites': await _labels('SELECT code_hash FROM invites'),
     'sessions': await _labels('SELECT device_name FROM sessions'),
   };

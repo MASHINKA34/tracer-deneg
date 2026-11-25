@@ -22,11 +22,16 @@ const Duration inviteJoinFailureWindow = Duration(minutes: 15);
 const int inviteJoinRequestsPerIpLimit = 30;
 const Duration ipRequestWindow = Duration(minutes: 1);
 const int maxRequestBodyBytes = 1024 * 1024;
+const int feedbackRequestsPerIpLimit = 10;
+const int feedbackPerUserLimit = 5;
+const Duration feedbackWindow = Duration(hours: 1);
+const int maxFeedbackBodyBytes = 3 * 1024 * 1024;
 
 const String _authPath = 'api/v1/auth';
 const String _accountPath = 'api/v1/account';
 const String _clientErrorsPath = 'api/v1/client-errors';
 const String _inviteJoinPath = 'api/v1/invites/join';
+const String _feedbackPath = 'api/v1/feedback';
 
 class RequestBodyTooLarge implements Exception {
   RequestBodyTooLarge(this.limit, this.received);
@@ -73,6 +78,18 @@ class RequestLimits {
          limit: inviteJoinRequestsPerIpLimit,
          window: ipRequestWindow,
          now: now,
+       ),
+       feedbackRequests = SlidingWindowLimiter(
+         name: 'feedback-ip',
+         limit: feedbackRequestsPerIpLimit,
+         window: feedbackWindow,
+         now: now,
+       ),
+       feedbackByUser = SlidingWindowLimiter(
+         name: 'feedback-user',
+         limit: feedbackPerUserLimit,
+         window: feedbackWindow,
+         now: now,
        );
 
   final TrustedProxies trustedProxies;
@@ -82,6 +99,8 @@ class RequestLimits {
   final SlidingWindowLimiter clientErrorRequests;
   final SlidingWindowLimiter inviteJoinFailures;
   final SlidingWindowLimiter inviteJoinRequests;
+  final SlidingWindowLimiter feedbackRequests;
+  final SlidingWindowLimiter feedbackByUser;
 
   Map<String, Object?> toLogContext() => {
     'loginFailures':
@@ -94,25 +113,30 @@ class RequestLimits {
         '$inviteJoinFailureLimit/${inviteJoinFailureWindow.inMinutes}m per user',
     'inviteJoin':
         '$inviteJoinRequestsPerIpLimit/${ipRequestWindow.inMinutes}m per IP',
+    'feedback':
+        '$feedbackRequestsPerIpLimit/${feedbackWindow.inHours}h per IP,'
+        '$feedbackPerUserLimit/${feedbackWindow.inHours}h per user',
     'maxBodyBytes': maxBodyBytes,
+    'maxFeedbackBodyBytes': maxFeedbackBodyBytes,
     'trustedProxies': trustedProxies.describe(),
     'store': 'in-memory',
   };
 
   Middleware bodySizeLimit() =>
       (inner) => (request) async {
+        final limit = _bodyLimitFor(request);
         final declared = request.contentLength;
         if (declared != null) {
-          if (declared <= maxBodyBytes) return inner(request);
+          if (declared <= limit) return inner(request);
           request.read().listen(null).pause();
           _log.warning(
             'request body too large ${request.method} '
             '${request.requestedUri.path} ip=${clientIp(request, trustedProxies)} '
-            'contentLength=$declared limit=$maxBodyBytes → 413 without reading',
+            'contentLength=$declared limit=$limit → 413 without reading',
           );
-          return _payloadTooLarge(maxBodyBytes);
+          return _payloadTooLarge(limit);
         }
-        final body = _LimitedBody(request.read(), maxBodyBytes);
+        final body = _LimitedBody(request.read(), limit);
         try {
           final response = await inner(request.change(body: body.stream));
           body.discardUnread(
@@ -120,7 +144,7 @@ class RequestLimits {
               'request body too large ${request.method} '
               '${request.requestedUri.path} '
               'ip=${clientIp(request, trustedProxies)} contentLength=none '
-              'read=$received limit=$maxBodyBytes → body unread by handler '
+              'read=$received limit=$limit → body unread by handler '
               '(status=${response.statusCode}), discarding stopped, '
               'connection closed',
             ),
@@ -134,10 +158,10 @@ class RequestLimits {
           _log.warning(
             'request body too large ${request.method} '
             '${request.requestedUri.path} ip=${clientIp(request, trustedProxies)} '
-            'contentLength=none read=${e.received} limit=$maxBodyBytes '
+            'contentLength=none read=${e.received} limit=$limit '
             '→ 413, rest of body not read',
           );
-          return _payloadTooLarge(maxBodyBytes);
+          return _payloadTooLarge(limit);
         }
       };
 
@@ -324,6 +348,57 @@ class RequestLimits {
         return response.change(body: text);
       };
 
+  Middleware feedbackPerUser() =>
+      (inner) => (request) async {
+        final userId = optionalAuthContextOf(request)?.userId;
+        if (userId == null) {
+          _log.fine('feedback per-user limit skipped: anonymous request');
+          return inner(request);
+        }
+        final wait = feedbackByUser.blockedFor(userId);
+        if (wait != null) {
+          final seconds = retryAfterSeconds(wait);
+          _log.warning(
+            'feedback limit hit limiter=${feedbackByUser.name} '
+            'userId=$userId accepted=${feedbackByUser.count(userId)}/'
+            '$feedbackPerUserLimit window=${feedbackWindow.inMinutes}m '
+            'contentLength=${request.contentLength ?? 'none'} '
+            'retryAfter=${seconds}s → 429, body not read',
+          );
+          return _tooMany(
+            seconds,
+            'Слишком много обращений. Попробуй через '
+            '${retryWaitText(seconds)}',
+          );
+        }
+        final attempt = feedbackByUser.record(userId);
+        final Response response;
+        try {
+          response = await inner(request);
+        } catch (e) {
+          feedbackByUser.forget(userId, attempt);
+          _log.fine(
+            'feedback not counted: handler threw ${e.runtimeType} '
+            'userId=$userId',
+          );
+          rethrow;
+        }
+        if (response.statusCode != 202) {
+          feedbackByUser.forget(userId, attempt);
+          _log.fine(
+            'feedback not counted: status=${response.statusCode} '
+            'userId=$userId accepted=${feedbackByUser.count(userId)}/'
+            '$feedbackPerUserLimit',
+          );
+        }
+        return response;
+      };
+
+  int _bodyLimitFor(Request request) =>
+      request.method == 'POST' && request.url.path == _feedbackPath
+      ? maxFeedbackBodyBytes
+      : maxBodyBytes;
+
   SlidingWindowLimiter? _ipLimiterFor(String path) {
     if (path == _authPath ||
         path.startsWith('$_authPath/') ||
@@ -334,6 +409,7 @@ class RequestLimits {
       return clientErrorRequests;
     }
     if (path == _inviteJoinPath) return inviteJoinRequests;
+    if (path == _feedbackPath) return feedbackRequests;
     return null;
   }
 }

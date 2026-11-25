@@ -8,6 +8,7 @@ import '../budgets/budget_service.dart';
 import '../client_errors/client_error_store.dart';
 import '../config/app_version_settings.dart';
 import '../db/database.dart';
+import '../feedback/feedback_store.dart';
 import '../limits/request_limits.dart';
 import '../sync/pull_service.dart';
 import '../sync/push_service.dart';
@@ -23,6 +24,7 @@ import 'app_version.dart';
 import 'auth_handlers.dart';
 import 'budget_handlers.dart';
 import 'client_error_handlers.dart';
+import 'feedback_handlers.dart';
 import 'health.dart';
 import 'json.dart';
 import 'middleware.dart';
@@ -57,6 +59,7 @@ Handler buildHandler({
     notifier: notifier,
   );
   final clientErrors = ClientErrorStore(db);
+  final feedback = FeedbackStore(db);
   final upgradeRequired = upgradeRequiredMiddleware(appVersion);
   final router = Router(notFoundHandler: _notFound)
     ..get('/api/v1/health', healthHandler(db))
@@ -163,6 +166,13 @@ Handler buildHandler({
       const Pipeline()
           .addMiddleware(optionalAuthMiddleware(auth))
           .addHandler(clientErrorsHandler(clientErrors)),
+    )
+    ..post(
+      feedbackPath,
+      const Pipeline()
+          .addMiddleware(optionalAuthMiddleware(auth))
+          .addMiddleware(requestLimits.feedbackPerUser())
+          .addHandler(feedbackHandler(feedback)),
     )
     ..get(
       privacyPath,
