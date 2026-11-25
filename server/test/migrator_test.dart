@@ -50,9 +50,10 @@ void main() {
         '0004_release_deleted_logins.sql',
         '0005_category_presets_and_look.sql',
         '0006_user_avatar.sql',
+        '0007_category_author.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 6);
+      expect(first.schemaVersion, 7);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -60,6 +61,7 @@ void main() {
         [4, '0004_release_deleted_logins.sql'],
         [5, '0005_category_presets_and_look.sql'],
         [6, '0006_user_avatar.sql'],
+        [7, '0007_category_author.sql'],
       ]);
       expect(
         logs.text,
@@ -83,17 +85,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 6);
-      expect(second.schemaVersion, 6);
+      expect(second.alreadyApplied, 7);
+      expect(second.schemaVersion, 7);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 6 already applied, '
-          'schema version 6 (0006_user_avatar.sql)',
+          'INFO  [db] migrations: nothing to apply, 7 already applied, '
+          'schema version 7 (0007_category_author.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(6));
+      expect(await _appliedRows(db), hasLength(7));
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -223,12 +225,13 @@ void main() {
             '0004_release_deleted_logins.sql',
             '0005_category_presets_and_look.sql',
             '0006_user_avatar.sql',
+            '0007_category_author.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(6));
-      expect(await _appliedRows(first), hasLength(6));
+      expect(results.map((r) => r.schemaVersion), everyElement(7));
+      expect(await _appliedRows(first), hasLength(7));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -258,6 +261,7 @@ void main() {
             '0004_release_deleted_logins.sql',
             '0005_category_presets_and_look.sql',
             '0006_user_avatar.sql',
+            '0007_category_author.sql',
           ]);
         });
 
@@ -359,6 +363,7 @@ void main() {
         [4, '0004_release_deleted_logins.sql'],
         [5, '0005_category_presets_and_look.sql'],
         [6, '0006_user_avatar.sql'],
+        [7, '0007_category_author.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

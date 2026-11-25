@@ -19,6 +19,7 @@ final class Category implements SyncRecord {
     this.isPreset = false,
     this.colorHex,
     this.icon,
+    this.authorId,
   }) : updatedAt = normalizeInstant(updatedAt),
        deletedAt = deletedAt == null ? null : normalizeInstant(deletedAt);
 
@@ -39,6 +40,7 @@ final class Category implements SyncRecord {
       isPreset: r.optBoolean('isPreset') ?? false,
       colorHex: r.optString('colorHex'),
       icon: r.optString('icon'),
+      authorId: r.optString('authorId'),
     );
   }
 
@@ -61,6 +63,7 @@ final class Category implements SyncRecord {
   final bool isPreset;
   final String? colorHex;
   final String? icon;
+  final String? authorId;
   @override
   final DateTime updatedAt;
   @override
@@ -105,6 +108,7 @@ final class Category implements SyncRecord {
     isPreset: isPreset ?? this.isPreset,
     colorHex: identical(colorHex, keep) ? this.colorHex : colorHex as String?,
     icon: identical(icon, keep) ? this.icon : icon as String?,
+    authorId: authorId,
   );
 
   @override
@@ -123,6 +127,7 @@ final class Category implements SyncRecord {
     'isPreset': isPreset,
     'colorHex': colorHex,
     'icon': icon,
+    if (authorId != null) 'authorId': authorId,
   };
 
   @override
@@ -141,7 +146,8 @@ final class Category implements SyncRecord {
       other.seq == seq &&
       other.isPreset == isPreset &&
       other.colorHex == colorHex &&
-      other.icon == icon;
+      other.icon == icon &&
+      other.authorId == authorId;
 
   @override
   int get hashCode => Object.hash(
@@ -159,6 +165,7 @@ final class Category implements SyncRecord {
     isPreset,
     colorHex,
     icon,
+    authorId,
   );
 
   @override

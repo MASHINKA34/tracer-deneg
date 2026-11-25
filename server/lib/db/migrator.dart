@@ -14,6 +14,8 @@ const int migrationLockKey = 0x6d696c696f6e6d67;
 
 const String presetBackfillMigration = '0005_category_presets_and_look.sql';
 
+const String categoryAuthorMigration = '0007_category_author.sql';
+
 final RegExp _migrationFileName = RegExp(r'^(\d{4})_([a-z0-9_]+)\.sql$');
 
 const String _createMigrationsTable = '''
@@ -291,6 +293,9 @@ class Migrator {
         if (file.name == presetBackfillMigration) {
           await _logPresetBackfill(tx);
         }
+        if (file.name == categoryAuthorMigration) {
+          await _logCategoryAuthor(tx);
+        }
         await tx.execute(
           r'INSERT INTO schema_migrations (version, name) VALUES ($1, $2)',
           parameters: [file.version, file.name],
@@ -333,6 +338,19 @@ class Migrator {
     );
     final row = rows.single;
     _log.info('preset backfill marked n=${row[0]} of ${row[1]}');
+  }
+
+  Future<void> _logCategoryAuthor(DbSession tx) async {
+    final rows = await tx.execute(
+      'SELECT count(*) FILTER (WHERE author_id IS NULL)::int, count(*)::int '
+      'FROM categories',
+      what: 'count categories without author',
+    );
+    final row = rows.single;
+    _log.info(
+      'category author column added, categories without author '
+      'n=${row[0]} of ${row[1]}',
+    );
   }
 
   void _warnAboutMismatches(
