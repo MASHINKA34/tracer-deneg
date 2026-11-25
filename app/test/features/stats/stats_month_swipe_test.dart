@@ -438,6 +438,29 @@ void main() {
     ]);
   });
 
+  testWidgets('пустой месяц листается и под текстом, у нижнего меню; лишней '
+      'прокрутки от этого нет', (tester) async {
+    final h = await _start(
+      tester,
+      (db) => seedStatsBudget(db, [(LocalDate(2026, 9, 3), 'Дом', 4500)]),
+    );
+    final scrollable = tester.state<ScrollableState>(
+      _inStats(find.byType(Scrollable)).first,
+    );
+    expect(scrollable.position.maxScrollExtent, 0);
+
+    final gesture = await tester.startGesture(const Offset(60, 660));
+    await gesture.moveBy(const Offset(200, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(_chip('Сентябрь 2026'), findsOneWidget);
+    expect(_swipeLines(h), [
+      'stats month swipe settled from=2026-10 to=2026-09 dx=200 velocity=0',
+    ]);
+  });
+
   testWidgets('прокрутка списка категорий вверх с небольшим уходом вбок не '
       'листает месяц', (tester) async {
     final h = await _start(tester, seedMockupOctober);

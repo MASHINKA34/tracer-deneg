@@ -510,26 +510,43 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               periodMargin: _mode == StatsMode.month ? _MonthPeriod.margin : 0,
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(12, 0, 12, 20 + bottom),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Transform.translate(
-                      offset: const Offset(0, -2),
-                      child: AppSegmented<StatsMode>(
-                        options: [
-                          SegmentOption(StatsMode.month, l10n.statsModeMonth),
-                          SegmentOption(StatsMode.year, l10n.statsModeYear),
-                        ],
-                        selected: _mode,
-                        onChanged: _onMode,
+              child: CustomScrollView(
+                paintOrder: SliverPaintOrder.lastIsTop,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: Transform.translate(
+                        offset: const Offset(0, -2),
+                        child: AppSegmented<StatsMode>(
+                          options: [
+                            SegmentOption(StatsMode.month, l10n.statsModeMonth),
+                            SegmentOption(StatsMode.year, l10n.statsModeYear),
+                          ],
+                          selected: _mode,
+                          onChanged: _onMode,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    content,
-                  ],
-                ),
+                  ),
+                  SliverLayoutBuilder(
+                    builder: (context, constraints) => SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: math.max(
+                            constraints.viewportMainAxisExtent -
+                                constraints.precedingScrollExtent,
+                            0,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(12, 0, 12, 20 + bottom),
+                          child: content,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
