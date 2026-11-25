@@ -22,6 +22,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../holidays/mood_controller.dart';
 import '../month/month_picker_sheet.dart';
 import 'donut_chart.dart';
 import 'stats_controller.dart';
@@ -384,6 +385,24 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     ref.read(statsMonthControllerProvider.notifier).open(month, by: 'arrow');
   }
 
+  void _dayChanged(LocalDate? previous, LocalDate next) {
+    if (previous == null || previous == next) return;
+    final year = _mode == StatsMode.year;
+    final shown = year
+        ? 'year=${ref.read(statsYearControllerProvider)}'
+        : 'month=${ref.read(statsMonthControllerProvider)}';
+    _log.fine(
+      'stats day changed $previous → $next: $shown kept, screen rebuilt, '
+      'forward up to ${year ? next.year : YearMonth.of(next)}',
+    );
+  }
+
+  bool _canGoToNextMonth(YearMonth shown) =>
+      canGoToNextMonth(shown, ref.read(clockProvider).today());
+
+  bool _canGoToNextYear(int shown) =>
+      shown < ref.read(clockProvider).today().year;
+
   bool _onMonthSwiped(bool forward) {
     final from = ref.read(statsMonthControllerProvider);
     return ref
@@ -441,6 +460,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final month = ref.watch(statsMonthControllerProvider);
+    final day = moodControllerProvider.select((mood) => mood.date);
+    ref.listen<LocalDate>(day, _dayChanged);
+    ref.watch(day);
     final today = ref.watch(clockProvider).today();
     final bottom = MediaQuery.paddingOf(context).bottom;
 
@@ -451,7 +473,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       period = _YearPeriod(
         year: year,
         onPrevious: year > 1 ? () => _changeYear(year, -1) : null,
-        onNext: year < today.year ? () => _changeYear(year, 1) : null,
+        onNext: _canGoToNextYear(year) ? () => _changeYear(year, 1) : null,
       );
       content = PeriodPager<int>(
         key: const ValueKey<String>('stats-year-pager'),
@@ -459,7 +481,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         today: today,
         previous: (shown) => shown - 1,
         next: (shown) => shown + 1,
-        canGoForward: (shown) => shown < today.year,
+        canGoForward: _canGoToNextYear,
         onSwiped: _onYearSwiped,
         name: 'stats-year',
         log: _yearPagerLog,
@@ -476,7 +498,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         month: month,
         onTap: () => _openPicker(month),
         onPrevious: () => _changeMonth(month.previous),
-        onNext: canGoToNextMonth(month, today)
+        onNext: _canGoToNextMonth(month)
             ? () => _changeMonth(month.next)
             : null,
       );
@@ -486,7 +508,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         today: today,
         previous: (shown) => shown.previous,
         next: (shown) => shown.next,
-        canGoForward: (shown) => canGoToNextMonth(shown, today),
+        canGoForward: _canGoToNextMonth,
         onSwiped: _onMonthSwiped,
         name: 'stats-month',
         log: _monthPagerLog,

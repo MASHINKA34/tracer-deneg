@@ -4,6 +4,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../data/providers.dart';
+import '../holidays/mood_controller.dart';
 import 'stats_month.dart';
 import 'stats_year.dart';
 
@@ -58,6 +59,7 @@ final statsMonthProvider = Provider.autoDispose
     .family<AsyncValue<StatsMonth>, YearMonth>(_statsMonth, name: 'statsMonth');
 
 AsyncValue<StatsMonth> _statsMonth(Ref ref, YearMonth month) {
+  ref.watch(moodControllerProvider.select((mood) => mood.date));
   final today = ref.watch(clockProvider).today();
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
@@ -161,6 +163,7 @@ final statsYearProvider = Provider.autoDispose
     .family<AsyncValue<StatsYear>, int>(_statsYear, name: 'statsYear');
 
 AsyncValue<StatsYear> _statsYear(Ref ref, int year) {
+  ref.watch(moodControllerProvider.select((mood) => mood.date));
   final today = ref.watch(clockProvider).today();
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
