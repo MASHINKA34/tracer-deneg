@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,8 +13,10 @@ import 'package:milionchik/data/current_user.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/expenses_repository.dart';
 import 'package:milionchik/data/repositories/outbox_queue.dart';
+import 'package:milionchik/features/feedback/feedback_sheet.dart';
 import 'package:milionchik/features/profile/profile_screen.dart';
 import 'package:milionchik/ui/components/button.dart';
+import 'package:milionchik/ui/components/list_row.dart';
 import 'package:milionchik/ui/components/snackbar.dart';
 import 'package:shared/shared.dart';
 
@@ -187,12 +190,30 @@ void main() {
     ]) {
       expect(call.body, isNot(contains(secret)), reason: secret);
     }
+    final logsBytes = utf8.encode(report).length;
+    expect(
+      h.linesOf('feedback'),
+      containsAllInOrder([
+        matches(
+          'feedback logs collected logsBytes=$logsBytes of \\d+ '
+          r'limit=204800 files=1 debugSkipped=[1-9]\d* truncated=false '
+          r'masked=0$',
+        ),
+        matches(
+          'feedback prepared id=${body['id']} .*logsBytes=$logsBytes '
+          'manufacturer=Google model=sdk_gphone64_x86_64 android=16 sdk=36 '
+          r'app=0.1.0\+1 build=debug log=debug '
+          'owner=$profileUserId in ',
+        ),
+      ]),
+    );
     expect(
       h.linesOf('feedback', Level.INFO),
       contains(
         matches(
           'feedback sent id=${body['id']} chars=${_typed.length} images=0 '
-          r'imageBytes=0 logsBytes=\d+ rid=ridprofile000001 in \d+ms$',
+          'imageBytes=0 logsBytes=$logsBytes '
+          r'rid=ridprofile000001 in \d+ms$',
         ),
       ),
     );
@@ -286,6 +307,53 @@ void main() {
         ),
       ),
     );
+    expect(
+      h.linesOf('feedback', Level.INFO),
+      contains(
+        matches(
+          r'feedback queued reason=no_network id=[0-9a-f-]{36} '
+          r'chars=\d+ images=0 imageBytes=0 logsBytes=[1-9]\d* → ',
+        ),
+      ),
+    );
+    await _closeSnackbar(tester);
+  });
+
+  testUnmounting('два быстрых нажатия - одна шторка и одно обращение', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final h = await _start(
+      tester,
+      logs,
+      server: (call) async {
+        await gate.future;
+        return _server(call);
+      },
+    );
+
+    final onTap = tester.widget<ListRow>(h.row(_row)).onTap!;
+    onTap();
+    onTap();
+    await h.settle();
+
+    expect(find.byType(FeedbackSheet), findsOneWidget);
+    expect(
+      h.linesOf('profile'),
+      contains(
+        endsWith('profile send logs tap ignored: feedback sheet already open'),
+      ),
+    );
+
+    await h.enter(_label, _typed);
+    await tester.tap(find.widgetWithText(AppButton, 'Отправить'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(AppButton, 'Отправляем…'));
+    await tester.pump();
+    gate.complete();
+    await h.settle();
+
+    expect(h.adapter.callsTo('/feedback'), hasLength(1));
     await _closeSnackbar(tester);
   });
 }

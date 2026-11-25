@@ -37,9 +37,15 @@ const String _appNew =
 const String _bgStart =
     '2026-10-24T09:00:01.200+00:00 INFO  [bg] background task start '
     'name=sync-periodic reason=periodic every 30min';
+const String _bgError =
+    '2026-10-24T09:00:03.400+00:00 ERROR [bg] background job '
+    'task=sync-periodic: sync crashed after 12ms';
+const String _bgStack = '  #0      SyncEngine.sync (sync_engine.dart:310:7)';
+const String _bgDebug =
+    '2026-10-24T09:00:03.450+00:00 DEBUG [lock] lock released';
 const String _bgEnd =
     '2026-10-24T09:00:05.600+00:00 INFO  [bg] background task end '
-    'name=sync-periodic result=success';
+    'name=sync-periodic result=success handledBy=background isolate in 4400ms';
 
 const String _jwt =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
@@ -109,19 +115,42 @@ void main() {
       .read(feedbackServiceProvider)
       .submit(id: feedbackId(n), text: text, images: images);
 
-  test('журнал собирается в момент отправки: приложение и фоновая задача '
-      'вперемешку по времени, без debug', () async {
+  void writeLogs({required List<String> app}) {
     File('${logsDir().path}/$appLogFileName.1').writeAsStringSync('$_appOld\n');
-    appLog().writeAsStringSync('$_appMiddle\n$_appDebug\n$_appNew\n');
-    File('${logsDir().path}/$backgroundLogFileName')
-        .writeAsStringSync('$_bgStart\n$_bgEnd\n');
+    appLog().writeAsStringSync('${app.join('\n')}\n');
+    File('${logsDir().path}/$backgroundLogFileName').writeAsStringSync(
+      '$_bgStart\n$_bgError\n$_bgStack\n$_bgDebug\n$_bgEnd\n',
+    );
+  }
+
+  test('журнал собирается в момент отправки: приложение и фоновая задача '
+      'вперемешку по времени, без debug, стек остаётся при своей '
+      'строке', () async {
+    writeLogs(app: [_appMiddle, _appDebug, _appNew]);
 
     expect(await submit(container()), FeedbackOutcome.sent);
 
+    expect(adapter.calls, hasLength(1));
     final body = adapter.callsTo('/feedback').single.json;
+    final journal = [
+      _appOld,
+      _bgStart,
+      _appMiddle,
+      _bgError,
+      _bgStack,
+      _appNew,
+      _bgEnd,
+      '',
+    ].join('\n');
+    expect(body['logs'], journal);
     expect(
-      body['logs'],
-      [_appOld, _bgStart, _appMiddle, _appNew, _bgEnd, ''].join('\n'),
+      logs.linesOf('feedback'),
+      contains(
+        matches(
+          'feedback logs collected logsBytes=${journal.length} of \\d+ '
+          r'limit=204800 files=3 debugSkipped=2 truncated=false masked=0$',
+        ),
+      ),
     );
     expect(body['appVersion'], '1.0.1+2');
     expect(body['androidSdk'], 30);
@@ -275,16 +304,16 @@ void main() {
   });
 
   test('лимит хвоста: самые новые строки из обоих файлов', () {
-    appLog().writeAsStringSync('$_appMiddle\n$_appNew\n');
-    File('${logsDir().path}/$backgroundLogFileName')
-        .writeAsStringSync('$_bgStart\n$_bgEnd\n');
+    writeLogs(app: [_appMiddle, _appNew]);
 
     final tail = readMergedLogTail([
-      [appLog()],
+      reporting().logFiles(),
       backgroundLogFilesIn(logsDir()),
     ], maxBytes: _appNew.length + _bgEnd.length + 2);
 
     expect(tail.text, '$_appNew\n$_bgEnd\n');
     expect(tail.truncated, isTrue);
+    expect(tail.files, 3);
+    expect(tail.debugLinesSkipped, 1);
   });
 }
