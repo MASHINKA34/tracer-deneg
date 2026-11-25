@@ -30,6 +30,7 @@ import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
+import '../categories/categories_budget.dart';
 import '../month/day_sheet.dart' show spokenAmount;
 import 'category_grid.dart';
 import 'expense_comment_sheet.dart';
@@ -373,8 +374,15 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   void _openSetup({required String from}) {
-    _log.fine('categories setup from=$from → ${AppRoutes.categories}');
-    context.push(AppRoutes.categories);
+    final chosen = ref.read(newExpenseControllerProvider(widget.date)).budgetId;
+    _log.fine(
+      'categories setup from=$from → ${AppRoutes.categories}'
+      '${chosen == null ? '' : ' budgetId=$chosen of the budget chip'}',
+    );
+    context.push(
+      AppRoutes.categoriesIn(chosen),
+      extra: CategoriesSource.newExpense,
+    );
   }
 
   void _logCategories(String budgetId, AsyncValue<List<Category>> next) {

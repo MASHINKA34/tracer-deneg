@@ -16,14 +16,24 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../budgets/expense_authors.dart';
+import 'categories_budget.dart';
 import 'categories_top_bar.dart';
+import 'category_author.dart';
 
 final _log = Logger('categories');
 
 final _nav = Logger('nav');
 
 class CategoriesScreen extends ConsumerStatefulWidget {
-  const CategoriesScreen({super.key});
+  const CategoriesScreen({
+    super.key,
+    this.budgetId,
+    this.source = CategoriesSource.categories,
+  });
+
+  final String? budgetId;
+  final CategoriesSource source;
 
   @override
   ConsumerState<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -35,6 +45,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   int? _shown;
   Object? _loggedCategories;
   Object? _loggedCounts;
+  String? _openedBudget;
+  final Map<String, String> _loggedAuthors = {};
 
   @override
   void initState() {
@@ -86,6 +98,34 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     }
   }
 
+  void _logOpened(String budgetId) {
+    if (_openedBudget == budgetId) return;
+    _openedBudget = budgetId;
+    final from = widget.source.from(
+      requested: widget.budgetId,
+      budgetId: budgetId,
+    );
+    _log.fine(
+      'categories opened budgetId=$budgetId from=$from '
+      'source=${widget.source.logName}',
+    );
+  }
+
+  String? _authorText(
+    AppLocalizations l10n,
+    Category category,
+    ExpenseAuthors? authors,
+  ) {
+    if (authors == null) return null;
+    final author = categoryAuthorOf(category, authors);
+    final resolved = author?.logName ?? 'none';
+    if (_loggedAuthors[category.id] != resolved) {
+      _loggedAuthors[category.id] = resolved;
+      _log.fine('category author resolved id=${category.id} author=$resolved');
+    }
+    return author == null ? null : categoryAuthorText(l10n, author);
+  }
+
   void _back() {
     _closedBy = 'back button';
     if (context.canPop()) {
@@ -108,7 +148,10 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     _log.fine(
       'categories add tap budgetId=$budgetId → ${AppRoutes.newCategory}',
     );
-    context.push(AppRoutes.newCategory);
+    context.push(
+      AppRoutes.newCategoryIn(widget.budgetId),
+      extra: widget.source,
+    );
   }
 
   void _createFromButton(String budgetId) {
@@ -128,8 +171,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
-    final budgetValue = ref.watch(selectedBudgetIdProvider);
+    final budgetValue = ref.watch(categoriesBudgetIdProvider(widget.budgetId));
     final budgetId = budgetValue.value;
+    CategoriesBudgetName? budgetName;
     final Widget body;
     if (budgetId == null) {
       body = budgetValue.isLoading
@@ -140,6 +184,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               createLabel: l10n.categoriesCreateButton,
             );
     } else {
+      _logOpened(budgetId);
+      ref.listen(
+        budgetProvider(budgetId),
+        (previous, next) => logCategoriesBudget(budgetId, next),
+      );
+      budgetName = categoriesBudgetName(
+        l10n,
+        ref.watch(budgetProvider(budgetId)),
+      );
+      final authors = ref.watch(expenseAuthorsProvider(budgetId));
       final categories = ref.watch(categoriesProvider(budgetId));
       final countsValue = ref.watch(categoryExpenseCountsProvider(budgetId));
       if (!identical(categories, _loggedCategories)) {
@@ -181,6 +235,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     subtitle: counts == null
                         ? null
                         : l10n.categoriesExpenses(counts[category.id] ?? 0),
+                    author: _authorText(l10n, category, authors),
                     onTap: () => _open(category, i),
                   ),
             ],
@@ -203,6 +258,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 onBack: _back,
                 addLabel: l10n.categoryNewTitle,
                 onAdd: budgetId == null ? null : () => _add(budgetId),
+                subtitle: budgetName?.label,
+                spokenSubtitle: budgetName?.spoken,
               ),
             ),
             Expanded(child: body),
@@ -266,20 +323,23 @@ class _CategoryRow extends StatelessWidget {
   const _CategoryRow({
     required this.category,
     required this.subtitle,
+    this.author,
     this.onTap,
   });
 
   final Category category;
   final String? subtitle;
+  final String? author;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final text = subtitle;
+    final author = this.author;
     return Semantics(
       button: onTap != null,
-      label: text == null ? category.name : '${category.name}, $text',
+      label: [category.name, ?text, ?author].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
@@ -313,6 +373,15 @@ class _CategoryRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           text,
+                          style: AppText.caption.copyWith(
+                            color: colors.textTertiary,
+                          ),
+                        ),
+                      ],
+                      if (author != null) ...[
+                        const SizedBox(height: 2),
+                        FittingText(
+                          author,
                           style: AppText.caption.copyWith(
                             color: colors.textTertiary,
                           ),

@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/repository_errors.dart';
+import 'categories_budget.dart';
 
 final _log = Logger('categories');
 
@@ -243,7 +244,11 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
     return true;
   }
 
-  Future<CategorySave> save(Category? original, {String? budgetId}) async {
+  Future<CategorySave> save(
+    Category? original, {
+    String? budgetId,
+    CategoriesSource source = CategoriesSource.categories,
+  }) async {
     final draft = state;
     if (draft.busy) {
       _log.fine(
@@ -320,6 +325,11 @@ final class CategoryEditorController extends Notifier<CategoryDraft> {
           '${hex == null ? '' : ' colorHex=$hex'}'
           '${icon == null ? '' : ' photo bytes=${base64Length(icon)}'} '
           'in ${sw.elapsedMilliseconds}ms',
+        );
+        _log.fine(
+          'category created budgetId=${created.budgetId} '
+          'authorId=${created.authorId} source=${source.logName} '
+          'id=${created.id}',
         );
       } else {
         final colorChanged = changed.contains(CategoryField.color);

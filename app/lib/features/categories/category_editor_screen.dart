@@ -22,6 +22,7 @@ import '../../ui/theme/app_colors.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import 'categories_budget.dart';
 import 'categories_top_bar.dart';
 import 'category_color_sheet.dart';
 import 'category_editor_controller.dart';
@@ -52,9 +53,16 @@ String categoryNameErrorText(AppLocalizations l10n, ValidationError error) =>
     };
 
 class CategoryEditorScreen extends ConsumerStatefulWidget {
-  const CategoryEditorScreen({super.key, this.categoryId});
+  const CategoryEditorScreen({
+    super.key,
+    this.categoryId,
+    this.budgetId,
+    this.source = CategoriesSource.categories,
+  });
 
   final String? categoryId;
+  final String? budgetId;
+  final CategoriesSource source;
 
   @override
   ConsumerState<CategoryEditorScreen> createState() =>
@@ -180,7 +188,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
       'category editor $_target closed by $reason with nothing under it → '
       '${AppRoutes.categories}',
     );
-    context.go(AppRoutes.categories);
+    context.go(AppRoutes.categoriesIn(widget.budgetId), extra: widget.source);
   }
 
   void _handlePop(bool didPop, Object? result) {
@@ -296,7 +304,11 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
 
   Future<void> _save(Category? original, String? budgetId) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final result = await _controller.save(original, budgetId: budgetId);
+    final result = await _controller.save(
+      original,
+      budgetId: budgetId,
+      source: widget.source,
+    );
     if (!mounted) return;
     switch (result) {
       case CategorySave.saved || CategorySave.noChanges:
@@ -380,12 +392,16 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final id = _id;
+    final String? budgetId;
     final Widget body;
     if (id == null) {
-      body = _form(context, null, ref.watch(selectedBudgetIdProvider).value);
+      budgetId = ref.watch(categoriesBudgetIdProvider(widget.budgetId)).value;
+      body = _form(context, null, budgetId);
     } else {
       final deleting = _deleting;
-      switch (ref.watch(categoryProvider(id))) {
+      final value = ref.watch(categoryProvider(id));
+      budgetId = deleting?.budgetId ?? value.value?.budgetId;
+      switch (value) {
         case _ when deleting != null:
           body = _form(context, deleting, deleting.budgetId);
         case AsyncError():
@@ -414,6 +430,7 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
           body = const SizedBox.shrink();
       }
     }
+    final budgetName = _budgetName(l10n, budgetId);
     return PopScope<Object?>(
       onPopInvokedWithResult: _handlePop,
       child: Scaffold(
@@ -426,6 +443,8 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
               child: CategoriesTopBar(
                 title: id == null ? l10n.categoryNewTitle : l10n.categoryTitle,
                 onBack: () => _leave('back button'),
+                subtitle: budgetName?.label,
+                spokenSubtitle: budgetName?.spoken,
               ),
             ),
             Expanded(child: body),
@@ -433,6 +452,15 @@ class _CategoryEditorScreenState extends ConsumerState<CategoryEditorScreen> {
         ),
       ),
     );
+  }
+
+  CategoriesBudgetName? _budgetName(AppLocalizations l10n, String? budgetId) {
+    if (budgetId == null) return null;
+    ref.listen(
+      budgetProvider(budgetId),
+      (previous, next) => logCategoriesBudget(budgetId, next),
+    );
+    return categoriesBudgetName(l10n, ref.watch(budgetProvider(budgetId)));
   }
 
   Widget _form(BuildContext context, Category? original, String? budgetId) {

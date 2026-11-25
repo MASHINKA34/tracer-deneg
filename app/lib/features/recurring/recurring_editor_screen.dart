@@ -20,6 +20,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../categories/categories_budget.dart';
 import '../categories/categories_top_bar.dart';
 import '../expense/category_grid.dart';
 import '../expense/edit_expense_screen.dart' show expenseLongDate;
@@ -247,7 +248,10 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
     if (_controller.setAmount(chosen)) _amount.text = chosen.format();
   }
 
-  Future<void> _editCategory(List<Category> categories) async {
+  Future<void> _editCategory(
+    List<Category> categories,
+    String? budgetId,
+  ) async {
     FocusManager.instance.primaryFocus?.unfocus();
     _log.fine(
       'recurring edit $_target category tap → sheet with '
@@ -264,9 +268,12 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
       case SetupCategories():
         _log.fine(
           'categories setup from=recurring editor sheet → '
-          '${AppRoutes.categories}',
+          '${AppRoutes.categories} budgetId=${budgetId ?? '-'}',
         );
-        context.push(AppRoutes.categories);
+        context.push(
+          AppRoutes.categoriesIn(budgetId),
+          extra: CategoriesSource.recurring,
+        );
       case null:
         _log.fine(
           'recurring edit $_target categories sheet closed without choice',
@@ -535,7 +542,7 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
                     badge: category,
                     minHeight: CategoryBadge.size,
                     padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-                    onTap: () => _editCategory(pickable),
+                    onTap: () => _editCategory(pickable, budgetId),
                   ),
                   _FieldRow(
                     label: l10n.recurringEditorDay,

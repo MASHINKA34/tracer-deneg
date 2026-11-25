@@ -24,6 +24,7 @@ import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
 import '../budgets/expense_authors.dart';
+import '../categories/categories_budget.dart';
 import '../month/day_sheet.dart' show expenseCategory, spokenAmount;
 import 'category_grid.dart';
 import 'edit_expense_controller.dart';
@@ -208,7 +209,7 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
     _controller.setAmount(chosen);
   }
 
-  Future<void> _editCategory(List<Category> categories) async {
+  Future<void> _editCategory(List<Category> categories, String budgetId) async {
     _log.fine(
       'expense edit id=$_id category tap → sheet with '
       '${categories.length} categories',
@@ -223,9 +224,13 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         _controller.setCategory(category.id);
       case SetupCategories():
         _log.fine(
-          'categories setup from=edit expense sheet → ${AppRoutes.categories}',
+          'categories setup from=edit expense sheet → ${AppRoutes.categories} '
+          'budgetId=$budgetId',
         );
-        context.push(AppRoutes.categories);
+        context.push(
+          AppRoutes.categoriesIn(budgetId),
+          extra: CategoriesSource.editExpense,
+        );
       case null:
         _log.fine(
           'expense edit id=$_id categories sheet closed without choice',
@@ -464,7 +469,7 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                     value: category?.name ?? '',
                     badge: category,
                     padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
-                    onTap: () => _editCategory(categories),
+                    onTap: () => _editCategory(categories, budgetId),
                   ),
                   _FieldRow(
                     label: l10n.expenseEditDate,

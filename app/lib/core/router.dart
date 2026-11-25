@@ -11,6 +11,7 @@ import '../features/auth/register_screen.dart';
 import '../features/budgets/budget_screen.dart';
 import '../features/budgets/join_budget_screen.dart';
 import '../features/budgets/new_budget_screen.dart';
+import '../features/categories/categories_budget.dart';
 import '../features/categories/categories_screen.dart';
 import '../features/categories/category_editor_screen.dart';
 import '../features/categories/category_photo_screen.dart';
@@ -104,6 +105,8 @@ abstract final class AppRoutes {
 
   static const String dateParameter = 'date';
 
+  static const String budgetIdParameter = 'budgetId';
+
   static const String categoryParameter = 'category';
   static const String fromParameter = 'from';
   static const String toParameter = 'to';
@@ -117,6 +120,24 @@ abstract final class AppRoutes {
 
   static String categoryOf(String id) =>
       '/categories/${Uri.encodeComponent(id)}';
+
+  static String categoriesIn(String? budgetId) =>
+      _inBudget(categories, budgetId);
+
+  static String newCategoryIn(String? budgetId) =>
+      _inBudget(newCategory, budgetId);
+
+  static String _inBudget(String path, String? budgetId) => budgetId == null
+      ? path
+      : Uri(
+          path: path,
+          queryParameters: {budgetIdParameter: budgetId},
+        ).toString();
+
+  static String? budgetIdIn(Uri uri) {
+    final budgetId = uri.queryParameters[budgetIdParameter];
+    return budgetId == null || budgetId.isEmpty ? null : budgetId;
+  }
 
   static String budgetOf(String id) => '/budgets/${Uri.encodeComponent(id)}';
 
@@ -365,14 +386,23 @@ GoRouter buildRouter({
         path: AppRoutes.categories,
         name: AppRoutes.categoriesName,
         parentNavigatorKey: rootKey,
-        builder: (context, state) => const AppFrame(child: CategoriesScreen()),
+        builder: (context, state) => AppFrame(
+          child: CategoriesScreen(
+            budgetId: AppRoutes.budgetIdIn(state.uri),
+            source: CategoriesSource.ofExtra(state.extra),
+          ),
+        ),
         routes: [
           GoRoute(
             path: 'new',
             name: AppRoutes.newCategoryName,
             parentNavigatorKey: rootKey,
-            builder: (context, state) =>
-                const AppFrame(child: CategoryEditorScreen()),
+            builder: (context, state) => AppFrame(
+              child: CategoryEditorScreen(
+                budgetId: AppRoutes.budgetIdIn(state.uri),
+                source: CategoriesSource.ofExtra(state.extra),
+              ),
+            ),
           ),
           GoRoute(
             path: 'photo',

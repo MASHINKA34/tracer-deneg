@@ -14,18 +14,27 @@ class CategoriesTopBar extends StatelessWidget {
     required this.onBack,
     this.addLabel,
     this.onAdd,
+    this.subtitle,
+    this.spokenSubtitle,
   });
 
   final String title;
   final VoidCallback onBack;
   final String? addLabel;
   final VoidCallback? onAdd;
+  final String? subtitle;
+  final String? spokenSubtitle;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final label = addLabel;
+    final subtitle = this.subtitle;
+    final titleText = FittingText(
+      title,
+      style: AppText.titleM.copyWith(color: colors.textPrimary),
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
@@ -54,13 +63,26 @@ class CategoriesTopBar extends StatelessWidget {
             ),
             const SizedBox(width: 2),
             Expanded(
-              child: Semantics(
-                header: true,
-                child: FittingText(
-                  title,
-                  style: AppText.titleM.copyWith(color: colors.textPrimary),
-                ),
-              ),
+              child: subtitle == null
+                  ? Semantics(header: true, child: titleText)
+                  : Semantics(
+                      header: true,
+                      label: '$title, ${spokenSubtitle ?? subtitle}',
+                      excludeSemantics: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          titleText,
+                          FittingText(
+                            subtitle,
+                            style: AppText.caption.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
             if (label != null)
               Semantics(
