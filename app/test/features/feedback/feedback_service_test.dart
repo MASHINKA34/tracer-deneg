@@ -223,7 +223,7 @@ void main() {
 
   test('текст: пробелы по краям и NUL убраны, 1000 символов не обрезаются', () {
     final nul = String.fromCharCode(0);
-    expect(feedbackText('  а${nul}б \n'), 'аб');
+    expect(feedbackText('  а$nul б \n'), 'а б');
     expect(feedbackText('я' * 1000), 'я' * 1000);
   });
 
