@@ -155,7 +155,7 @@ final class _Setup {
 void main() {
   testUnmounting('«Новая трата»: чип «Семья» при личном текущем - «Настроить» '
       'над сеткой и в шторке «Все» открывает категории «Семьи», созданная '
-      'там видна в сетке и у «Семьи», а не у личного', (tester) async {
+      'там видна в сетке и у «Семьи», у личного - её копия', (tester) async {
     final s = await _Setup.start(tester);
     await s.h.tapPlus();
     await s.tap(inNewExpense(find.widgetWithText(AppChip, 'Личный')));
@@ -173,7 +173,9 @@ void main() {
     s.expectFamilyList();
     final created = (await s.named('Дача', familyId))!;
     expect(created.authorId, isNotNull);
-    expect(await s.named('Дача', s.fixture.personalId), isNull);
+    final copy = (await s.named('Дача', s.fixture.personalId))!;
+    expect(copy.id, isNot(created.id));
+    expect(copy.authorId, created.authorId);
     expect(s.logs('categories', 'category created budgetId'), [
       'FINE category created budgetId=$familyId '
           'authorId=${created.authorId} source=new_expense id=${created.id}',

@@ -4,6 +4,8 @@ import 'package:shared/shared.dart';
 
 import '../current_user.dart';
 import '../db/app_database.dart';
+import '../db/redact_db_error.dart';
+import 'category_copy.dart';
 import 'outbox_queue.dart';
 import 'records.dart';
 import 'repository_errors.dart';
@@ -55,7 +57,66 @@ abstract interface class CategoriesRepository {
 
   Future<CategoryDeletion> delete(String id);
 
+  Future<CategoryCopyResult> saveToSelf(String id);
+
+  Future<CategoryCopyResult> addToBudget(String id, {required String budgetId});
+
   Future<void> applyFromServer(Iterable<Category> categories);
+}
+
+final class _CopyWrite {
+  const _CopyWrite(
+    this.result, {
+    required this.source,
+    required this.to,
+    required this.reason,
+    this.outboxId,
+  });
+
+  final CategoryCopyResult result;
+  final Category source;
+  final String? to;
+  final CategoryCopyReason reason;
+  final int? outboxId;
+
+  String get details => switch (result) {
+    CategoryCopied(:final category) =>
+      'copy=${category.id} budget=${category.budgetId} '
+          'author=${category.authorId} order=${category.sortOrder} '
+          'outbox=upsert#$outboxId',
+    CategoryCopySkipped(reason: final skip) =>
+      'skipped=${skip.name} budget=${to ?? '-'}',
+  };
+
+  String get createDetails => switch (result) {
+    CategoryCopied(:final category) =>
+      'copy=${category.id} copyBudget=${category.budgetId} '
+          'copyOrder=${category.sortOrder} copyOutbox=upsert#$outboxId',
+    CategoryCopySkipped(reason: final skip) =>
+      'copySkipped=${skip.name} copyBudget=${to ?? '-'}',
+  };
+
+  void log() {
+    switch (result) {
+      case CategoryCopied(:final category):
+        _log.info(
+          'category copied from=${source.budgetId} to=${category.budgetId} '
+          'reason=${reason.name} id=${category.id}',
+        );
+      case CategoryCopySkipped(reason: final skip):
+        final line =
+            'copy skipped reason=${skip.name} from=${source.budgetId} '
+            'to=${to ?? '-'} for=${reason.name} id=${source.id}';
+        if (skip == CategoryCopySkip.noPersonalBudget) {
+          _log.warning(
+            '$line: no personal budget of this user on the phone yet (comes '
+            'with the first pull)',
+          );
+        } else {
+          _log.fine(line);
+        }
+    }
+  }
 }
 
 final class DriftCategoriesRepository implements CategoriesRepository {
@@ -135,6 +196,121 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     }
   }
 
+  Future<Budget?> _liveBudget(String budgetId) async {
+    final row =
+        await (_db.select(_db.budgets)
+              ..where((b) => b.id.equals(budgetId) & b.deletedAt.isNull()))
+            .getSingleOrNull();
+    return row == null ? null : budgetFromRow(row);
+  }
+
+  Future<String?> _personalBudgetId(String userId) async {
+    final row =
+        await (_db.select(_db.budgets)
+              ..where(
+                (b) =>
+                    b.kind.equalsValue(BudgetKind.personal) &
+                    b.ownerId.equals(userId) &
+                    b.deletedAt.isNull(),
+              )
+              ..orderBy([
+                (b) => OrderingTerm.asc(b.createdAt),
+                (b) => OrderingTerm.asc(b.id),
+              ])
+              ..limit(1))
+            .getSingleOrNull();
+    return row?.id;
+  }
+
+  Future<List<Category>> _allOf(String budgetId) async {
+    final rows = await (_db.select(
+      _db.categories,
+    )..where((t) => t.budgetId.equals(budgetId))).get();
+    return [for (final r in rows) categoryFromRow(r)];
+  }
+
+  Future<_CopyWrite> _writeCopy(
+    Category source, {
+    required String? to,
+    required CategoryCopyReason reason,
+    required EditContext context,
+  }) async {
+    _CopyWrite skipped(CategoryCopySkip skip) => _CopyWrite(
+      CategoryCopySkipped(skip),
+      source: source,
+      to: to,
+      reason: reason,
+    );
+    if (source.isSystem || source.isPreset) {
+      return skipped(CategoryCopySkip.preset);
+    }
+    if (to == null) return skipped(CategoryCopySkip.noPersonalBudget);
+    final existing = await _allOf(to);
+    if (hasCategoryNamed(existing, source.name)) {
+      return skipped(CategoryCopySkip.duplicateName);
+    }
+    final copy = Category(
+      id: newId(),
+      budgetId: to,
+      name: source.name,
+      emoji: source.emoji,
+      color: source.color,
+      sortOrder: nextCategorySortOrder(existing),
+      isSystem: false,
+      updatedAt: context.now,
+      updatedBy: context.userId,
+      colorHex: source.colorHex,
+      icon: source.icon,
+      authorId: context.userId,
+    );
+    _validate(copy);
+    await _db.into(_db.categories).insert(categoryToRow(copy));
+    final outboxId = await _outbox.enqueueUpsert(copy);
+    return _CopyWrite(
+      CategoryCopied(copy),
+      source: source,
+      to: to,
+      reason: reason,
+      outboxId: outboxId,
+    );
+  }
+
+  Future<_CopyWrite?> _copyCreated(
+    Category created,
+    EditContext context,
+  ) async {
+    const reason = CategoryCopyReason.autoCreate;
+    String? to;
+    try {
+      final budget = await _liveBudget(created.budgetId);
+      if (budget == null) {
+        _log.fine(
+          'category create id=${created.id}: budgetId=${created.budgetId} is '
+          'not on this phone → no personal copy',
+        );
+        return null;
+      }
+      if (budget.kind != BudgetKind.shared) return null;
+      to = await _personalBudgetId(context.userId);
+      return await _writeCopy(
+        created,
+        to: to,
+        reason: reason,
+        context: context,
+      );
+    } catch (e, st) {
+      final error = redactDbError(e);
+      _log.severe(
+        'category copy failed from=${created.budgetId} to=${to ?? '-'} '
+        'reason=${reason.name} id=${created.id}, the new category is rolled '
+        'back too: ${describeError(error)}',
+        error,
+        st,
+      );
+      rethrow;
+    }
+  }
+
   void _validate(Category c) {
     checkValid(validateCategoryName(c.name), entity: _entity, id: c.id);
     checkValid(validateEmoji(c.emoji), entity: _entity, id: c.id);
@@ -150,16 +326,18 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     required CategoryColor color,
     String? colorHex,
     String? icon,
-  }) {
+  }) async {
     final id = newId();
     late int outboxId;
-    return _writer.edit(
+    _CopyWrite? copy;
+    final created = await _writer.edit(
       _entity,
       'create',
       id: id,
       describe: (c) =>
           'budget=${c.budgetId} author=${c.authorId} order=${c.sortOrder} '
-          'outbox=upsert#$outboxId',
+          'outbox=upsert#$outboxId'
+          '${copy == null ? '' : ' ${copy!.createDetails}'}',
       body: (c) async {
         final draft = Category(
           id: id,
@@ -176,19 +354,17 @@ final class DriftCategoriesRepository implements CategoriesRepository {
           authorId: c.userId,
         );
         _validate(draft);
-        final existing = await (_db.select(
-          _db.categories,
-        )..where((t) => t.budgetId.equals(budgetId))).get();
         final category = draft.copyWith(
-          sortOrder: nextCategorySortOrder([
-            for (final r in existing) categoryFromRow(r),
-          ]),
+          sortOrder: nextCategorySortOrder(await _allOf(budgetId)),
         );
         await _db.into(_db.categories).insert(categoryToRow(category));
         outboxId = await _outbox.enqueueUpsert(category);
+        copy = await _copyCreated(category, c);
         return category;
       },
     );
+    copy?.log();
+    return created;
   }
 
   @override
@@ -302,6 +478,58 @@ final class DriftCategoriesRepository implements CategoriesRepository {
       );
     },
   );
+
+  @override
+  Future<CategoryCopyResult> saveToSelf(String id) => _copy(
+    id,
+    reason: CategoryCopyReason.saveToSelf,
+    target: (context) => _personalBudgetId(context.userId),
+  );
+
+  @override
+  Future<CategoryCopyResult> addToBudget(
+    String id, {
+    required String budgetId,
+  }) => _copy(
+    id,
+    reason: CategoryCopyReason.addToBudget,
+    target: (context) async {
+      final budget = await _liveBudget(budgetId);
+      if (budget?.kind != BudgetKind.shared) {
+        throw RepositoryException(
+          RepositoryFailure.notFound,
+          entity: 'budget',
+          id: budgetId,
+        );
+      }
+      return budgetId;
+    },
+  );
+
+  Future<CategoryCopyResult> _copy(
+    String id, {
+    required CategoryCopyReason reason,
+    required Future<String?> Function(EditContext context) target,
+  }) async {
+    final write = await _writer.edit(
+      _entity,
+      'copy',
+      id: id,
+      describe: (w) =>
+          'from=${w.source.budgetId} reason=${w.reason.name} ${w.details}',
+      body: (c) async {
+        final source = await _live(id);
+        return _writeCopy(
+          source,
+          to: await target(c),
+          reason: reason,
+          context: c,
+        );
+      },
+    );
+    write.log();
+    return write.result;
+  }
 
   @override
   Future<void> applyFromServer(Iterable<Category> categories) {

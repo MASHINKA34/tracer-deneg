@@ -129,6 +129,8 @@ void main() {
         emoji: '🌻',
         color: CategoryColor.green,
       );
+      final copy = (await h.categories.watchByBudget(personal.id).first)
+          .singleWhere((c) => c.name == 'Дача');
       await h.budgets.update(shared.id, name: 'Семья');
       final personalExpense = await h.expenses.create(
         budgetId: personal.id,
@@ -161,7 +163,8 @@ void main() {
       expect(await h.members.watchByBudget(shared.id).first, isEmpty);
       expect(await h.members.watchByBudget(personal.id).first, hasLength(1));
       final rows = await h.outboxRows();
-      expect(rows.map((r) => r.entityId), [personalExpense.id]);
+      expect(rows.map((r) => r.entityId), [copy.id, personalExpense.id]);
+      expect(await h.categories.watchById(copy.id).first, copy);
 
       expect(
         h.repoLogs(Level.INFO).map((r) => r.message),
