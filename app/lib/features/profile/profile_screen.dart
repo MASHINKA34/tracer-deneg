@@ -28,6 +28,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../auth/sign_out_service.dart';
+import '../budgets/own_avatar_color.dart';
 import '../categories/category_photo_screen.dart';
 import '../categories/category_photo_sheet.dart';
 import '../expense/expense_snackbar_layer.dart';
@@ -405,6 +406,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? null
         : ref.watch(categoriesProvider(selectedId)).value;
     final self = user == null ? null : profiles.value?[user.userId];
+    final ownColor = user == null
+        ? CategoryColor.blue
+        : ref.watch(ownAvatarColorProvider);
     final known = profiles.value ?? const <String, MemberProfile>{};
     final avatarProfiles = user == null || self != null
         ? known
@@ -443,7 +447,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ProfileAccountCard(
                         name: self?.displayName ?? user.displayName,
                         login: user.login,
-                        color: self?.avatarColor ?? CategoryColor.blue,
+                        color: ownColor,
                         lastSyncAt: ref.watch(lastSyncAtProvider).value,
                         image: ref
                             .watch(avatarImageCacheProvider)
@@ -453,7 +457,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             .reportBroken(user.userId, error),
                         onChangePhoto: () => _changePhoto(
                           name: self?.displayName ?? user.displayName,
-                          color: self?.avatarColor ?? CategoryColor.blue,
+                          color: ownColor,
                         ),
                       ),
                       const SizedBox(height: 12),

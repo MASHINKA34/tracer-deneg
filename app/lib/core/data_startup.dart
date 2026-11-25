@@ -14,6 +14,7 @@ import '../data/db/redact_db_error.dart';
 import '../data/dev_seed.dart';
 import '../data/holiday_settings.dart';
 import '../data/providers.dart';
+import '../data/repositories/members_repository.dart';
 import '../data/repositories/prefs_repository.dart';
 import '../data/session/secure_values.dart';
 import '../data/session/session.dart';
@@ -21,6 +22,7 @@ import '../data/session/session_providers.dart';
 import '../data/session/session_state.dart';
 import '../data/session/session_store.dart';
 import '../data/sync/background_sync.dart';
+import '../features/budgets/own_avatar_color.dart';
 import '../features/holidays/holiday_banner_controller.dart';
 import '../features/profile/theme_mode.dart';
 import '../features/reminders/reminder_settings.dart';
@@ -70,6 +72,7 @@ final class DataReady extends DataStartup {
     this.reminders = ReminderSettings.standard,
     this.appUpdate = StoredAppUpdate.empty,
     this.avatar,
+    this.ownAvatarColor,
   });
 
   final AppDatabase db;
@@ -82,6 +85,7 @@ final class DataReady extends DataStartup {
   final ReminderSettings reminders;
   final StoredAppUpdate appUpdate;
   final CachedAvatar? avatar;
+  final StartupOwnAvatarColor? ownAvatarColor;
 
   bool get devSeedDemo =>
       seed.status == DevSeedStatus.seeded ||
@@ -163,6 +167,11 @@ Future<DataStartup> startData({
     DriftPrefsRepository(db),
     userId: session?.user.userId,
   );
+  final ownAvatarColor = await loadOwnAvatarColor(
+    DriftMembersRepository(db),
+    DriftPrefsRepository(db),
+    userId: session?.user.userId,
+  );
   return DataReady(
     db,
     result,
@@ -174,6 +183,7 @@ Future<DataStartup> startData({
     reminders: reminders,
     appUpdate: appUpdate,
     avatar: avatar,
+    ownAvatarColor: ownAvatarColor,
   );
 }
 
@@ -273,6 +283,7 @@ Widget appRoot(
     :final reminders,
     :final appUpdate,
     :final avatar,
+    :final ownAvatarColor,
   ) =>
     ProviderScope(
       overrides: [
@@ -293,6 +304,8 @@ Widget appRoot(
           startupHolidaySettingsProvider.overrideWithValue(holidaySettings),
         if (avatar != null)
           startupAccountAvatarProvider.overrideWithValue(avatar),
+        if (ownAvatarColor != null)
+          startupOwnAvatarColorProvider.overrideWithValue(ownAvatarColor),
         if (hiddenHolidayBanners.isNotEmpty)
           startupHiddenHolidayBannersProvider.overrideWithValue(
             hiddenHolidayBanners,

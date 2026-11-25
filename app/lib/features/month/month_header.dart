@@ -26,6 +26,7 @@ import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
+import '../budgets/own_avatar_color.dart';
 import 'sync_status_popover.dart';
 
 final _log = Logger('month');
@@ -51,7 +52,7 @@ final headerAvatarProvider = Provider.autoDispose<HeaderAvatar?>((ref) {
     return null;
   }
   final self = ref.watch(memberProfilesProvider).value?[user.userId];
-  final color = self?.avatarColor ?? CategoryColor.blue;
+  final color = ref.watch(ownAvatarColorProvider);
   final image = ref
       .watch(avatarImageCacheProvider)
       .bytesOf(user.userId, ref.watch(ownAvatarProvider));

@@ -8,8 +8,14 @@ import 'records.dart';
 
 final _log = Logger('repo');
 
+typedef OwnMember = ({String budgetId, BudgetKind kind, CategoryColor color});
+
 abstract interface class MembersRepository {
   Stream<List<BudgetMember>> watchByBudget(String budgetId);
+
+  Stream<List<OwnMember>> watchOwn(String userId);
+
+  Future<List<OwnMember>> loadOwn(String userId);
 
   Stream<List<MemberProfile>> watchProfiles();
 
@@ -54,6 +60,43 @@ final class DriftMembersRepository implements MembersRepository {
         .watch()
         .map((rows) => [for (final r in rows) memberFromRow(r)]),
   );
+
+  Selectable<OwnMember> _own(String userId) {
+    final members = _db.budgetMembers;
+    final budgets = _db.budgets;
+    final query =
+        _db.select(members).join([
+            innerJoin(budgets, budgets.id.equalsExp(members.budgetId)),
+          ])
+          ..where(
+            members.userId.equals(userId) &
+                members.leftAt.isNull() &
+                members.deletedAt.isNull() &
+                budgets.deletedAt.isNull() &
+                (budgets.kind.equalsValue(BudgetKind.personal).not() |
+                    budgets.ownerId.equals(userId)),
+          )
+          ..orderBy([
+            OrderingTerm.asc(budgets.kind),
+            OrderingTerm.asc(budgets.createdAt),
+            OrderingTerm.asc(budgets.id),
+          ]);
+    return query.map((row) {
+      final member = row.readTable(members);
+      return (
+        budgetId: member.budgetId,
+        kind: row.readTable(budgets).kind,
+        color: member.avatarColor,
+      );
+    });
+  }
+
+  @override
+  Stream<List<OwnMember>> watchOwn(String userId) =>
+      _watch('own member', 'user=$userId', _own(userId).watch());
+
+  @override
+  Future<List<OwnMember>> loadOwn(String userId) => _own(userId).get();
 
   @override
   Stream<List<MemberProfile>> watchProfiles() => _watch(
