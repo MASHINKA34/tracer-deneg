@@ -413,6 +413,31 @@ void main() {
     expect(errors.single, contains('september totals unavailable'));
   });
 
+  testWidgets('пустой текущий месяц листается и с пустого места у края '
+      'экрана, а не только с текста: страница во всю ширину', (tester) async {
+    final h = await _start(
+      tester,
+      (db) => seedStatsBudget(db, [(LocalDate(2026, 9, 3), 'Дом', 4500)]),
+    );
+    expect(_inStats(find.text('В октябре трат нет')), findsOneWidget);
+    final page = tester.getRect(_page(_october));
+    final icon = tester.getRect(_inStats(find.text('В октябре трат нет')));
+    expect(page.left, 12);
+    expect(page.right, 348);
+
+    final gesture = await tester.startGesture(Offset(20, icon.top - 20));
+    await gesture.moveBy(const Offset(200, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(_chip('Сентябрь 2026'), findsOneWidget);
+    expect(_inStats(find.text('Всего за сентябрь')), findsOneWidget);
+    expect(_swipeLines(h), [
+      'stats month swipe settled from=2026-10 to=2026-09 dx=200 velocity=0',
+    ]);
+  });
+
   testWidgets('прокрутка списка категорий вверх с небольшим уходом вбок не '
       'листает месяц', (tester) async {
     final h = await _start(tester, seedMockupOctober);

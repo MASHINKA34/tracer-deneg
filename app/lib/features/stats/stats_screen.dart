@@ -463,6 +463,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         onSwiped: _onYearSwiped,
         name: 'stats-year',
         log: _yearPagerLog,
+        behavior: HitTestBehavior.opaque,
         page: (shown) => _YearStatsPage(
           year: shown,
           onMonthTap: _openMonth,
@@ -488,6 +489,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         onSwiped: _onMonthSwiped,
         name: 'stats-month',
         log: _monthPagerLog,
+        behavior: HitTestBehavior.opaque,
         page: (shown) =>
             _MonthStatsPage(month: shown, onCategoryTap: _openCategory),
       );
@@ -783,6 +785,10 @@ class _MonthStatsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    return SizedBox(width: double.infinity, child: _page(l10n, ref));
+  }
+
+  Widget _page(AppLocalizations l10n, WidgetRef ref) {
     switch (ref.watch(statsMonthProvider(month))) {
       case AsyncData(value: final stats) when stats.isEmpty:
         return _Empty(
@@ -820,6 +826,10 @@ class _YearStatsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    return SizedBox(width: double.infinity, child: _page(l10n, ref));
+  }
+
+  Widget _page(AppLocalizations l10n, WidgetRef ref) {
     final today = ref.watch(clockProvider).today();
     switch (ref.watch(statsYearProvider(year))) {
       case AsyncData(value: final stats) when stats.isEmpty:
