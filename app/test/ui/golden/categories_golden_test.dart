@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:milionchik/core/router.dart';
 import 'package:milionchik/features/categories/category_photo_codec.dart';
 import 'package:milionchik/l10n/app_localizations.dart';
@@ -9,7 +10,10 @@ import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
 import 'package:shared/shared.dart';
 
+import '../../features/budgets/expense_authors_fixture.dart'
+    show pumpAuthorsApp;
 import '../../features/categories/categories_fixture.dart';
+import '../../features/categories/category_author_fixture.dart';
 import '../../features/categories/photo_fixture.dart' show landscapeJpeg;
 import '../../support/app_scope.dart';
 import '../../support/golden.dart';
@@ -84,6 +88,12 @@ Future<void> _scrollToEnd(WidgetTester tester) async {
   await settleAssets(tester);
 }
 
+Future<void> _scrollTo(WidgetTester tester, String text) async {
+  await Scrollable.ensureVisible(tester.element(find.text(text)));
+  await tester.pumpAndSettle();
+  await settleAssets(tester);
+}
+
 Future<void> _openDeleteDialog(WidgetTester tester) async {
   final delete = find.widgetWithText(AppButton, 'Удалить категорию');
   await tester.ensureVisible(delete);
@@ -139,6 +149,8 @@ Future<String> _cafePhoto(CategoriesFixture f, Category cafe) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('ru'));
+
   for (final brightness in Brightness.values) {
     for (final width in const [360.0, 320.0]) {
       for (final scale in const [1.0, 2.0]) {
@@ -185,6 +197,24 @@ void main() {
           await _openDeleteDialog(tester);
 
           await expectGolden(tester, 'categories', 'delete_$name');
+        });
+
+        testWidgets('«Категории» общего бюджета $name: «Создал: Дима», «ты» и '
+            'удалённый участник, имя бюджета в шапке', (tester) async {
+          final db = openTestDatabase();
+          await tester.runAsync(() => seedCategoryAuthors(db));
+          debugDisableShadows = false;
+          await pumpAuthorsApp(
+            tester,
+            db,
+            location: AppRoutes.categories,
+            brightness: brightness,
+            width: width,
+            scale: scale,
+          );
+          await _scrollTo(tester, 'Такси');
+
+          await expectGolden(tester, 'categories', 'shared_$name');
         });
 
         if (scale != 1) {
