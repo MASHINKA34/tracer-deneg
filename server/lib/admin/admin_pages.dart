@@ -52,6 +52,7 @@ const String adminCss =
     'background:var(--surface-2);border-radius:12px;'
     'font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;'
     'white-space:pre-wrap;overflow-wrap:anywhere}'
+    'pre+p{margin-top:8px}'
     '.shots{display:flex;flex-wrap:wrap;gap:12px}'
     '.shots a{display:block;flex:0 1 160px;min-width:88px}'
     '.shots img{display:block;width:100%;height:auto;'

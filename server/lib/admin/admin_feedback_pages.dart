@@ -79,7 +79,9 @@ String _row(FeedbackListRow row) =>
     '<span>${escapeHtml(row.deviceModel ?? 'модель неизвестна')}</span>'
     '<span>${escapeHtml(row.appVersion)}</span>'
     '<span>скриншотов: ${row.images}</span>${_status(row.closed)}</p>\n'
-    '<p class="snippet">${escapeHtml(row.snippet)}${row.cut ? '…' : ''}</p>\n'
+    '<p class="snippet">'
+    '${escapeHtml(row.cut ? row.snippet.trimRight() : row.snippet)}'
+    '${row.cut ? '…' : ''}</p>\n'
     '</a></li>\n';
 
 String _pager(AdminListPage<FeedbackListRow> page, FeedbackFilter filter) {

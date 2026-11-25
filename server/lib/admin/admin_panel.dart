@@ -10,6 +10,7 @@ import '../db/database.dart';
 import '../limits/sliding_window.dart';
 import '../limits/trusted_proxies.dart';
 import 'admin_auth.dart';
+import 'admin_errors_routes.dart';
 import 'admin_feedback_routes.dart';
 import 'admin_http.dart';
 import 'admin_log_store.dart';
@@ -65,6 +66,7 @@ class AdminPanel {
       ..post(adminLogoutPath, action(_logout))
       ..post(adminLogoutAllPath, action(_logoutAll));
     AdminFeedbackRoutes(this).addRoutes(router);
+    AdminErrorsRoutes(this).addRoutes(router);
   }
 
   Handler _public(Handler handler) =>
@@ -93,6 +95,7 @@ class AdminPanel {
     final path = request.requestedUri.path;
     final origin = checkOrigin(request, settings);
     if (!origin.ok) return _originRejected(request, origin, ip);
+    _log.fine('admin origin check passed: ${origin.reason}');
     final raw = cookieValue(request, settings.cookieName);
     final session = await _sessionOf(raw, ip, path);
     if (session == null) return _toLogin(raw, status: 303);
@@ -204,6 +207,7 @@ class AdminPanel {
     final ip = clientIp(request, trustedProxies);
     final origin = checkOrigin(request, settings);
     if (!origin.ok) return _originRejected(request, origin, ip);
+    _log.fine('admin origin check passed: ${origin.reason}');
 
     final locked = auth.lockedFor(ip);
     if (locked != null) return _locked(locked, ip);
