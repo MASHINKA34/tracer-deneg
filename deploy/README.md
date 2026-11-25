@@ -339,7 +339,7 @@ curl.exe -sSI https://<домен>/api/v1/health
 - `http://` - `HTTP/1.1 308 Permanent Redirect` и `Location: https://<домен>/api/v1/health`;
 - в заголовках HTTPS-ответа `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Request-Id: …`, заголовка `Server` нет;
 - в логе Caddy `certificate obtained successfully {"identifier": "<домен>", …}` (на VPS издатель - Let's Encrypt; локально проверялось только с `"issuer": "local"`);
-- в браузере открываются `https://<домен>/privacy` и `https://<домен>/delete-account`, любой другой путь - 404.
+- в браузере открываются `https://<домен>/privacy` и `https://<домен>/delete-account`, любой другой путь - 404 (`/admin` - тоже, пока не настроена админ-панель, раздел «Админ-панель» в конце).
 
 ## 12. Бэкапы и восстановление
 
@@ -528,7 +528,7 @@ docker compose logs --since 24h server | grep 'client error received'
 2026-10-25T17:58:16.733+00:00 WARN  [client-errors] client error received id=511df2dd-0714-4f74-8ad3-39de5bd02923 kind=error appVersion=1.0.0+4001 androidSdk=36 userId=none auth=none size=204 messageBytes=37 messageHash=e0ab5c42324b stackBytes=35 logsBytes=0 in 4ms rid=9a783620d81b784a
 ```
 
-Список отчётов - `server/bin/admin.dart errors`. В образе сервера Dart нет, поэтому команда запускается во временном контейнере Dart: первый раз скачать зависимости (нужен интернет), потом запуск в сети `milionchik_backend`, где доступна база. Из `/opt/milionchik`:
+Отчёты целиком видны в админ-панели, раздел «Падения» (раздел «Админ-панель» в конце). Список отчётов в консоли - `server/bin/admin.dart errors`. В образе сервера Dart нет, поэтому команда запускается во временном контейнере Dart: первый раз скачать зависимости (нужен интернет), потом запуск в сети `milionchik_backend`, где доступна база. Из `/opt/milionchik`:
 
 ```bash
 cd /opt/milionchik
@@ -657,3 +657,105 @@ curl -fsS https://<домен>/api/v1/app/version
 ```
 
 В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com …`, в ответе - новые `latestVersionCode` и `latestVersionName`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.
+
+## Админ-панель
+
+`https://<домен>/admin` - страницы того же сервера для создателя приложения: «Обращения» (что люди прислали кнопкой «Отправить логи разработчику»: текст, скриншоты, журнал; заметка для себя, закрыть, удалить, скачать журнал) и «Падения» (отчёты `client_errors` целиком, старые «Отправить логи» из версий до 1.1 - с пометкой). Вход - отдельный пароль админа и 6 цифр из приложения-аутентификатора (TOTP), аккаунты Милиончика тут не участвуют. Без настроек `/admin` отвечает 404, как любой неизвестный путь.
+
+### Настройка (один раз)
+
+1. Поставить на телефон приложение-аутентификатор с TOTP: Aegis, 2FAS, Google Authenticator или другое.
+2. Сгенерировать значения командой `admin.dart setup`. Она спросит пароль админа два раза (ввод скрыт, не короче 12 символов; лучше латиница, цифры и знаки - консоль может передать кириллицу не в той кодировке, что браузер), ничего не сохраняет и базу не трогает; каждый запуск даёт новые секреты. На своём компьютере, из корня репозитория:
+
+   ```powershell
+   cd server
+   dart run bin/admin.dart setup
+   ```
+
+   Или на сервере во временном контейнере Dart, как в разделе 15 (зависимости скачивает первая команда оттуда); `-it` нужен, чтобы ввод пароля был скрыт (этот путь не проверялся):
+
+   ```bash
+   cd /opt/milionchik
+   docker run --rm -it -u "$(id -u):$(id -g)" -e HOME=/tmp -e PUB_CACHE=/src/server/.dart_tool/pub-cache -v "$PWD":/src -w /src/server dart:3.13.6 dart run bin/admin.dart setup
+   ```
+
+   Вывод (значения свои при каждом запуске):
+
+   ```
+   ADMIN_PASSWORD_HASH='$argon2id$v=19$m=19456,t=2,p=1$…$…'
+   ADMIN_TOTP_SECRET=…
+   ADMIN_SESSION_SECRET=…
+
+   Authenticator app (Aegis, Google Authenticator, 2FAS…): add an account
+   by this otpauth link, or by hand - key …, time-based,
+   SHA-1, 6 digits, 30 seconds:
+   otpauth://totp/Milionchik:admin?secret=…&issuer=Milionchik&algorithm=SHA1&digits=6&period=30
+   ```
+
+3. В аутентификаторе добавить аккаунт вручную: ключ - значение `ADMIN_TOTP_SECRET`, тип - по времени, SHA-1, 6 цифр, 30 секунд (или открыть ссылку `otpauth://` на телефоне, если приложение это умеет). Ссылку и ключ не вставлять в онлайн-генераторы QR-кодов: это секрет второго фактора.
+4. Три строки `ADMIN_*` вставить в `deploy/.env` как есть. Хеш - обязательно в одинарных кавычках: в нём есть `$`, без кавычек docker compose подставит вместо `$…` пустые переменные, и сервер не стартует (`config invalid: ADMIN_PASSWORD_HASH must be an argon2id hash …`). Пароль админа и копию `.env` сохранить в менеджер паролей.
+5. Перезапустить сервер и Caddy (в `Caddyfile` к серверу пропускаются `/admin` и `/admin/*`, `docker-compose.yml` передаёт серверу три `ADMIN_*`):
+
+   ```bash
+   cd /opt/milionchik/deploy
+   docker compose up -d --wait
+   docker compose restart caddy
+   docker compose logs --no-color server | grep '\[admin\] admin '
+   ```
+
+   В логе строка `INFO  [admin] admin ready path=/admin passwordHash=argon2id(m=19456,t=2,p=1) totp=sha1/6digits/30s window=±1 totpSecret=***(32) sessionSecret=***(64) cookie=__Host-admin secure=true session=12h loginLimits=5/15m/ip,20/60m/global sessionsEnded=0`. Если хоть одна переменная пустая - `INFO  [admin] admin disabled: ADMIN_TOTP_SECRET empty → /admin answers 404, sessionsEnded=0` (в строке - какие пустые).
+6. Открыть `https://<домен>/admin` с компьютера или телефона, ввести пароль и код из аутентификатора.
+
+| Переменная | Что это |
+|---|---|
+| `ADMIN_PASSWORD_HASH` | Argon2id-хеш пароля админа, те же параметры, что у паролей пользователей |
+| `ADMIN_TOTP_SECRET` | Секрет TOTP в base32 (RFC 6238: SHA-1, 30 секунд, 6 цифр; принимается код соседнего 30-секундного шага) |
+| `ADMIN_SESSION_SECRET` | Не короче 32 символов: ключ HMAC для id сессий и токенов форм |
+| `ADMIN_COOKIE_SECURE` | Только для разработки без HTTPS (ниже); на сервере не задавать |
+
+Неверное значение (хеш не argon2id, секрет не base32 или короче 16 байт, секрет сессий короче 32 символов) - сервер не стартует и пишет `config invalid: …` с названием переменной. Смена любого `ADMIN_*` и перезапуск завершают все сессии админа (в строке `admin ready` - `sessionsEnded=N`). Выключить админку - очистить любую из трёх переменных и перезапустить сервер.
+
+### Как устроен вход
+
+- Пароль и код проверяются вместе, ответ на любую ошибку один - «Неверный пароль или код». Уже использованный код второй раз не принимается (и после «Выйти», и после перезапуска сервера).
+- 5 неудач с одного IP за 15 минут или 20 неудач со всех IP за час - дальше «Слишком много попыток» (HTTP 429 с `Retry-After`), пока окно не освободится; пароль и код в это время не проверяются. Счётчики в памяти сервера, перезапуск их обнуляет.
+- Сессия - 12 часов с момента входа, cookie `__Host-admin` (HttpOnly, Secure, SameSite=Strict). «Выйти» в шапке завершает эту сессию, «Выйти везде» внизу страницы - все.
+- Все формы - только POST с токеном сессии и проверкой Origin (браузер на этих страницах присылает `Origin: null` из-за `Referrer-Policy: no-referrer`, тогда принимается `Sec-Fetch-Site: same-origin`). Иначе - 403 «Форма устарела».
+- Страницы не индексируются (`X-Robots-Tag: noindex, nofollow`), не кэшируются (`Cache-Control: no-store`), без скриптов и внешних ресурсов (CSP `default-src 'none'`). Скриншоты и журнал отдаются только со входом; без cookie - переход на страницу входа без содержимого.
+- TOTP зависит от часов: на сервере `timedatectl` должен показывать `System clock synchronized: yes`, на телефоне - время по сети.
+- Время на страницах - в часовом поясе сервера: при +03:00 подпись «МСК», иначе `UTC±чч:мм` (контейнер без переменной `TZ` обычно живёт в UTC - подпись будет `UTC+00:00`; не проверялось).
+
+Журнал действий админа - таблица `admin_log` (вход, неудача входа, выход, «выйти везде», просмотр обращения и отчёта, заметка, закрытие, возврат в новые, удаление, скачивание журнала; без текстов), хранится 180 дней, уборка - раз в сутки вместе с остальными (`admin-log-cleanup`). Посмотреть последние записи:
+
+```bash
+cd /opt/milionchik/deploy
+docker compose exec db psql -U milionchik -d milionchik -c "SELECT at, action, object_id, ip, outcome FROM admin_log ORDER BY id DESC LIMIT 20"
+```
+
+### Логи
+
+```bash
+cd /opt/milionchik/deploy
+docker compose logs --since 24h server | grep '\[admin\]'
+```
+
+```
+INFO  [admin] admin login ok ip=203.0.113.5 session=e933e87bed6b codeOffset=-1 expiresAt=2026-11-26T14:13:34.473+03:00 in 110ms rid=9efda6823ae651c8
+WARN  [admin] admin login failed ip=203.0.113.5 reason=bad_credentials check=password failures=1/5 global=1/20 in 111ms rid=af236d3aab965ca8
+WARN  [admin] admin login failed ip=203.0.113.5 reason=locked limiter=admin-login-ip failures=5/5 retryAfter=900s → 429, password and code not checked rid=ee67474f421b2ede
+INFO  [admin] admin action=close id=630d92ec-c62c-498d-a165-a25f43514079 in 3ms rid=…
+```
+
+`check=` говорит, что не совпало: `password`, `code`, `both` или `code_reused`. Пароля, кода, cookie, секретов, текстов обращений, заметок и журналов в логах нет.
+
+| Что видно | Что делать |
+|---|---|
+| `/admin` отвечает 404 | В логе `admin disabled: … empty` - заполнить переменные (шаг 4) и перезапустить. Если `admin ready` есть, а 404 от Caddy - не перезапущен Caddy после обновления `Caddyfile` |
+| Всегда «Неверный пароль или код», в логе `check=code` | Уехали часы сервера или телефона, либо в аутентификаторе другой ключ. `codeOffset=-1` или `1` у удачных входов - часы расходятся на полминуты |
+| `check=code` с чужого IP | Пароль верный, не совпал только код: пароль утёк. Сразу `admin setup` заново и заменить все три значения |
+| «Форма устарела» (403), в логе `origin check failed` или `csrf token` | Открыть страницу заново (форма из старой сессии или с другого сайта) |
+| «Слишком много попыток» (429) | Подождать время из `Retry-After` (до 15 минут для своего IP, до часа, если сработал общий лимит) |
+
+### Разработка без HTTPS
+
+Cookie `__Host-admin` требует HTTPS. Чтобы войти на своём компьютере по `http://127.0.0.1:<PORT>/admin`, в `server/.env` к трём `ADMIN_*` добавить `ADMIN_COOKIE_SECURE=false` при `HOST=127.0.0.1`: cookie называется `admin` и идёт без Secure, Origin `http://` принимается. С `ADMIN_COOKIE_SECURE=false` и другим `HOST` сервер не стартует.
