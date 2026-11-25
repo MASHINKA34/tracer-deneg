@@ -126,9 +126,8 @@ class FeedbackQueue {
   FeedbackEntry? read(String id) {
     final name = _nameOf(id);
     if (name == null) return null;
-    final Object? json = jsonDecode(
-      File('${dir.path}/$name$_jsonSuffix').readAsStringSync(),
-    );
+    final bytes = File('${dir.path}/$name$_jsonSuffix').readAsBytesSync();
+    final Object? json = jsonDecode(utf8.decode(bytes));
     final r = JsonReader.of(json, 'FeedbackEntry');
     final count = r.integer('images');
     final images = <Uint8List>[];

@@ -14,7 +14,7 @@ import 'feedback_queue.dart';
 
 final _log = Logger('feedback');
 
-enum FeedbackSendStatus { sent, waiting, dropped, gone }
+enum FeedbackSendStatus { sent, waiting, dropped, gone, unread }
 
 final class FeedbackSendResult {
   const FeedbackSendResult(this.status, this.reason);
@@ -126,7 +126,8 @@ class FeedbackSender {
         );
       case FeedbackSendStatus.sent ||
           FeedbackSendStatus.dropped ||
-          FeedbackSendStatus.gone:
+          FeedbackSendStatus.gone ||
+          FeedbackSendStatus.unread:
     }
     return result;
   }
@@ -206,6 +207,7 @@ class FeedbackSender {
     _log.info('feedback queue sending count=${ids.length} reason=$reason');
     var sent = 0;
     var dropped = 0;
+    var unread = 0;
     String? stopped;
     for (final id in ids) {
       final result = await _locked(() => _deliverQueued(queue, id, reason));
@@ -216,6 +218,8 @@ class FeedbackSender {
           dropped++;
         case FeedbackSendStatus.gone:
           _log.fine('feedback id=$id left the queue before its turn → skipped');
+        case FeedbackSendStatus.unread:
+          unread++;
         case FeedbackSendStatus.waiting:
           stopped = result.reason;
       }
@@ -225,6 +229,7 @@ class FeedbackSender {
     _log.info(
       'feedback queue done sent=$sent dropped=$dropped left=$left of '
       '${ids.length} reason=$reason'
+      '${unread == 0 ? '' : ' unread=$unread'}'
       '${stopped == null ? '' : ' stopped=$stopped'} '
       'in ${sw.elapsedMilliseconds}ms',
     );
@@ -255,14 +260,12 @@ class FeedbackSender {
       return const FeedbackSendResult(FeedbackSendStatus.dropped, 'unreadable');
     } catch (e, st) {
       _log.warning(
-        'feedback id=$id not read from the phone → kept: ${describeError(e)}',
+        'feedback id=$id not read from the phone → kept, the next ones are '
+        'sent without it: ${describeError(e)}',
         e,
         st,
       );
-      return const FeedbackSendResult(
-        FeedbackSendStatus.waiting,
-        'read_failed',
-      );
+      return const FeedbackSendResult(FeedbackSendStatus.unread, 'read_failed');
     }
     if (entry == null) {
       return const FeedbackSendResult(FeedbackSendStatus.gone, 'removed');

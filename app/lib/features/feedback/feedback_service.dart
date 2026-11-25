@@ -69,7 +69,8 @@ class FeedbackService {
         FeedbackSendStatus.waiting when kept => FeedbackOutcome.queued,
         FeedbackSendStatus.waiting ||
         FeedbackSendStatus.dropped ||
-        FeedbackSendStatus.gone => FeedbackOutcome.failed,
+        FeedbackSendStatus.gone ||
+        FeedbackSendStatus.unread => FeedbackOutcome.failed,
       };
       _log.fine(
         'feedback submit id=$id outcome=${outcome.name} '

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -74,6 +75,18 @@ Uint8List realWebp({int width = 90, int height = 160, int hue = 30}) {
     );
   }
   return img.encodeWebP(image, lossless: false, quality: 80, method: 2);
+}
+
+Uint8List cutInsideLetter(Uint8List bytes) {
+  final letter = bytes.indexWhere((byte) => byte >= 0xD0);
+  return Uint8List.sublistView(bytes, 0, letter + 1);
+}
+
+Uint8List randomBytes(int size) {
+  final random = Random(110);
+  return Uint8List.fromList([
+    for (var i = 0; i < size; i++) random.nextInt(256),
+  ]);
 }
 
 FeedbackEntry feedbackEntry({

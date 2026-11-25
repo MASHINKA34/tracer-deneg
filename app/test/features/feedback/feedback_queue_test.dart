@@ -138,6 +138,30 @@ void main() {
     expect(() => queue.read(feedbackId(1)), throwsFormatException);
   });
 
+  test('файл оборван посреди буквы, случайные байты, нули, пустой - тоже '
+      'FormatException, а не ошибка диска', () {
+    queue.save(feedbackEntry(n: 1, text: 'Итог дня не сошёлся'));
+    final file = queue.dir.listSync().whereType<File>().single;
+    final whole = file.readAsBytesSync();
+    final broken = {
+      'посреди буквы': cutInsideLetter(whole),
+      'случайные байты': randomBytes(512),
+      'нули': Uint8List(64),
+      'пустой': Uint8List(0),
+    };
+
+    for (final MapEntry(key: name, value: bytes) in broken.entries) {
+      file.writeAsBytesSync(bytes);
+      expect(
+        () => queue.read(feedbackId(1)),
+        throwsFormatException,
+        reason: name,
+      );
+    }
+    file.writeAsBytesSync(whole);
+    expect(queue.read(feedbackId(1))!.text, 'Итог дня не сошёлся');
+  });
+
   test('уборка стирает недописанное, целые обращения не трогает', () {
     queue.save(feedbackEntry(n: 1, images: [webp(20)]));
     File('${queue.dir.path}/000000000000001_${feedbackId(9)}-0.webp')

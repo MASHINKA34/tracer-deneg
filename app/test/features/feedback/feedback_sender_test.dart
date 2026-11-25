@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -19,10 +20,29 @@ import 'feedback_fixture.dart';
 FakeReply accepted(FakeCall call) =>
     FakeReply.json(202, {'id': call.json['id']});
 
+final class _DeniedQueue extends FeedbackQueue {
+  _DeniedQueue(super.dir, this.denied);
+
+  final Set<String> denied;
+
+  @override
+  FeedbackEntry? read(String id) => denied.contains(id)
+      ? throw FileSystemException(
+          'Cannot open file',
+          '${dir.path}/$id.json',
+          const OSError('Permission denied', 13),
+        )
+      : super.read(id);
+}
+
 final class _Env {
-  _Env(Directory dir, FakeHandler handler, {bool withQueue = true})
-    : adapter = FakeApiAdapter(handler),
-      queue = FeedbackQueue(Directory('${dir.path}/$feedbackQueueDirName')) {
+  _Env(
+    Directory dir,
+    FakeHandler handler, {
+    bool withQueue = true,
+    FeedbackQueue Function(Directory dir) queue = FeedbackQueue.new,
+  }) : adapter = FakeApiAdapter(handler),
+       queue = queue(Directory('${dir.path}/$feedbackQueueDirName')) {
     final client = ApiClient(
       config: ApiConfig.resolve(define: '', debugBuild: true),
       tokens: MemoryTokenStore(feedbackTokens),
@@ -30,7 +50,7 @@ final class _Env {
       newRequestId: () => 'ridfeedback${(_rid++).toString().padLeft(5, '0')}',
     );
     sender = FeedbackSender(
-      queue: withQueue ? queue : null,
+      queue: withQueue ? this.queue : null,
       api: FeedbackApi(client),
       session: () => session,
       now: () => now,
@@ -45,6 +65,12 @@ final class _Env {
   int _rid = 1;
 
   List<FakeCall> get posts => adapter.callsTo('/feedback');
+
+  List<Object?> get postedIds => [for (final call in posts) call.json['id']];
+
+  File fileOf(int n) => queue.dir.listSync().whereType<File>().firstWhere(
+    (f) => f.path.endsWith('${feedbackId(n)}.json'),
+  );
 
   Future<FeedbackSendResult> submit(FeedbackEntry entry) =>
       sender.sendNow(entry, kept: sender.keep(entry));
@@ -447,6 +473,95 @@ void main() {
       contains('feedback dropped reason=unreadable id=${feedbackId(1)}'),
     );
     expectNoTexts();
+  });
+
+  for (final (name, damage) in [
+    ('оборвано посреди буквы', cutInsideLetter),
+    ('состоит из случайных байтов', (Uint8List _) => randomBytes(512)),
+  ]) {
+    test('первое обращение $name - стирается с warn, следующие уходят по '
+        'порядку в том же проходе', () async {
+      final env = _Env(dir, accepted);
+      for (var n = 1; n <= 3; n++) {
+        env.sender.keep(
+          feedbackEntry(n: n, minute: n, text: 'Буква $n', images: [webp(60)]),
+        );
+      }
+      final file = env.fileOf(1);
+      file.writeAsBytesSync(damage(file.readAsBytesSync()));
+      expect(() => utf8.decode(file.readAsBytesSync()), throwsFormatException);
+
+      final run = await env.sender.sendQueued('start');
+
+      expect((run.queued, run.sent, run.dropped, run.left), (3, 2, 1, 0));
+      expect(env.postedIds, [feedbackId(2), feedbackId(3)]);
+      expect(env.queue.dir.listSync(), isEmpty);
+      expect(
+        logs.linesOf('feedback', Level.WARNING).single,
+        contains(
+          'feedback dropped reason=unreadable id=${feedbackId(1)}: '
+          'FormatException, it can never be sent',
+        ),
+      );
+      expect(logs.text, isNot(contains('Буква')));
+      expectNoTexts();
+    });
+  }
+
+  test('обращение не прочиталось с диска - остаётся и ждёт, следующие уходят '
+      'по порядку, в следующем проходе уходит и оно', () async {
+    final denied = {feedbackId(1), feedbackId(3)};
+    final env = _Env(dir, accepted, queue: (dir) => _DeniedQueue(dir, denied));
+    for (var n = 1; n <= 4; n++) {
+      env.sender.keep(feedbackEntry(n: n, minute: n));
+    }
+
+    final run = await env.sender.sendQueued('start');
+
+    expect((run.queued, run.sent, run.dropped, run.left), (4, 2, 0, 2));
+    expect(env.postedIds, [feedbackId(2), feedbackId(4)]);
+    expect(env.queue.ids(), [feedbackId(1), feedbackId(3)]);
+    expect(logs.linesOf('feedback', Level.WARNING), [
+      for (final n in [1, 3])
+        contains(
+          'feedback id=${feedbackId(n)} not read from the phone → kept, the '
+          'next ones are sent without it: FileSystemException',
+        ),
+    ]);
+    expect(
+      logs.linesOf('feedback', Level.INFO).last,
+      matches(
+        r'feedback queue done sent=2 dropped=0 left=2 of 4 reason=start '
+        r'unread=2 in \d+ms$',
+      ),
+    );
+
+    denied.clear();
+    await env.sender.sendQueued('return');
+
+    expect(env.postedIds.skip(2), [feedbackId(1), feedbackId(3)]);
+    expect(env.queue.ids(), isEmpty);
+  });
+
+  test('непрочитанное не отменяет остановку: отказ сервера на следующем '
+      'обращении прекращает проход', () async {
+    final env = _Env(
+      dir,
+      (call) => FakeReply.error(500, 'x'),
+      queue: (dir) => _DeniedQueue(dir, {feedbackId(1)}),
+    );
+    for (var n = 1; n <= 3; n++) {
+      env.sender.keep(feedbackEntry(n: n, minute: n));
+    }
+
+    final run = await env.sender.sendQueued('start');
+
+    expect((run.queued, run.sent, run.dropped, run.left), (3, 0, 0, 3));
+    expect(env.postedIds, [feedbackId(2)]);
+    expect(
+      logs.linesOf('feedback', Level.INFO).last,
+      contains('reason=start unread=1 stopped=server_500 in '),
+    );
   });
 
   test(
