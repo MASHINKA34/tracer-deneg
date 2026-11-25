@@ -41,6 +41,8 @@ internal sealed interface WidgetData {
         val month: String,
         val total: String,
         val today: String,
+        val todayLabel: String?,
+        val todayAmount: String?,
         val label: String,
         val addLabel: String,
     ) : WidgetData
@@ -105,6 +107,8 @@ internal object WidgetDataReader {
                     month = text(json, "month", "month", bytes),
                     total = text(json, "total", "total", bytes),
                     today = text(json, "today", "today", bytes),
+                    todayLabel = optionalText(json, "todayLabel", "todayLabel", bytes),
+                    todayAmount = optionalText(json, "todayAmount", "todayAmount", bytes),
                     label = text(json, "label", "label", bytes),
                     addLabel = text(json, "addLabel", "addLabel", bytes),
                 )
@@ -155,6 +159,9 @@ internal object WidgetDataReader {
         return value as? String
             ?: throw WidgetDataException("field $path is ${typeName(value)}, expected a string ($bytes bytes)")
     }
+
+    private fun optionalText(json: JSONObject, key: String, path: String, bytes: Int): String? =
+        if (json.isNull(key)) null else text(json, key, path, bytes)
 
     private fun integer(json: JSONObject, key: String, bytes: Int): Int {
         val value = field(json, key, key, bytes)

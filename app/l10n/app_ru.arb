@@ -2110,6 +2110,8 @@
       "amount": { "type": "String", "example": "1 100 ₽" }
     }
   },
+  "widgetTodayLabel": "Сегодня",
+  "@widgetTodayLabel": { "description": "Виджет 2×2: подпись над суммой дня, сумма - отдельной строкой под ней" },
   "widgetLabel": "{month}: за месяц {total}, сегодня {today}",
   "@widgetLabel": {
     "description": "Виджет 3×2: подпись для TalkBack всего виджета, суммы словами; тап открывает месяц",

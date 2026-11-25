@@ -64,6 +64,8 @@ void main() {
       'month': 'Октябрь',
       'total': '18${_nbsp}300$_nbsp₽',
       'today': 'Сегодня · 1${_nbsp}100$_nbsp₽',
+      'todayLabel': 'Сегодня',
+      'todayAmount': '1${_nbsp}100$_nbsp₽',
       'label':
           'Октябрь: за месяц 18${_nbsp}300 рублей, сегодня 1${_nbsp}100 рублей',
       'addLabel': 'Добавить трату',
@@ -80,6 +82,23 @@ void main() {
       data['label'],
       'Октябрь: за месяц 18${_nbsp}301 рубль, сегодня 0 рублей',
     );
+  });
+
+  test('строка «Сегодня» двумя ключами: вместе они читаются так же, как '
+      'старый today, тот остаётся для прежних раскладок и старой сборки', () {
+    for (final today in [
+      Money.zero,
+      Money.rubles(250),
+      Money(1830050),
+      Money.rubles(1234567),
+    ]) {
+      final data = october(today: today).toJson();
+
+      expect(data['todayLabel'], 'Сегодня');
+      expect(data['todayAmount'], today.formatTotal());
+      expect(data['today'], '${data['todayLabel']} · ${data['todayAmount']}');
+      expect(data['v'], 2);
+    }
   });
 
   test('тема приложения уходит как есть: light, dark, system', () {
@@ -179,6 +198,24 @@ void main() {
       for (final mode in ThemeMode.values) {
         expect(reader, contains('"${mode.name}"'), reason: mode.name);
       }
+    });
+
+    test('ключи двух строк «Сегодня» для Kotlin необязательны - данные, '
+        'сохранённые прошлой сборкой, читаются с одной строкой today', () {
+      for (final key in ['todayLabel', 'todayAmount']) {
+        expect(
+          reader,
+          contains('$key = optionalText(json, "$key", "$key", bytes)'),
+        );
+        expect(reader, contains('val $key: String?,'));
+      }
+      expect(reader, contains('today = text(json, "today", "today", bytes)'));
+      expect(
+        reader,
+        contains(
+          'if (json.isNull(key)) null else text(json, key, path, bytes)',
+        ),
+      );
     });
 
     test('провайдер виджета объявлен в манифесте под тем же именем', () {

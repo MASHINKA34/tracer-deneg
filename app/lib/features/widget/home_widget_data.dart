@@ -86,6 +86,8 @@ sealed class HomeWidgetData {
       month: name,
       total: totalText,
       today: l10n.widgetToday(todayText),
+      todayLabel: l10n.widgetTodayLabel,
+      todayAmount: todayText,
       label: l10n.widgetLabel(
         name,
         spokenAmount(l10n, Money.rubles(total.roundedRubles)),
@@ -143,6 +145,8 @@ final class HomeWidgetMonthData extends HomeWidgetData {
     required this.month,
     required this.total,
     required this.today,
+    required this.todayLabel,
+    required this.todayAmount,
     required this.label,
     required this.addLabel,
   });
@@ -151,6 +155,8 @@ final class HomeWidgetMonthData extends HomeWidgetData {
   final String month;
   final String total;
   final String today;
+  final String todayLabel;
+  final String todayAmount;
   final String label;
   final String addLabel;
 
@@ -163,6 +169,8 @@ final class HomeWidgetMonthData extends HomeWidgetData {
     'month': month,
     'total': total,
     'today': today,
+    'todayLabel': todayLabel,
+    'todayAmount': todayAmount,
     'label': label,
     'addLabel': addLabel,
   };
