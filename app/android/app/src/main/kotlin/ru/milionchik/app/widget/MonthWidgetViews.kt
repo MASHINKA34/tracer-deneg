@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcel
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -42,6 +43,32 @@ internal enum class WidgetLayout(val key: String) {
                 size.height < TALL_FROM_HEIGHT_DP -> ROW
                 else -> TALL
             }
+    }
+}
+
+internal enum class WidgetColors(val key: String) {
+    FORCED("forced"),
+    SET_COLOR_INT("setColorInt"),
+    TWO_LAYERS("two layers"),
+    ;
+
+    companion object {
+        fun of(theme: WidgetTheme, api: Int): WidgetColors =
+            when {
+                theme != WidgetTheme.SYSTEM -> FORCED
+                api >= Build.VERSION_CODES.S -> SET_COLOR_INT
+                else -> TWO_LAYERS
+            }
+
+        fun of(data: WidgetData): WidgetColors =
+            of(
+                when (data) {
+                    is WidgetData.Month -> data.theme
+                    is WidgetData.SignedOut -> data.theme
+                    WidgetData.Missing -> WidgetTheme.SYSTEM
+                },
+                Build.VERSION.SDK_INT,
+            )
     }
 }
 
@@ -127,9 +154,15 @@ internal class MonthWidgetViews(private val context: Context) {
 
     private class Built(val views: RemoteViews, val drawing: SizeDrawing)
 
+    private class LayerTint(val id: Int, val light: Int, val dark: Int)
+
+    private val layerTints = mutableListOf<LayerTint>()
+
     fun draw(data: WidgetData, sizes: List<SizeF>): WidgetDrawing {
         val drawn = sizes.ifEmpty { listOf(WidgetSizes.fallback) }
-        val bySize = drawn.map { size -> build(data, size) }
+        val colors = WidgetColors.of(data)
+        val bySize =
+            drawn.map { size -> if (colors == WidgetColors.TWO_LAYERS) layered(data, size) else build(data, size) }
         val views =
             when {
                 bySize.size == 1 -> bySize[0].views
@@ -137,6 +170,10 @@ internal class MonthWidgetViews(private val context: Context) {
                     RemoteViews(bySize.associate { it.drawing.size to it.views })
                 else -> RemoteViews(bySize[1].views, bySize[0].views)
             }
+        WidgetLog.debug {
+            "widget colors mode=${colors.key} api=${Build.VERSION.SDK_INT} " +
+                "sizes=${WidgetSizes.describe(drawn)} parcel=${parcelBytes(views)}B"
+        }
         return WidgetDrawing(views, bySize.map { it.drawing }, night, text.missing)
     }
 
@@ -166,6 +203,33 @@ internal class MonthWidgetViews(private val context: Context) {
                         if (surface) R.color.widget_fallback_surface else R.color.widget_fallback_text,
                     )
                 }
+        }
+    }
+
+    private fun layered(data: WidgetData, size: SizeF): Built {
+        layerTints.clear()
+        val light = build(data, size)
+        val dark = RemoteViews(light.views)
+        for (tint in layerTints) {
+            light.views.setInt(tint.id, COLOR_FILTER, tint.light)
+            dark.setInt(tint.id, COLOR_FILTER, tint.dark)
+        }
+        val layers = RemoteViews(context.packageName, R.layout.widget_month_layers)
+        layers.addView(R.id.widget_light_layer, light.views)
+        layers.addView(R.id.widget_dark_layer, dark)
+        val views = RemoteViews(context.packageName, R.layout.widget_month_themed)
+        views.removeAllViews(R.id.widget_themed)
+        views.addView(R.id.widget_themed, layers)
+        return Built(views, light.drawing)
+    }
+
+    private fun parcelBytes(views: RemoteViews): Int {
+        val parcel = Parcel.obtain()
+        return try {
+            views.writeToParcel(parcel, 0)
+            parcel.dataSize()
+        } finally {
+            parcel.recycle()
         }
     }
 
@@ -587,7 +651,7 @@ internal class MonthWidgetViews(private val context: Context) {
             theme == WidgetTheme.DARK -> views.setInt(id, COLOR_FILTER, pick(dark))
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 views.setColorInt(id, COLOR_FILTER, pick(light), pick(dark))
-            else -> views.setInt(id, COLOR_FILTER, pick(if (night) dark else light))
+            else -> layerTints.add(LayerTint(id, pick(light), pick(dark)))
         }
     }
 
@@ -595,8 +659,21 @@ internal class MonthWidgetViews(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             views.setColor(id, COLOR_FILTER, color)
         } else {
-            views.setInt(id, COLOR_FILTER, context.getColor(color))
+            layerTints.add(
+                LayerTint(
+                    id,
+                    fallbackColor(color, Configuration.UI_MODE_NIGHT_NO),
+                    fallbackColor(color, Configuration.UI_MODE_NIGHT_YES),
+                ),
+            )
         }
+    }
+
+    private fun fallbackColor(color: Int, nightMode: Int): Int {
+        val configuration = Configuration(resources.configuration)
+        configuration.uiMode =
+            (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+        return context.createConfigurationContext(configuration).getColor(color)
     }
 
     private fun link(uri: String, requestCode: Int): PendingIntent {

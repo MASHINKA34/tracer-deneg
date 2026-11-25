@@ -128,7 +128,8 @@ class MonthWidgetProvider : HomeWidgetProvider() {
             }
         } catch (e: Exception) {
             WidgetLog.error(
-                "widget $id not drawn reason=$reason ${describe(data)} size=$sizes fontScale=$fontScale " +
+                "widget $id not drawn reason=$reason ${describe(data)} colors=${WidgetColors.of(data).key} " +
+                    "size=$sizes fontScale=$fontScale " +
                     "after ${SystemClock.elapsedRealtime() - started}ms: ${WidgetLog.describe(e)} → " +
                     "trying the «sign in» state",
                 e,
