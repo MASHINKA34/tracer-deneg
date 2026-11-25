@@ -20,6 +20,8 @@ const _tables = {
   'recurring_rules',
   'push_batches',
   'client_errors',
+  'feedback',
+  'feedback_images',
   'used_refresh_tokens',
   'sync_seq_gate',
 };

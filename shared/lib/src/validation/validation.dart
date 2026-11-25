@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:characters/characters.dart';
 
 import '../holidays/holidays.dart';
+import '../models/feedback_report.dart';
 import '../money/money.dart';
 import '../time/local_date.dart';
 
@@ -37,7 +38,15 @@ enum ValidationError {
   categoryIconInvalid('category_icon_invalid'),
   categoryIconTooLarge('category_icon_too_large'),
   avatarInvalid('avatar_invalid'),
-  avatarTooLarge('avatar_too_large');
+  avatarTooLarge('avatar_too_large'),
+  feedbackEmpty('feedback_empty'),
+  feedbackTooLong('feedback_too_long'),
+  feedbackTextInvalid('feedback_text_invalid'),
+  feedbackLogsTooLarge('feedback_logs_too_large'),
+  feedbackLogsInvalid('feedback_logs_invalid'),
+  feedbackTooManyImages('feedback_too_many_images'),
+  feedbackImageInvalid('feedback_image_invalid'),
+  feedbackImageTooLarge('feedback_image_too_large');
 
   const ValidationError(this.code);
 
@@ -64,6 +73,8 @@ const int recurringTitleMaxLength = 40;
 const int commentMaxLength = 100;
 const int categoryIconMaxBytes = 32768;
 const int avatarImageMaxBytes = 32768;
+const int feedbackTextMaxLength = 1000;
+const int feedbackTextMaxBytes = 64 * 1024;
 
 final RegExp _loginChars = RegExp(r'^[a-z0-9_.]+$');
 final RegExp _emojiSymbol = RegExp(r'[\p{So}⃣]', unicode: true);
@@ -222,6 +233,41 @@ ValidationError? validateAvatarImage(String? avatar) => _validateImage(
   invalid: ValidationError.avatarInvalid,
   tooLarge: ValidationError.avatarTooLarge,
 );
+
+ValidationError? validateFeedbackText(String text) {
+  final value = normalizeText(text);
+  final length = textLength(value);
+  if (length == 0) return ValidationError.feedbackEmpty;
+  if (value.contains('\u0000')) return ValidationError.feedbackTextInvalid;
+  if (length > feedbackTextMaxLength ||
+      utf8.encode(value).length > feedbackTextMaxBytes) {
+    return ValidationError.feedbackTooLong;
+  }
+  return null;
+}
+
+ValidationError? validateFeedbackLogs(String? logs) {
+  if (logs == null) return null;
+  if (logs.contains('\u0000')) return ValidationError.feedbackLogsInvalid;
+  return utf8.encode(logs).length > maxFeedbackLogsBytes
+      ? ValidationError.feedbackLogsTooLarge
+      : null;
+}
+
+bool isWebpImage(List<int> bytes) =>
+    bytes.length >= 12 &&
+    _startsWith(bytes, const [0x52, 0x49, 0x46, 0x46]) &&
+    bytes[8] == 0x57 &&
+    bytes[9] == 0x45 &&
+    bytes[10] == 0x42 &&
+    bytes[11] == 0x50;
+
+ValidationError? validateFeedbackImage(List<int> bytes) {
+  if (bytes.length > maxFeedbackImageBytes) {
+    return ValidationError.feedbackImageTooLarge;
+  }
+  return isWebpImage(bytes) ? null : ValidationError.feedbackImageInvalid;
+}
 
 /// Дата рождения: оба поля `null` (нет даты) или существующий день
 /// (29 февраля допустимо).
