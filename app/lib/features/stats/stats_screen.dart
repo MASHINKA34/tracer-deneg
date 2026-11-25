@@ -833,7 +833,9 @@ class _PeriodArrow extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+        behavior: enabled
+            ? HitTestBehavior.opaque
+            : HitTestBehavior.deferToChild,
         onTap: onTap,
         child: Align(
           alignment: alignment,
