@@ -106,5 +106,18 @@ void main() {
         );
       }
     });
+
+    test('порчен любой байт подписи - ошибка, размер RIFF не важен', () {
+      for (final i in [0, 1, 2, 3, 8, 9, 10, 11]) {
+        final bytes = _webp(20);
+        bytes[i] ^= 0x20;
+        expect(isWebpImage(bytes), isFalse, reason: 'byte $i');
+      }
+      for (final i in [4, 5, 6, 7]) {
+        final bytes = _webp(20);
+        bytes[i] = 0xFF;
+        expect(isWebpImage(bytes), isTrue, reason: 'byte $i');
+      }
+    });
   });
 }
