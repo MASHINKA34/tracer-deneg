@@ -1,7 +1,4 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +12,7 @@ import '../../data/sync/pull_controller.dart';
 import '../../data/sync/pull_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/month_card.dart';
+import '../../ui/components/period_pager.dart';
 import '../../ui/components/snackbar.dart';
 import '../../ui/theme/app_theme.dart';
 import '../expense/expense_snackbar_layer.dart';
@@ -33,9 +31,16 @@ import 'today_block.dart';
 
 final _log = Logger('month');
 
-const Duration monthSlideDuration = Duration(milliseconds: 250);
+const Duration monthSlideDuration = periodSlideDuration;
 
-const double monthSwipeVelocity = 300;
+const double monthSwipeVelocity = periodSwipeVelocity;
+
+final PeriodPagerLog _pagerLog = PeriodPagerLog(
+  _log,
+  unit: 'month',
+  swipe: 'swipe',
+  page: 'month page',
+);
 
 class MonthScreen extends ConsumerStatefulWidget {
   const MonthScreen({super.key});
@@ -243,11 +248,17 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
         banner = ref.watch(holidayBannerProvider);
         members = ref.watch(memberBirthdayBannersProvider);
       }
-      card = _MonthPager(
+      card = PeriodPager<YearMonth>(
         key: const ValueKey<String>('month-pager'),
-        month: displayed,
+        period: displayed,
         today: today,
+        previous: (month) => month.previous,
+        next: (month) => month.next,
+        canGoForward: (month) => canGoToNextMonth(month, today),
         onSwiped: _onSwiped,
+        name: 'month',
+        pageKey: (month) => ValueKey<YearMonth>(month),
+        log: _pagerLog,
         page: (month) => _MonthPage(
           month: month,
           onMonthTap: _openPicker,
@@ -357,252 +368,6 @@ class _MonthPage extends ConsumerWidget {
       onPrevious: onPrevious,
       onNext: canGoToNextMonth(month, today) ? onNext : null,
       onDayTap: (day) => onDayTap(month.dayOf(day)),
-    );
-  }
-}
-
-class _MonthPager extends StatefulWidget {
-  const _MonthPager({
-    super.key,
-    required this.month,
-    required this.today,
-    required this.onSwiped,
-    required this.page,
-  });
-
-  final YearMonth month;
-  final LocalDate today;
-  final bool Function(bool forward) onSwiped;
-  final Widget Function(YearMonth month) page;
-
-  @override
-  State<_MonthPager> createState() => _MonthPagerState();
-}
-
-class _MonthPagerState extends State<_MonthPager>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _shift = AnimationController.unbounded(
-    vsync: this,
-  )..addStatusListener(_shiftStatus);
-  late YearMonth _base = widget.month;
-  YearMonth? _side;
-  bool _animate = true;
-  bool _dragging = false;
-  bool _blockedLogged = false;
-
-  double get _width => context.size?.width ?? 0;
-
-  bool get _canGoForward => canGoToNextMonth(_base, widget.today);
-
-  @override
-  void didUpdateWidget(covariant _MonthPager oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.month == _base) return;
-    final from = _base;
-    final to = widget.month;
-    if (_dragging) {
-      _dragging = false;
-      _log.fine(
-        'swipe dropped month=$from: month changed to $to outside the gesture',
-      );
-    }
-    _shift.stop();
-    _base = to;
-    if (!_animate) {
-      _side = null;
-      _shift.value = 0;
-      _log.fine(
-        'month page $from → $to without slide: system animations disabled',
-      );
-      return;
-    }
-    _side = from;
-    _shift.value -= from > to ? 1 : -1;
-    _shift.animateTo(
-      0,
-      duration: monthSlideDuration,
-      curve: Curves.easeOutCubic,
-    );
-    _log.fine(
-      'month page $from → $to slides in from the '
-      '${to < from ? 'left' : 'right'} '
-      'in ${monthSlideDuration.inMilliseconds}ms',
-    );
-  }
-
-  @override
-  void dispose() {
-    _shift.dispose();
-    super.dispose();
-  }
-
-  void _dragStart(DragStartDetails details) {
-    _shift.stop();
-    _dragging = true;
-    _blockedLogged = false;
-  }
-
-  void _dragUpdate(DragUpdateDetails details) {
-    final width = _width;
-    if (!_dragging || width <= 0) return;
-    final value = _shift.value;
-    var delta = details.delta.dx / width;
-    if (!_canGoForward && value + delta < 0) {
-      if (!_blockedLogged) {
-        _blockedLogged = true;
-        _log.fine(
-          'swipe forward blocked: current month $_base, '
-          '${_base.next} is in the future today=${widget.today}',
-        );
-      }
-      if (delta < 0) {
-        final free = math.max(value, 0.0);
-        final overscroll = math.min(math.max(-value, 0.0), 1.0);
-        delta = -free + (delta + free) * 0.52 * math.pow(1 - overscroll, 2);
-      }
-    }
-    _shift.value = value + delta;
-    final YearMonth? side;
-    if (_shift.value > 0) {
-      side = _base.previous;
-    } else if (_shift.value < 0 && _canGoForward) {
-      side = _base.next;
-    } else {
-      side = null;
-    }
-    if (side != _side) setState(() => _side = side);
-  }
-
-  void _dragEnd(DragEndDetails details) {
-    if (!_dragging) return;
-    _dragging = false;
-    final width = _width;
-    final value = _shift.value;
-    final dx = (value * width).round();
-    final velocity = details.primaryVelocity ?? 0;
-    final speed = width > 0 ? velocity / width : 0.0;
-    final bool forward;
-    if (value > 0 || (value == 0 && velocity > 0)) {
-      forward = false;
-    } else if (value < 0 || velocity < 0) {
-      forward = true;
-    } else {
-      _cancel(dx, velocity, 'card did not move');
-      return;
-    }
-    final String? refused;
-    if (forward && !_canGoForward) {
-      refused = '$_base is the current month, ${_base.next} is in the future';
-    } else if (velocity.abs() >= monthSwipeVelocity) {
-      refused = (velocity < 0) == forward ? null : 'flung back';
-    } else if (value.abs() >= 0.5) {
-      refused = null;
-    } else {
-      refused =
-          'less than half the card ${(width / 2).round()}px and slower than '
-          '${monthSwipeVelocity.round()}px/s';
-    }
-    if (refused != null) {
-      _cancel(dx, velocity, refused, speed: speed);
-      return;
-    }
-    final from = _base;
-    final to = forward ? from.next : from.previous;
-    if (!widget.onSwiped(forward)) {
-      _cancel(dx, velocity, 'month controller stayed on $from', speed: speed);
-      return;
-    }
-    _log.fine(
-      'swipe settled to=$to dx=$dx velocity=${velocity.round()}'
-      '${_animate ? '' : ' without slide: system animations disabled'}',
-    );
-    setState(() {
-      _base = to;
-      _side = from;
-    });
-    _shift.value = value + (forward ? 1 : -1);
-    _settle(speed);
-  }
-
-  void _dragCancel() {
-    if (!_dragging) return;
-    _dragging = false;
-    _cancel((_shift.value * _width).round(), 0, 'gesture cancelled');
-  }
-
-  void _cancel(int dx, double velocity, String reason, {double speed = 0}) {
-    _log.fine(
-      'swipe cancelled dx=$dx velocity=${velocity.round()}: $reason '
-      '→ back to $_base',
-    );
-    _settle(speed);
-  }
-
-  void _settle(double speed) {
-    final from = _shift.value;
-    if (!_animate || from == 0) {
-      _shift.value = 0;
-      if (_side != null) setState(() => _side = null);
-      return;
-    }
-    final distance = from.abs();
-    var ms = monthSlideDuration.inMilliseconds * math.min(distance, 1.0);
-    if (speed * from < 0) ms = math.min(ms, 3000 * distance / speed.abs());
-    _shift.animateTo(
-      0,
-      duration: Duration(milliseconds: math.max(ms, 80).round()),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  void _shiftStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed || !mounted) return;
-    if (_side != null) setState(() => _side = null);
-  }
-
-  Widget _slot(
-    YearMonth month,
-    Widget page,
-    double shift, {
-    required bool interactive,
-  }) => FractionalTranslation(
-    key: ValueKey<String>('month-page-$month'),
-    translation: Offset(shift, 0),
-    child: IgnorePointer(
-      ignoring: !interactive,
-      child: KeyedSubtree(key: ValueKey<YearMonth>(month), child: page),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    _animate = !MediaQuery.disableAnimationsOf(context);
-    final base = _base;
-    final basePage = widget.page(base);
-    final side = _side;
-    final sidePage = side == null ? null : widget.page(side);
-    return GestureDetector(
-      dragStartBehavior: DragStartBehavior.down,
-      onHorizontalDragStart: _dragStart,
-      onHorizontalDragUpdate: _dragUpdate,
-      onHorizontalDragEnd: _dragEnd,
-      onHorizontalDragCancel: _dragCancel,
-      child: AnimatedBuilder(
-        animation: _shift,
-        builder: (context, _) => Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            if (side != null && sidePage != null)
-              _slot(
-                side,
-                sidePage,
-                _shift.value + (side > base ? 1 : -1),
-                interactive: false,
-              ),
-            _slot(base, basePage, _shift.value, interactive: true),
-          ],
-        ),
-      ),
     );
   }
 }
