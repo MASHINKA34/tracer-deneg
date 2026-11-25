@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milionchik/core/app_version.dart';
 import 'package:milionchik/features/categories/categories_screen.dart';
 import 'package:milionchik/features/export/export_screen.dart';
 import 'package:milionchik/features/holidays/holiday_settings_screen.dart';
@@ -20,10 +21,12 @@ import 'profile_harness.dart';
 void main() {
   setUpAll(() => initializeDateFormatting('ru'));
 
-  testWidgets('профиль: аккаунт, бюджеты и строки настроек со значениями', (
-    tester,
-  ) async {
-    final h = await ProfileHarness.start(tester);
+  testWidgets('профиль: аккаунт, бюджеты, строки настроек со значениями и '
+      'версия последней', (tester) async {
+    final h = await ProfileHarness.start(
+      tester,
+      overrides: [appVersionProvider.overrideWithValue(profileAppVersion)],
+    );
     await h.openProfile();
 
     expect(find.byType(ProfileScreen), findsOneWidget);
@@ -65,6 +68,18 @@ void main() {
       tester.widgetList<ListRow>(find.byType(ListRow)).map((r) => r.title),
       rows.keys,
     );
+    final order = [...rows.keys, 'Версия 1.0.1'];
+    final texts = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(ProfileScreen),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => t.data)
+        .toList();
+    expect(texts.where(order.contains), order);
+    expect(texts.last, order.last);
     for (final MapEntry(key: title, value: value) in rows.entries) {
       expect(h.valueOf(title), value, reason: title);
       expect(

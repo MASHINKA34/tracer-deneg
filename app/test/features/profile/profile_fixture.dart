@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value;
+import 'package:milionchik/core/app_version.dart';
 import 'package:milionchik/data/current_user.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/categories_repository.dart';
@@ -17,6 +18,8 @@ const SessionUser profileUser = SessionUser(
   login: 'anya_m',
   displayName: 'Аня',
 );
+
+const AppVersion profileAppVersion = AppVersion(code: 2, name: '1.0.1');
 
 const String profilePersonalId = 'budget-personal-anya';
 
