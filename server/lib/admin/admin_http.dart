@@ -187,3 +187,21 @@ Middleware adminErrorPages() =>
         return adminHtml(500, renderAdminFailure(currentRequestId()));
       }
     };
+
+Map<String, String> adminQuery(Request request) {
+  try {
+    return request.requestedUri.queryParameters;
+  } on FormatException {
+    return const {};
+  } on ArgumentError {
+    return const {};
+  }
+}
+
+int adminPageNumber(String? raw) {
+  final value = int.tryParse(raw ?? '');
+  if (value == null || value < 1) return 1;
+  return value > 100000 ? 100000 : value;
+}
+
+List<int> utf8Bytes(String text) => utf8.encode(text);

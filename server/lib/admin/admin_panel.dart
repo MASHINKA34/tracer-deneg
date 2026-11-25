@@ -10,6 +10,7 @@ import '../db/database.dart';
 import '../limits/sliding_window.dart';
 import '../limits/trusted_proxies.dart';
 import 'admin_auth.dart';
+import 'admin_feedback_routes.dart';
 import 'admin_http.dart';
 import 'admin_log_store.dart';
 import 'admin_pages.dart';
@@ -62,8 +63,8 @@ class AdminPanel {
       ..get(adminLoginPath, _public(_loginForm))
       ..post(adminLoginPath, _public(_loginSubmit))
       ..post(adminLogoutPath, action(_logout))
-      ..post(adminLogoutAllPath, action(_logoutAll))
-      ..get(adminPath, page(_home));
+      ..post(adminLogoutAllPath, action(_logoutAll));
+    AdminFeedbackRoutes(this).addRoutes(router);
   }
 
   Handler _public(Handler handler) =>
@@ -327,19 +328,6 @@ class AdminPanel {
       headers: {'set-cookie': clearedSessionCookie(settings)},
     );
   }
-
-  Future<Response> _home(
-    Request request,
-    AdminSession session,
-    String ip,
-  ) async => adminHtml(
-    200,
-    renderAdminPage(
-      title: 'Обращения',
-      chrome: AdminChrome(csrf: session.csrf, section: AdminSection.feedback),
-      body: '<h1>Обращения</h1>\n',
-    ),
-  );
 }
 
 Future<void> prepareAdmin(
