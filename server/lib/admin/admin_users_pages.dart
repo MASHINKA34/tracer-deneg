@@ -34,6 +34,13 @@ String _notice(String? key) {
       : '<p class="alert done" role="status">${escapeHtml(text)}</p>\n';
 }
 
+String _consent(UserCard card) {
+  final version = card.consentVersion;
+  final at = card.consentAcceptedAt;
+  if (version == null || at == null) return 'нет';
+  return 'версия ${escapeHtml(version)}, ${_time(at)}';
+}
+
 String _time(DateTime? at) =>
     at == null ? 'нет' : escapeHtml(formatAdminTime(at));
 
@@ -156,6 +163,7 @@ String renderUserCard(
         '<dt>Версия</dt><dd>${escapeHtml(card.appVersion ?? 'неизвестна')}'
         '${card.androidSdk == null ? '' : ', Android SDK ${card.androidSdk}'}'
         ' <span class="muted">(${escapeHtml(report)})</span></dd>\n'
+        '<dt>Согласие</dt><dd>${_consent(card)}</dd>\n'
         '<dt>Id</dt><dd>${card.id}</dd>\n'
         '</dl>\n'
         '<h2>Сводка</h2>\n'

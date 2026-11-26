@@ -83,6 +83,8 @@ final class UserCard {
     required this.mustChangePassword,
     required this.tempPasswordExpiresAt,
     required this.tempPasswordExpired,
+    required this.consentVersion,
+    required this.consentAcceptedAt,
   });
 
   final String id;
@@ -103,6 +105,8 @@ final class UserCard {
   final bool mustChangePassword;
   final DateTime? tempPasswordExpiresAt;
   final bool tempPasswordExpired;
+  final String? consentVersion;
+  final DateTime? consentAcceptedAt;
 }
 
 const String _where =
@@ -192,8 +196,11 @@ class AdminUsersStore {
       '(SELECT count(*)::int FROM client_errors e WHERE e.user_id = u.id), '
       '(SELECT count(*)::int FROM feedback f WHERE f.user_id = u.id), '
       'u.must_change_password, u.temp_password_expires_at, '
-      '(u.temp_password_expires_at <= now()) '
+      '(u.temp_password_expires_at <= now()), c.version, c.accepted_at '
       'FROM users u LEFT JOIN LATERAL (${_lastReport('u.id')}) r ON true '
+      'LEFT JOIN LATERAL (SELECT version, accepted_at FROM user_consents '
+      "WHERE user_id = u.id AND document = '$consentDocument' "
+      'ORDER BY length(version) DESC, version DESC LIMIT 1) c ON true '
       r'WHERE u.id = $1::uuid',
       parameters: [id, recentExpensesWindow.inDays],
       what: 'read admin user card',
@@ -235,6 +242,8 @@ class AdminUsersStore {
       mustChangePassword: row[14]! as bool,
       tempPasswordExpiresAt: (row[15] as DateTime?)?.toUtc(),
       tempPasswordExpired: row[16] == true,
+      consentVersion: row[17] as String?,
+      consentAcceptedAt: (row[18] as DateTime?)?.toUtc(),
     );
   }
 }

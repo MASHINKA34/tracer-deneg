@@ -24,6 +24,7 @@ const _tables = {
   'feedback_images',
   'admin_sessions',
   'admin_log',
+  'user_consents',
   'used_refresh_tokens',
   'sync_seq_gate',
 };

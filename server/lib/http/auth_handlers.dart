@@ -8,6 +8,7 @@ import '../auth/auth_middleware.dart';
 import '../auth/auth_service.dart';
 import '../ws/ws_hub.dart';
 import '../ws/ws_protocol.dart';
+import 'app_version.dart';
 import 'json.dart';
 
 final _log = Logger('auth');
@@ -29,8 +30,23 @@ Handler registerHandler(AuthService auth) => (Request request) async {
     if (displayName == null) 'displayName',
     if (password == null) 'password',
     if (deviceName == null) 'deviceName',
+    if (fields['consentVersion'] != null && fields['consentVersion'] is! String)
+      'consentVersion',
   ];
   if (missing.isNotEmpty) return _badFields('register', missing);
+  final consent = _string(fields, 'consentVersion');
+  if (consent != null && !isKnownConsentVersion(consent)) {
+    _log.info(
+      'register rejected reason=${ApiErrorCode.validationFailed.code} '
+      'field=consentVersion version=${truncateBody(consent, maxBytes: 40)} '
+      'current=$consentVersion login=${maskLogin(normalizeLogin(login!))}',
+    );
+    return errorResponse(
+      400,
+      ApiErrorCode.validationFailed.code,
+      'Неизвестная версия согласия на обработку персональных данных',
+    );
+  }
 
   final invalid =
       validateLogin(login!) ??
@@ -49,6 +65,8 @@ Handler registerHandler(AuthService auth) => (Request request) async {
       displayName: displayName!,
       password: password!,
       deviceName: deviceName!,
+      consentVersion: consent,
+      appVersion: appVersionForLog(request.headers),
     );
     final session = registration.session;
     return _noStore(
@@ -57,6 +75,7 @@ Handler registerHandler(AuthService auth) => (Request request) async {
         'accessToken': session.accessToken,
         'refreshToken': session.refreshToken,
         'recoveryCode': registration.recoveryCode,
+        'consentVersion': ?consent,
       }),
     );
   } on AuthFailure catch (e) {
@@ -329,6 +348,7 @@ Map<String, Object?> _sessionJson(IssuedSession session) => {
   'accessToken': session.accessToken,
   'refreshToken': session.refreshToken,
   if (session.mustChangePassword) 'mustChangePassword': true,
+  'consentVersion': ?session.consentVersion,
 };
 
 Response _noStore(Response response) =>

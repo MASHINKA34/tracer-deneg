@@ -7,6 +7,7 @@ export 'src/calendar/calendar.dart';
 export 'src/categories/categories.dart';
 export 'src/categories/category_color.dart';
 export 'src/codes/codes.dart';
+export 'src/consent/consent.dart';
 export 'src/csv/csv_export.dart';
 export 'src/heat/heat.dart';
 export 'src/holidays/birthdays.dart';

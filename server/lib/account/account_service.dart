@@ -5,6 +5,7 @@ import 'package:shared/shared.dart';
 import '../auth/auth_service.dart';
 import '../auth/password_hasher.dart';
 import '../budgets/budget_service.dart';
+import '../consent/consent_store.dart';
 import '../db/database.dart';
 import '../sync/sync_notifier.dart';
 
@@ -71,6 +72,7 @@ class AccountDeletion {
     required this.clientErrorsDeleted,
     required this.feedbackDeleted,
     required this.pushBatchesDeleted,
+    required this.consentsDeleted,
   });
 
   final int personalBudgetsDeleted;
@@ -83,6 +85,7 @@ class AccountDeletion {
   final int clientErrorsDeleted;
   final int feedbackDeleted;
   final int pushBatchesDeleted;
+  final int consentsDeleted;
 }
 
 enum _SharedExit { left, transferred, deleted }
@@ -152,10 +155,13 @@ class AccountService {
   final PasswordHasher hasher;
   final SyncNotifier _notifier;
 
-  Future<({User user, bool mustChangePassword})> me(String userId) async {
+  Future<({User user, bool mustChangePassword, String? consentVersion})> me(
+    String userId,
+  ) async {
     final sw = Stopwatch()..start();
     final rows = await db.execute(
-      'SELECT $_userColumns, must_change_password FROM users '
+      'SELECT $_userColumns, must_change_password, '
+      '${consentVersionsOf('u.id')} FROM users u '
       r'WHERE id = $1::uuid AND deleted_at IS NULL',
       parameters: [userId],
       what: 'read profile',
@@ -170,13 +176,22 @@ class AccountService {
     }
     final user = _userFromRow(rows.first);
     final mustChangePassword = rows.first[10]! as bool;
+    final consent = latestFromColumn(rows.first[11]);
     _log.info(
       'profile read userId=$userId seq=${rows.first[8]} '
       'avatarLength=${user.avatar?.length ?? 0} '
       '${mustChangePassword ? 'mustChangePassword=true ' : ''}'
       'in ${sw.elapsedMilliseconds}ms',
     );
-    return (user: user, mustChangePassword: mustChangePassword);
+    _log.fine(
+      'profile read userId=$userId consentVersion=${consent ?? 'none'} '
+      '(current=$consentVersion)',
+    );
+    return (
+      user: user,
+      mustChangePassword: mustChangePassword,
+      consentVersion: consent,
+    );
   }
 
   Future<ProfileChange> updateProfile(
@@ -649,6 +664,12 @@ class AccountService {
         what: 'delete stored push answers of deleted user',
         logParams: {'userId': userId},
       );
+      final consents = await tx.execute(
+        r'DELETE FROM user_consents WHERE user_id = $1::uuid',
+        parameters: [userId],
+        what: 'delete consent records of deleted user',
+        logParams: {'userId': userId},
+      );
       return AccountDeletion(
         personalBudgetsDeleted: personal.length,
         sharedBudgetsDeleted: deleted,
@@ -660,6 +681,7 @@ class AccountService {
         clientErrorsDeleted: reports.affectedRows,
         feedbackDeleted: feedback.affectedRows,
         pushBatchesDeleted: batches.affectedRows,
+        consentsDeleted: consents.affectedRows,
       );
     });
 
@@ -691,6 +713,10 @@ class AccountService {
       'account delete removed client_errors=${deletion.clientErrorsDeleted} '
       'feedback=${deletion.feedbackDeleted} '
       'push_batches=${deletion.pushBatchesDeleted} userId=$userId',
+    );
+    _log.info(
+      'account delete removed user_consents=${deletion.consentsDeleted} '
+      'userId=$userId',
     );
     _log.fine(
       'account deletion: released login=${maskLogin(releasedLogin)} '

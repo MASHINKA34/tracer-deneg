@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart' show Result;
 import 'package:shared/shared.dart';
 
+import '../consent/consent_store.dart';
 import '../db/database.dart';
 import 'password_hasher.dart';
 import 'tokens.dart';
@@ -50,6 +51,7 @@ class IssuedSession {
     required this.accessToken,
     required this.refreshToken,
     this.mustChangePassword = false,
+    this.consentVersion,
   });
 
   final User user;
@@ -57,6 +59,7 @@ class IssuedSession {
   final String accessToken;
   final String refreshToken;
   final bool mustChangePassword;
+  final String? consentVersion;
 }
 
 class RefreshedTokens {
@@ -154,6 +157,8 @@ class AuthService {
     required String displayName,
     required String password,
     required String deviceName,
+    String? consentVersion,
+    String? appVersion,
   }) async {
     final sw = Stopwatch()..start();
     final normalized = normalizeLogin(login);
@@ -260,6 +265,15 @@ class AuthService {
         deviceName: deviceName,
         refreshToken: refreshToken,
       );
+      if (consentVersion != null) {
+        await ConsentStore.insert(
+          tx,
+          userId: userId,
+          version: consentVersion,
+          appVersion: appVersion,
+          source: ConsentSource.register,
+        );
+      }
       return inserted.first.first! as DateTime;
     });
 
@@ -281,12 +295,26 @@ class AuthService {
       'register ok userId=$userId sessionId=$sessionId budgetId=$budgetId '
       'categories=${categories.length} in ${sw.elapsedMilliseconds}ms',
     );
+    if (consentVersion == null) {
+      _log.info(
+        'register without consent userId=$userId → old app, no consent '
+        'record, the consent screen asks after the update',
+      );
+    } else {
+      ConsentStore.logStored(
+        userId,
+        consentVersion,
+        ConsentSource.register,
+        appVersion: appVersion,
+      );
+    }
     return Registration(
       session: IssuedSession(
         user: user,
         sessionId: sessionId,
         accessToken: accessTokens.issue(userId: userId, sessionId: sessionId),
         refreshToken: refreshToken,
+        consentVersion: consentVersion,
       ),
       recoveryCode: recoveryCode,
     );
@@ -304,8 +332,9 @@ class AuthService {
       r'SELECT id, login, display_name, password_hash, birthday_month, '
       r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar, '
       r'must_change_password, temp_password_expires_at, '
-      r'(temp_password_expires_at <= now()) '
-      r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
+      r'(temp_password_expires_at <= now()), '
+      '${consentVersionsOf('u.id')} '
+      r'FROM users u WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login',
       logParams: {'login': masked},
@@ -375,6 +404,7 @@ class AuthService {
       accessToken: accessTokens.issue(userId: userId, sessionId: sessionId),
       refreshToken: refreshToken,
       mustChangePassword: mustChangePassword,
+      consentVersion: latestFromColumn(row[13]),
     );
   }
 
@@ -563,8 +593,9 @@ class AuthService {
     final rows = await db.execute(
       r'SELECT id, login, display_name, recovery_hash, birthday_month, '
       r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar, '
-      r'must_change_password '
-      r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
+      r'must_change_password, '
+      '${consentVersionsOf('u.id')} '
+      r'FROM users u WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login for recovery',
       logParams: {'login': masked},
@@ -648,6 +679,7 @@ class AuthService {
         sessionId: sessionId,
         accessToken: accessTokens.issue(userId: userId, sessionId: sessionId),
         refreshToken: refreshToken,
+        consentVersion: latestFromColumn(row[11]),
       ),
       recoveryCode: nextCode,
       revokedSessions: revoked,

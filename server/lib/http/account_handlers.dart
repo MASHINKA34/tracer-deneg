@@ -7,11 +7,17 @@ import 'package:shelf/shelf.dart';
 import '../account/account_service.dart';
 import '../auth/auth_middleware.dart';
 import '../auth/auth_service.dart';
+import '../consent/consent_store.dart';
 import '../limits/request_limits.dart';
 import '../limits/sliding_window.dart';
+import 'app_version.dart';
 import 'json.dart';
 
 final _log = Logger('account');
+
+final _consentLog = Logger('consent');
+
+const String meConsentPath = '/api/v1/me/consent';
 
 const Set<String> _profileFields = {
   'displayName',
@@ -30,6 +36,7 @@ Handler meHandler(AccountService account) => (Request request) async {
       jsonResponse(200, {
         ...me.user.toJson(),
         'mustChangePassword': me.mustChangePassword,
+        'consentVersion': me.consentVersion,
       }),
     );
   } on AuthFailure catch (e) {
@@ -158,6 +165,42 @@ Handler updateMeHandler(AccountService account) => (Request request) async {
     return _noStore(jsonResponse(200, change.user.toJson()));
   } on AuthFailure catch (e) {
     return _failure(e);
+  }
+};
+
+Handler consentHandler(ConsentStore consents) => (Request request) async {
+  const operation = 'consent';
+  final userId = authContextOf(request).userId;
+  final body = await _readBody(request, operation, userId);
+  if (body.error != null) return body.error!;
+  final version = body.fields!['version'];
+  if (version is! String) return _badFields(operation, userId, ['version']);
+  if (!isKnownConsentVersion(version)) {
+    _consentLog.warning(
+      'consent rejected reason=${ApiErrorCode.validationFailed.code} '
+      'user=$userId version=${truncateBody(version, maxBytes: 40)} '
+      'current=$consentVersion → 400',
+    );
+    return errorResponse(
+      400,
+      ApiErrorCode.validationFailed.code,
+      'Неизвестная версия согласия на обработку персональных данных',
+    );
+  }
+  try {
+    final accepted = await consents.accept(
+      userId: userId,
+      version: version,
+      appVersion: appVersionForLog(request.headers),
+    );
+    return _noStore(
+      jsonResponse(200, {
+        'consentVersion': accepted.latest,
+        'acceptedAt': encodeInstant(accepted.acceptedAt),
+      }),
+    );
+  } on ConsentUserGone {
+    return _failure(AuthFailure(AuthFailureReason.userDeleted));
   }
 };
 

@@ -9,6 +9,7 @@ import '../auth/auth_service.dart';
 import '../budgets/budget_service.dart';
 import '../client_errors/client_error_store.dart';
 import '../config/app_version_settings.dart';
+import '../consent/consent_store.dart';
 import '../db/database.dart';
 import '../feedback/feedback_store.dart';
 import '../limits/request_limits.dart';
@@ -63,6 +64,7 @@ Handler buildHandler({
   );
   final clientErrors = ClientErrorStore(db);
   final feedback = FeedbackStore(db);
+  final consents = ConsentStore(db);
   final upgradeRequired = upgradeRequiredMiddleware(appVersion);
   final router = Router(notFoundHandler: _notFound)
     ..get('/api/v1/health', healthHandler(db))
@@ -113,6 +115,13 @@ Handler buildHandler({
           .addMiddleware(upgradeRequired)
           .addMiddleware(requireAuth)
           .addHandler(updateMeHandler(account)),
+    )
+    ..post(
+      meConsentPath,
+      const Pipeline()
+          .addMiddleware(upgradeRequired)
+          .addMiddleware(requireAuth)
+          .addHandler(consentHandler(consents)),
     )
     ..delete(
       '/api/v1/account',
