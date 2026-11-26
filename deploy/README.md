@@ -279,7 +279,7 @@ sed -i "s|^DOMAIN=.*|DOMAIN=<домен>|" .env
 nano .env
 ```
 
-В `nano` заполнить `PRIVACY_CONTACT` (почта или Telegram для вопросов о данных) и `PRIVACY_OPERATOR` (имя или ник оператора данных) - они видны всем на странице `https://<домен>/privacy`. Кавычки не нужны, пробелы и кириллица допустимы, символ `$` - нет. Сохранить: Ctrl+O, Enter, выход - Ctrl+X.
+В `nano` заполнить настройки страницы `https://<домен>/privacy` (политика обработки персональных данных) - они видны всем: `PRIVACY_OPERATOR` (оператор персональных данных), `PRIVACY_CONTACT` (отдельная почта или Telegram для вопросов о данных), `PRIVACY_STORAGE_LOCATION` (страна и город, где стоят база и бэкапы) и при необходимости `PRIVACY_LOGS_RETENTION`, `PRIVACY_BACKUP_RETENTION`, `PRIVACY_TRANSPORT` (таблица ниже). Каждое значение - до 300 символов, длиннее - сервер не стартует и называет переменную. Кавычки не нужны, пробелы и кириллица допустимы, символ `$` - нет. Страница сама место базы не называет и пишет то, что вписано, поэтому вписывать только правду. Сохранить: Ctrl+O, Enter, выход - Ctrl+X.
 
 | Переменная | Что это |
 |---|---|
@@ -288,7 +288,11 @@ nano .env
 | `JWT_SECRET` | Секрет подписи токенов, 64 символа |
 | `INVITE_CODE_SECRET` | Секрет хешей кодов приглашения (HMAC-SHA256), 64 символа. Смена отменяет все действующие коды приглашения |
 | `LOG_LEVEL` | `info`; `debug` - только на время разбора (шаг 14) |
-| `PRIVACY_CONTACT`, `PRIVACY_OPERATOR` | Для `/privacy`; пустые - на странице «не указан» и `WARN` в логе сервера |
+| `PRIVACY_CONTACT`, `PRIVACY_OPERATOR` | Для `/privacy` (контакт - и для `/delete-account`); пустые - на странице «не указан» и `WARN` в логе сервера |
+| `PRIVACY_STORAGE_LOCATION` | Где стоят база и бэкапы, для `/privacy`; пусто - «не указано» и `WARN` |
+| `PRIVACY_LOGS_RETENTION` | Сколько живут журналы с IP-адресами; пусто - «до переполнения журнала (50 МБ)» (ротация Docker 10 МБ × 5, шаг 14) и `WARN`. Если перед сервером nginx или другой прокси со своим журналом, вписать срок его ротации |
+| `PRIVACY_BACKUP_RETENTION` | Сколько хранится бэкап; пусто - «14 дней» (`KEEP_DAYS` в `backup.sh`) и `WARN`. Копии вне сервера (12.3) - удалять в тот же срок или вписать их срок |
+| `PRIVACY_TRANSPORT` | Как телефон связан с сервером; пусто - «напрямую с сервером оператора по HTTPS» и `WARN`. Через туннель или чужой прокси - назвать его |
 
 Проверить, что всё заполнено, не показывая значения:
 
@@ -339,7 +343,8 @@ curl.exe -sSI https://<домен>/api/v1/health
 - `http://` - `HTTP/1.1 308 Permanent Redirect` и `Location: https://<домен>/api/v1/health`;
 - в заголовках HTTPS-ответа `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Request-Id: …`, заголовка `Server` нет;
 - в логе Caddy `certificate obtained successfully {"identifier": "<домен>", …}` (на VPS издатель - Let's Encrypt; локально проверялось только с `"issuer": "local"`);
-- в браузере открываются `https://<домен>/privacy` и `https://<домен>/delete-account`, любой другой путь - 404 (`/admin` - тоже, пока не настроена админ-панель, раздел «Админ-панель» в конце).
+- в браузере открываются `https://<домен>/privacy` и `https://<домен>/delete-account`, любой другой путь - 404 (`/admin` - тоже, пока не настроена админ-панель, раздел «Админ-панель» в конце);
+- в логе сервера (`docker compose logs server | grep -E 'privacy page|PRIVACY_'`) строка `INFO  [server] privacy page version=1 date=26.11.2026 operator=set contact=set storage=set logsRetention=… backupRetention=… transport=…` без самих значений; `WARN  [server] PRIVACY_… is empty → …` - эта настройка пустая, на странице «не указан», «не указано» или значение по умолчанию (шаг 9). Версия и дата текста политики меняются только с кодом (`privacyVersion`, `privacyDate` в `server/lib/web/privacy_page.dart`).
 
 ## 12. Бэкапы и восстановление
 
@@ -388,7 +393,7 @@ New-Item -ItemType Directory -Force D:\Backups\milionchik
 scp "deploy@<IP-сервера>:/opt/milionchik/deploy/backups/milionchik-*.dump" D:\Backups\milionchik\
 ```
 
-В бэкапе все данные пользователей (логины, траты, комментарии, хэши паролей) - хранить в закрытой папке, не в общих облачных папках.
+В бэкапе все данные пользователей (логины, траты, комментарии, хэши паролей) - хранить в закрытой папке, не в общих облачных папках. Страница `/privacy` обещает срок бэкапов из `PRIVACY_BACKUP_RETENTION` (пусто - 14 дней) и место из `PRIVACY_STORAGE_LOCATION`: копии старше срока удалять и здесь или вписать их настоящий срок и место.
 
 ### 12.4. Проверка бэкапа
 
