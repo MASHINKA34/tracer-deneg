@@ -841,9 +841,15 @@ class BudgetService {
     await tx.execute(
       r'UPDATE budgets SET deleted_at = $3::timestamptz, '
       r'updated_at = greatest(updated_at, $3::timestamptz), '
-      r'updated_by = $2::uuid WHERE id = $1::uuid',
-      parameters: [budgetId, userId, now],
-      what: 'tombstone shared budget',
+      r'updated_by = $2::uuid, name = $4, emoji = $5 WHERE id = $1::uuid',
+      parameters: [
+        budgetId,
+        userId,
+        now,
+        deletedBudgetName,
+        deletedBudgetEmoji,
+      ],
+      what: 'tombstone shared budget, name and emoji replaced by neutral ones',
       logParams: context,
     );
     final erased = await eraseBudgetContent(tx, budgetId, context);

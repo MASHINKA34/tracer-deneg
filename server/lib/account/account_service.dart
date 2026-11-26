@@ -68,6 +68,9 @@ class AccountDeletion {
     required this.sharedExpensesKept,
     required this.invitesRevoked,
     required this.sessionsDeleted,
+    required this.clientErrorsDeleted,
+    required this.feedbackDeleted,
+    required this.pushBatchesDeleted,
   });
 
   final int personalBudgetsDeleted;
@@ -77,6 +80,9 @@ class AccountDeletion {
   final int sharedExpensesKept;
   final int invitesRevoked;
   final int sessionsDeleted;
+  final int clientErrorsDeleted;
+  final int feedbackDeleted;
+  final int pushBatchesDeleted;
 }
 
 enum _SharedExit { left, transferred, deleted }
@@ -625,6 +631,24 @@ class AccountService {
         what: 'delete all sessions of deleted user with device names',
         logParams: {'userId': userId},
       );
+      final reports = await tx.execute(
+        r'DELETE FROM client_errors WHERE user_id = $1::uuid',
+        parameters: [userId],
+        what: 'delete error reports sent by deleted user',
+        logParams: {'userId': userId},
+      );
+      final feedback = await tx.execute(
+        r'DELETE FROM feedback WHERE user_id = $1::uuid',
+        parameters: [userId],
+        what: 'delete feedback of deleted user with its images',
+        logParams: {'userId': userId},
+      );
+      final batches = await tx.execute(
+        r'DELETE FROM push_batches WHERE user_id = $1::uuid',
+        parameters: [userId],
+        what: 'delete stored push answers of deleted user',
+        logParams: {'userId': userId},
+      );
       return AccountDeletion(
         personalBudgetsDeleted: personal.length,
         sharedBudgetsDeleted: deleted,
@@ -633,6 +657,9 @@ class AccountService {
         sharedExpensesKept: kept.first.first! as int,
         invitesRevoked: invites.affectedRows,
         sessionsDeleted: sessions.affectedRows,
+        clientErrorsDeleted: reports.affectedRows,
+        feedbackDeleted: feedback.affectedRows,
+        pushBatchesDeleted: batches.affectedRows,
       );
     });
 
@@ -660,6 +687,11 @@ class AccountService {
     for (final step in steps) {
       _log.info('account deletion: $step');
     }
+    _log.info(
+      'account delete removed client_errors=${deletion.clientErrorsDeleted} '
+      'feedback=${deletion.feedbackDeleted} '
+      'push_batches=${deletion.pushBatchesDeleted} userId=$userId',
+    );
     _log.fine(
       'account deletion: released login=${maskLogin(releasedLogin)} '
       'userId=$userId → free for new registrations',
@@ -701,9 +733,10 @@ class AccountService {
     if (heirs.isEmpty) {
       await tx.execute(
         r'UPDATE budgets SET deleted_at = now(), updated_at = now(), '
-        r'updated_by = $2::uuid WHERE id = $1::uuid',
-        parameters: [budgetId, userId],
-        what: 'tombstone shared budget',
+        r'updated_by = $2::uuid, name = $3, emoji = $4 WHERE id = $1::uuid',
+        parameters: [budgetId, userId, deletedBudgetName, deletedBudgetEmoji],
+        what:
+            'tombstone shared budget, name and emoji replaced by neutral ones',
         logParams: context,
       );
       final erased = await eraseBudgetContent(tx, budgetId, context);
