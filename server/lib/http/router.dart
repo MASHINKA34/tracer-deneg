@@ -188,7 +188,12 @@ Handler buildHandler({
       privacyPath,
       const Pipeline()
           .addMiddleware(webErrorPages())
-          .addHandler(privacyPageHandler(privacy)),
+          .addHandler(
+            privacyPageHandler(
+              privacy,
+              appDownloadHost: appVersion.downloadHost,
+            ),
+          ),
     )
     ..get(
       deleteAccountPath,

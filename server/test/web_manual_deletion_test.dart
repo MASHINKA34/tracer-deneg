@@ -65,25 +65,23 @@ void main() {
       expect(failed.status, 401);
     });
 
-    test(
-      '/privacy: тот же текст в разделе «Как удалить аккаунт и данные»',
-      () async {
-        final filled = await WebHarness.start(
-          privacy: const PrivacySettings(contact: 'privacy@example.test'),
-        );
-        final empty = await WebHarness.start();
+    test('/privacy: тот же текст в разделе «Как удалить данные и отозвать согласие»', () async {
+      final filled = await WebHarness.start(
+        privacy: const PrivacySettings(contact: 'privacy@example.test'),
+      );
+      final empty = await WebHarness.start();
 
-        final withContact = (await filled.get('/privacy')).text;
-        final withoutContact = (await empty.get('/privacy')).text;
+      final withContact = (await filled.get('/privacy')).text;
+      final withoutContact = (await empty.get('/privacy')).text;
 
-        expect(withContact, contains(_withContact));
-        expect(
-          withContact.indexOf(_withContact),
-          greaterThan(withContact.indexOf('Как удалить аккаунт и данные')),
-        );
-        expect(withoutContact, contains(_withoutContact));
-      },
-    );
+      final section = withContact.indexOf(
+        '6. Как удалить данные и отозвать согласие',
+      );
+      expect(section, isNonNegative);
+      expect(withContact, contains(_withContact));
+      expect(withContact.indexOf(_withContact), greaterThan(section));
+      expect(withoutContact, contains(_withoutContact));
+    });
 
     test('в debug-строке показа /delete-account — задан ли контакт, без '
         'самого контакта', () async {

@@ -51,10 +51,12 @@ class PrivacySettings {
   };
 }
 
+String contactAddressHtml(String? contact) => contact == null
+    ? 'оператору данных (контакт: $notSpecified)'
+    : 'на ${escapeHtml(contact)}';
+
 String manualDeletionHtml(String? contact) {
-  final to = contact == null
-      ? 'оператору данных (контакт: $notSpecified)'
-      : 'на ${escapeHtml(contact)}';
+  final to = contactAddressHtml(contact);
   return 'Нет ни пароля, ни кода восстановления? Напиши $to и укажи логин. '
       'Удалим аккаунт вручную в течение $manualDeletionDays дней. Можем '
       'задать пару вопросов об аккаунте, чтобы убедиться, что он твой.';
@@ -75,14 +77,30 @@ const String pageCss =
     'html{-webkit-text-size-adjust:100%}'
     'body{margin:0;background:var(--bg);color:var(--text);'
     'font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'
-    'main{max-width:640px;margin:0 auto;padding:24px 16px 48px}'
+    'main{max-width:640px;margin:0 auto;padding:24px 16px 48px;'
+    'overflow-wrap:break-word}'
     '.brand{margin:0 0 20px;color:var(--text-2);font-size:14px;'
     'font-weight:600;letter-spacing:.02em}'
     'h1{font-size:26px;line-height:1.25;margin:0 0 12px}'
     'h2{font-size:19px;line-height:1.3;margin:28px 0 8px}'
     'p{margin:0 0 12px}'
-    'ul{margin:0 0 12px;padding-left:22px}'
+    'h3{font-size:17px;line-height:1.3;margin:20px 0 8px}'
+    'ul,ol{margin:0 0 12px;padding-left:22px}'
     'li{margin-bottom:6px}'
+    'table{width:100%;border-collapse:collapse;margin:8px 0 16px;'
+    'font-size:15px;line-height:1.4}'
+    'th,td{text-align:left;vertical-align:top;padding:10px 8px;'
+    'border-bottom:1px solid var(--border)}'
+    'th{color:var(--text-2);font-size:14px;font-weight:600;'
+    'border-bottom-color:var(--border-strong)}'
+    'td:first-child{font-weight:600}'
+    '@media (max-width:600px){table,tbody,tr,td{display:block}'
+    'thead{display:none}'
+    'tr{background:var(--surface);border:1px solid var(--border);'
+    'border-radius:16px;padding:12px 16px;margin:0 0 12px}'
+    'td{border:0;padding:0 0 8px}td:last-child{padding-bottom:0}'
+    'td[data-label]::before{content:attr(data-label);display:block;'
+    'color:var(--text-2);font-size:13px;font-weight:600}}'
     'a{color:var(--accent)}'
     '.card{background:var(--surface);border:1px solid var(--border);'
     'border-radius:16px;padding:20px;margin:16px 0}'

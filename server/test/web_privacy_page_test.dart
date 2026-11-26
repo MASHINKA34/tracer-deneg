@@ -20,12 +20,16 @@ void main() {
   setUp(() => logs = LogCapture());
 
   group('GET /privacy', () {
-    test('200 text/html; charset=utf-8, контакт и оператор из настроек '
+    test('200 text/html; charset=utf-8, все шесть настроек на странице и '
         'экранированы', () async {
       final web = await WebHarness.start(
         privacy: const PrivacySettings(
           contact: 'privacy@example.test & t.me/Op_Contact_Qx',
           operator: 'Оператор <Квазар> "Тест"',
+          storageLocation: 'Страна <Тест> & город',
+          logsRetention: 'до 7 дней <журнал>',
+          backupRetention: '21 день & ещё',
+          transport: 'через "туннель" Тест',
         ),
       );
 
@@ -33,78 +37,80 @@ void main() {
 
       expect(page.status, 200, reason: '$page');
       expect(page.contentType, 'text/html; charset=utf-8');
-      expect(
-        page.html,
-        contains('privacy@example.test &amp; t.me&#47;Op_Contact_Qx'),
-      );
-      expect(page.html, contains('Оператор &lt;Квазар&gt; &quot;Тест&quot;'));
-      expect(page.html, isNot(contains('<Квазар>')));
-      expect(page.html, isNot(contains(notSpecified)));
+      for (final fragment in [
+        'privacy@example.test &amp; t.me&#47;Op_Contact_Qx',
+        'Оператор &lt;Квазар&gt; &quot;Тест&quot;',
+        'Страна &lt;Тест&gt; &amp; город',
+        'до 7 дней &lt;журнал&gt;',
+        '21 день &amp; ещё',
+        'через &quot;туннель&quot; Тест',
+      ]) {
+        expect(page.html, contains(fragment), reason: fragment);
+      }
+      for (final raw in ['<Квазар>', '<Тест>', '<журнал>', '"туннель"']) {
+        expect(page.html, isNot(contains(raw)), reason: raw);
+      }
+      expect(page.text, isNot(contains(notSpecified)));
+      expect(page.text, isNot(contains(notSpecifiedPlace)));
+      expect(page.text, isNot(contains(defaultLogsRetention)));
+      expect(page.text, isNot(contains(defaultTransport)));
     });
 
-    test('пустые настройки → «не указан» у оператора и у контакта', () async {
+    test('пустые настройки → «не указан», «не указано» и значения по '
+        'умолчанию', () async {
+      final web = await WebHarness.start();
+
+      final text = (await web.get('/privacy')).text;
+
+      for (final fragment in [
+        'Оператор персональных данных: не указан.',
+        'Написать по любому вопросу о данных: не указан.',
+        'Где хранятся база данных и её резервные копии: не указано.',
+        'Резервная копия хранится 14 дней, потом удаляется.',
+        'законный интерес (безопасность) до переполнения журнала (50 МБ)',
+        'Соединение с сервером: напрямую с сервером оператора по HTTPS.',
+        'Напиши оператору данных (контакт: не указан) с логином и подтверди, '
+            'что аккаунт твой.',
+      ]) {
+        expect(text, contains(fragment), reason: fragment);
+      }
+    });
+
+    test('страница называется политикой «Милиончика», есть версия и дата, '
+        'ссылка на удаление аккаунта, открывается без входа', () async {
       final web = await WebHarness.start();
 
       final page = await web.get('/privacy');
 
       expect(page.status, 200);
-      expect(page.text, contains('Оператор данных: не указан'));
-      expect(page.text, contains('Контакт для вопросов о данных: не указан'));
+      expect(page.html, startsWith('<!doctype html>'));
+      expect(page.html, contains('<html lang="ru">'));
+      expect(
+        page.html,
+        contains(
+          '<title>Политика обработки персональных данных · Милиончик</title>',
+        ),
+      );
+      expect(
+        page.html,
+        contains(
+          '<h1>Политика обработки персональных данных приложения '
+          '«Милиончик»</h1>',
+        ),
+      );
+      expect(page.text, contains('Версия 1 от 26.11.2026.'));
+      expect(page.html, contains('<a href="/delete-account">'));
     });
 
-    test(
-      'сроки и удаление совпадают с тем, что делает сервер: текст '
-      'удалённых записей, названия устройств, общий бюджет без участников',
-      () async {
-        final web = await WebHarness.start();
+    test('кэш как раньше: без Cache-Control и без Last-Modified, дата - '
+        'на странице', () async {
+      final web = await WebHarness.start();
 
-        final text = (await web.get('/privacy')).text;
+      final page = await web.get('/privacy');
 
-        for (final fragment in [
-          'Название устройства, с которого выполнен вход: пока вход активен и '
-              'ещё 90 дней после выхода.',
-          'Удалённые траты, категории и регулярные траты: текст (комментарий, '
-              'название) стирается сразу. Остаётся пометка без текста (сумма, '
-              'дата, категория), чтобы удаление дошло до всех телефонов. Она '
-              'хранится, пока существует бюджет.',
-          'все входы на устройствах завершаются, названия устройств стираются '
-              'сразу.',
-          'если других участников нет, бюджет удаляется со всеми тратами, '
-              'категориями и регулярными тратами.',
-        ]) {
-          expect(text, contains(fragment), reason: fragment);
-        }
-      },
-    );
-
-    test(
-      'содержание: какие данные, зачем, где, сколько, как удалить',
-      () async {
-        final web = await WebHarness.start();
-
-        final text = (await web.get('/privacy')).text;
-        final html = (await web.get('/privacy')).html;
-
-        for (final fragment in [
-          'Какие данные хранятся',
-          'логин и имя',
-          'Дата рождения',
-          'Траты',
-          'Отчёты об ошибках',
-          'Зачем они нужны',
-          'собственном сервере',
-          'пока ты не удалишь аккаунт',
-          '30 дней',
-          'Профиль → «Удалить аккаунт»',
-          'Удалённый участник',
-        ]) {
-          expect(text, contains(fragment), reason: fragment);
-        }
-        expect(html, contains('<a href="/delete-account">'));
-        expect(html, startsWith('<!doctype html>'));
-        expect(html, contains('<html lang="ru">'));
-      },
-    );
+      expect(page.headers.containsKey('cache-control'), isFalse);
+      expect(page.headers.containsKey('last-modified'), isFalse);
+    });
 
     test('без внешних ресурсов, CSS внутри и разрешён в CSP по хэшу, '
         'заголовки безопасности', () async {
@@ -141,12 +147,12 @@ void main() {
       expect(page.headers['referrer-policy'], 'no-referrer');
     });
 
-    test('показ страницы — debug-строка [web] без значений контакта и '
-        'оператора', () async {
+    test('показ страницы - debug-строка [web] без значений настроек', () async {
       final web = await WebHarness.start(
         privacy: const PrivacySettings(
           contact: 'Contact-Value-Lambda',
           operator: 'Operator-Value-Sigma',
+          storageLocation: 'Storage-Value-Sigma',
         ),
       );
       logs.clear();
@@ -158,7 +164,7 @@ void main() {
         contains(
           matches(
             r'DEBUG \[web\] page shown /privacy status=200 '
-            r'contact=set operator=set storage=empty logsRetention=default '
+            r'contact=set operator=set storage=set logsRetention=default '
             r'backupRetention=default transport=default bytes=\d+',
           ),
         ),
@@ -170,14 +176,14 @@ void main() {
         logs.text,
         contains(RegExp('GET /privacy 200 in \\d+ms size=$bytes ')),
       );
-      expect(logs.text, isNot(contains('Contact-Value-Lambda')));
-      expect(logs.text, isNot(contains('Operator-Value-Sigma')));
+      expect(logs.text, isNot(contains('Value-Lambda')));
+      expect(logs.text, isNot(contains('Value-Sigma')));
     });
   });
 
-  group('настройки PRIVACY_CONTACT и PRIVACY_OPERATOR', () {
-    test('читаются из окружения и .env, пробелы по краям срезаются, '
-        'пустые → null', () {
+  group('настройки PRIVACY_* на запущенном сервере', () {
+    test('PRIVACY_CONTACT и PRIVACY_OPERATOR читаются из окружения и .env, '
+        'пробелы по краям срезаются, пустые → null', () {
       final filled = ServerConfig.load(
         environment: {
           'DATABASE_URL': _url,
@@ -217,8 +223,8 @@ void main() {
       );
     }
 
-    test('запущенный сервер берёт значения из настроек для /privacy, warn '
-        'при старте нет', () async {
+    test('запущенный сервер берёт для /privacy все шесть настроек и сайт '
+        'скачивания из APP_DOWNLOAD_URL, warn при старте нет', () async {
       final server = await startServer(
         ServerConfig.load(
           environment: {
@@ -235,7 +241,7 @@ void main() {
             'PRIVACY_TRANSPORT': 'через туннель Омега',
             'APP_LATEST_VERSION_CODE': '2',
             'APP_LATEST_VERSION_NAME': '1.1.0',
-            'APP_DOWNLOAD_URL': 'https://example.test/milionchik.apk',
+            'APP_DOWNLOAD_URL': 'https://downloads.example.test/milionchik.apk',
           },
         ),
         dbConnectAttempts: 1,
@@ -245,20 +251,30 @@ void main() {
       final (status, html) = await fetchPrivacy(server);
 
       expect(status, 200);
-      expect(html, contains('privacy@example.test'));
-      expect(html, contains('Оператор Омега'));
+      for (final fragment in [
+        'privacy@example.test',
+        'Оператор Омега',
+        'база данных и её резервные копии: Страна Омега.',
+        'до 7 дней',
+        'Резервная копия хранится 21 день',
+        'Соединение с сервером: через туннель Омега.',
+        'с сайта downloads.example.test;',
+      ]) {
+        expect(html, contains(fragment), reason: fragment);
+      }
       expect(
         logs.text,
         contains(
           'INFO  [server] web pages ready paths=/privacy,/delete-account '
-          'contact=set operator=set',
+          'contact=set operator=set storage=set logsRetention=set '
+          'backupRetention=set transport=set',
         ),
       );
       expect(logs.text, isNot(contains('is empty')));
     });
 
-    test('пустые значения → warn при старте по каждой переменной, на '
-        'странице «не указан»', () async {
+    test('пустые значения → warn при старте, на странице «не указан» и '
+        '«не указано», строки про сайт скачивания нет', () async {
       final server = await startServer(
         ServerConfig.load(
           environment: {
@@ -276,7 +292,9 @@ void main() {
       final (status, html) = await fetchPrivacy(server);
 
       expect(status, 200);
-      expect(html, contains('<strong>Оператор данных:</strong> не указан'));
+      expect(html, contains('Оператор персональных данных: не указан.'));
+      expect(html, contains('резервные копии: не указано.'));
+      expect(html, isNot(contains('Файл приложения для обновления')));
       for (final (name, pages) in [
         ('PRIVACY_CONTACT', '/privacy and /delete-account show'),
         ('PRIVACY_OPERATOR', '/privacy shows'),
@@ -289,6 +307,13 @@ void main() {
           ),
         );
       }
+      expect(
+        logs.text,
+        contains(
+          'WARN  [server] PRIVACY_STORAGE_LOCATION is empty → /privacy shows '
+          '«не указано»; set it in .env on the server before deploy',
+        ),
+      );
     });
   });
 }
