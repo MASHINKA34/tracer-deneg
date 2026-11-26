@@ -38,6 +38,7 @@ import 'feedback_triggers_scope.dart';
 import 'isolate_lock.dart';
 import 'logging/error_report_triggers.dart';
 import 'logging/error_reporting.dart';
+import 'logging/logs_cleaner.dart';
 import 'logging/provider_logger.dart';
 import 'recurring_triggers.dart';
 import 'reminder_triggers_scope.dart';
@@ -281,6 +282,7 @@ void _logSeed(DevSeedResult result, int ms) {
 Widget appRoot(
   DataStartup data, {
   ErrorReporting? reporting,
+  LogsCleaner? logsCleaner,
   bool background = false,
   AppVersion appVersion = AppVersion.unknown,
 }) => switch (data) {
@@ -326,6 +328,8 @@ Widget appRoot(
           ),
         if (reporting != null)
           errorReportingProvider.overrideWithValue(reporting),
+        if (logsCleaner != null)
+          logsCleanerProvider.overrideWithValue(logsCleaner),
         if (background) ...[
           isolateCoordinationProvider.overrideWithValue(
             IsolateCoordination.app(),

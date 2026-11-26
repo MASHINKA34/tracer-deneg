@@ -19,6 +19,7 @@ import 'core/logging/device_info.dart';
 import 'core/logging/error_handlers.dart';
 import 'core/logging/error_reporting.dart';
 import 'core/logging/error_reports.dart';
+import 'core/logging/logs_cleaner.dart';
 import 'core/orientation_policy.dart';
 import 'data/api/api_config.dart';
 import 'features/startup/api_config_error_app.dart';
@@ -130,6 +131,17 @@ Future<void> main() async {
     );
   }
 
+  final logsDir = logs;
+  final fileAttached = logging.logFile != null;
+  final logsCleaner = LogsCleaner(
+    logsDir: logsDir,
+    cacheDir: getTemporaryDirectory,
+    closeLogFile: fileAttached ? logging.detachFile : null,
+    openLogFile: logsDir != null && fileAttached
+        ? () => logging.attachFile(logsDir)
+        : null,
+  );
+
   final data = await startData();
   final reporting = ErrorReporting(
     queue: reports,
@@ -139,10 +151,7 @@ Future<void> main() async {
       buildMode: buildMode,
       logLevel: logging.levelName,
     ),
-    logFiles: () => [
-      ?logging.previousLogFile,
-      ?logging.logFile,
-    ],
+    logFiles: () => [?logging.previousLogFile, ?logging.logFile],
     backgroundLogFiles: () => backgroundLogFilesIn(logs),
   );
 
@@ -155,6 +164,7 @@ Future<void> main() async {
     appRoot(
       data,
       reporting: reporting,
+      logsCleaner: logsCleaner,
       background: background,
       appVersion: appVersion,
     ),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../../core/logging/logs_cleaner.dart';
 import '../../data/api/api_exception.dart';
 import '../../data/api/auth_api.dart';
 import '../../data/db/redact_db_error.dart';
@@ -104,6 +105,7 @@ class AccountDeleteService {
       _ref
           .read(sessionProvider.notifier)
           .ended(SessionEndReason.sessionRejected);
+      await clearLogsOnPhone(_ref, LogsClearReason.deleteAccount);
       return AccountDeleted(requestId: rid, removal: null, elapsed: sw.elapsed);
     }
     await _ref
@@ -123,6 +125,7 @@ class AccountDeleteService {
       _ref
           .read(sessionProvider.notifier)
           .ended(SessionEndReason.sessionRejected);
+      await clearLogsOnPhone(_ref, LogsClearReason.deleteAccount);
       return AccountDeleted(
         requestId: rid,
         removal: removal,
@@ -135,6 +138,7 @@ class AccountDeleteService {
       '[${removal.prefs.join(',')}] in ${sw.elapsedMilliseconds}ms → '
       'sign-in screen with "account deleted" snackbar',
     );
+    await clearLogsOnPhone(_ref, LogsClearReason.deleteAccount);
     return AccountDeleted(
       requestId: rid,
       removal: removal,

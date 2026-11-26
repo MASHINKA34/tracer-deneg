@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import '../../core/logging/logs_cleaner.dart';
 import '../../data/api/api_exception.dart';
 import '../../data/api/auth_api.dart';
 import '../../data/db/redact_db_error.dart';
@@ -161,6 +162,7 @@ class SignOutService {
       'serverSession=${serverRevoked ? 'revoked' : 'not revoked'} '
       'in ${sw.elapsedMilliseconds}ms → sign-in screen',
     );
+    await clearLogsOnPhone(_ref, LogsClearReason.signOut);
     return SignedOut(
       removal: removal,
       serverRevoked: serverRevoked,
