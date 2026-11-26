@@ -35,6 +35,8 @@ const Map<SyncEntity, String> _wipedOnDelete = {
   SyncEntity.expense: 'comment',
 };
 
+const Map<SyncEntity, String> _clearedOnDelete = {SyncEntity.category: 'icon'};
+
 const Set<String> _lookFields = {'colorHex', 'icon'};
 
 const String _notCategory = 'false, false, NULL::text, NULL::text';
@@ -416,11 +418,14 @@ class PushService {
       return _Done.applied(visibleSeq: stored.seq);
     }
     final table = _tables[change.entity]!;
-    final wiped = _wipedOnDelete[change.entity]!;
+    final text = _wipedOnDelete[change.entity]!;
+    final cleared = _clearedOnDelete[change.entity];
+    final wiped = cleared == null ? text : '$text,$cleared';
     final rows = await tx.execute(
       'UPDATE $table SET deleted_at = \$2::timestamptz, '
       r'updated_at = greatest(updated_at, $2::timestamptz), '
-      'updated_by = \$3::uuid, $wiped = \'\' WHERE id = \$1::uuid '
+      'updated_by = \$3::uuid, $text = \'\''
+      '${cleared == null ? '' : ', $cleared = NULL'} WHERE id = \$1::uuid '
       'RETURNING seq',
       parameters: [change.id, at, batch.userId],
       what: 'tombstone $table row and wipe $wiped',
