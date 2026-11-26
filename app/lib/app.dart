@@ -15,6 +15,7 @@ import 'core/update_gate.dart';
 import 'data/holiday_settings.dart';
 import 'data/session/session_providers.dart';
 import 'data/session/session_state.dart';
+import 'features/auth/password_change_state.dart';
 import 'features/auth/recovery_code_state.dart';
 import 'features/auth/session_end_service.dart';
 import 'features/expense/expense_snackbar_layer.dart';
@@ -47,15 +48,23 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
   late final ValueNotifier<bool> _recoveryCodePending = ValueNotifier(
     ref.read(pendingRecoveryCodeProvider) != null,
   );
+  late final ValueNotifier<String?> _passwordChange = ValueNotifier(
+    ref.read(passwordChangeProvider),
+  );
   late final ValueNotifier<bool> _updateRequired = ValueNotifier(
     ref.read(appUpdateProvider).status == AppUpdateStatus.required,
   );
   late final GoRouter _router = buildRouter(
     auth: AuthGate(
       session: () => _session.value,
-      changes: Listenable.merge([_session, _recoveryCodePending]),
+      changes: Listenable.merge([
+        _session,
+        _recoveryCodePending,
+        _passwordChange,
+      ]),
       signInRequired: ref.read(signInRequiredProvider),
       recoveryCodePending: () => _recoveryCodePending.value,
+      passwordChangeFor: () => _passwordChange.value,
     ),
     update: UpdateGate(
       required: () => _updateRequired.value,
@@ -99,6 +108,14 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
       );
       _recoveryCodePending.value = next != null;
     });
+    ref.listenManual(passwordChangeProvider, (previous, next) {
+      _log.fine(
+        'password change ${previous == null ? 'not required' : 'required'} → '
+        '${next == null ? 'not required' : 'required'}: re-checking sign-in '
+        'redirect',
+      );
+      _passwordChange.value = next;
+    });
   }
 
   @override
@@ -108,6 +125,7 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
     _router.dispose();
     _session.dispose();
     _recoveryCodePending.dispose();
+    _passwordChange.dispose();
     _updateRequired.dispose();
     super.dispose();
   }

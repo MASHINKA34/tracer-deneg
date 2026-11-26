@@ -6,6 +6,7 @@ import 'package:shared/shared.dart' show LocalDate;
 
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
+import '../features/auth/new_password_screen.dart';
 import '../features/auth/recovery_code_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/budgets/budget_screen.dart';
@@ -65,6 +66,7 @@ abstract final class AppRoutes {
   static const String register = '/auth/register';
   static const String forgotPassword = '/auth/forgot';
   static const String recoveryCode = '/auth/code';
+  static const String newPassword = '/auth/new-password';
   static const String newBudget = '/budgets/new';
   static const String joinBudget = '/budgets/join';
   static const String budget = '/budgets/:id';
@@ -84,6 +86,7 @@ abstract final class AppRoutes {
   static const String registerName = 'register';
   static const String forgotPasswordName = 'forgotPassword';
   static const String recoveryCodeName = 'recoveryCode';
+  static const String newPasswordName = 'newPassword';
   static const String themeName = 'theme';
   static const String holidaysName = 'holidays';
   static const String remindersName = 'reminders';
@@ -496,6 +499,12 @@ GoRouter buildRouter({
         name: AppRoutes.recoveryCodeName,
         parentNavigatorKey: rootKey,
         builder: (context, state) => const AppFrame(child: RecoveryCodeRoute()),
+      ),
+      GoRoute(
+        path: AppRoutes.newPassword,
+        name: AppRoutes.newPasswordName,
+        parentNavigatorKey: rootKey,
+        builder: (context, state) => const AppFrame(child: NewPasswordScreen()),
       ),
       if (kDebugMode)
         GoRoute(

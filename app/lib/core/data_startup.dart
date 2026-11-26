@@ -22,6 +22,7 @@ import '../data/session/session_providers.dart';
 import '../data/session/session_state.dart';
 import '../data/session/session_store.dart';
 import '../data/sync/background_sync.dart';
+import '../features/auth/password_change_state.dart';
 import '../features/budgets/own_avatar_color.dart';
 import '../features/holidays/holiday_banner_controller.dart';
 import '../features/profile/theme_mode.dart';
@@ -74,6 +75,7 @@ final class DataReady extends DataStartup {
     this.appUpdate = StoredAppUpdate.empty,
     this.avatar,
     this.ownAvatarColor,
+    this.passwordChangeFor,
   });
 
   final AppDatabase db;
@@ -87,6 +89,7 @@ final class DataReady extends DataStartup {
   final StoredAppUpdate appUpdate;
   final CachedAvatar? avatar;
   final StartupOwnAvatarColor? ownAvatarColor;
+  final String? passwordChangeFor;
 
   bool get devSeedDemo =>
       seed.status == DevSeedStatus.seeded ||
@@ -173,6 +176,12 @@ Future<DataStartup> startData({
     DriftPrefsRepository(db),
     userId: session?.user.userId,
   );
+  final passwordChangeFor = session == null
+      ? null
+      : await loadPasswordChangeRequired(
+          DriftPrefsRepository(db),
+          userId: session.user.userId,
+        );
   return DataReady(
     db,
     result,
@@ -185,6 +194,7 @@ Future<DataStartup> startData({
     appUpdate: appUpdate,
     avatar: avatar,
     ownAvatarColor: ownAvatarColor,
+    passwordChangeFor: passwordChangeFor,
   );
 }
 
@@ -285,6 +295,7 @@ Widget appRoot(
     :final appUpdate,
     :final avatar,
     :final ownAvatarColor,
+    :final passwordChangeFor,
   ) =>
     ProviderScope(
       overrides: [
@@ -307,6 +318,8 @@ Widget appRoot(
           startupAccountAvatarProvider.overrideWithValue(avatar),
         if (ownAvatarColor != null)
           startupOwnAvatarColorProvider.overrideWithValue(ownAvatarColor),
+        if (passwordChangeFor != null)
+          startupPasswordChangeProvider.overrideWithValue(passwordChangeFor),
         if (hiddenHolidayBanners.isNotEmpty)
           startupHiddenHolidayBannersProvider.overrideWithValue(
             hiddenHolidayBanners,

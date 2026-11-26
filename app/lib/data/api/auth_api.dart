@@ -22,21 +22,28 @@ const String logoutPath = '/auth/logout';
 
 const String accountPath = '/account';
 
+const String changePasswordPath = '/auth/change-password';
+
+const String passwordChangeNotRequiredCode = 'not_required';
+
 final class AuthResult {
   const AuthResult({
     required this.session,
     required this.requestId,
     this.recoveryCode,
+    this.mustChangePassword = false,
   });
 
   final Session session;
   final String requestId;
   final String? recoveryCode;
+  final bool mustChangePassword;
 
   @override
   String toString() =>
       'AuthResult(${session.user}, rid=$requestId, '
-      'recoveryCode=${recoveryCode == null ? 'none' : maskRecoveryCode(recoveryCode)})';
+      'recoveryCode=${recoveryCode == null ? 'none' : maskRecoveryCode(recoveryCode)}'
+      '${mustChangePassword ? ', mustChangePassword' : ''})';
 }
 
 final class ReissuedRecoveryCode {
@@ -139,6 +146,14 @@ class AuthApi {
     }
   }
 
+  Future<AuthResult> changePassword({required String newPassword}) async {
+    final response = await _client.post(
+      changePasswordPath,
+      body: {'newPassword': newPassword},
+    );
+    return _parse(response, changePasswordPath, recoveryCode: false);
+  }
+
   Future<String> logout() async {
     final response = await _client.post(logoutPath);
     return response.requestId;
@@ -175,6 +190,7 @@ class AuthApi {
         ),
         requestId: response.requestId,
         recoveryCode: recoveryCode ? _recoveryCode(reader) : null,
+        mustChangePassword: reader.optBoolean('mustChangePassword') ?? false,
       );
     } on FormatException catch (e) {
       _log.warning(

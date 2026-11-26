@@ -204,3 +204,25 @@ RecoverField? recoverFieldOfValidation(ValidationError error) =>
 String describeRecoverErrors(RecoverFieldErrors errors) => RecoverField.values
     .map((f) => '${f.name}=${errors[f]?.code ?? 'none'}')
     .join(' ');
+
+enum NewPasswordField { password, repeat }
+
+typedef NewPasswordFieldErrors = Map<NewPasswordField, AuthFieldError>;
+
+NewPasswordFieldErrors validateNewPasswordForm({
+  required String password,
+  required String repeat,
+}) {
+  final passwordError = validatePassword(password);
+  return {
+    if (passwordError != null)
+      NewPasswordField.password: AuthInvalid(passwordError),
+    if (passwordError == null && repeat != password)
+      NewPasswordField.repeat: const AuthPasswordMismatch(),
+  };
+}
+
+String describeNewPasswordErrors(NewPasswordFieldErrors errors) =>
+    NewPasswordField.values
+        .map((f) => '${f.name}=${errors[f]?.code ?? 'none'}')
+        .join(' ');

@@ -18,19 +18,26 @@ final class AuthGate {
     required this.changes,
     required this.signInRequired,
     this.recoveryCodePending,
+    this.passwordChangeFor,
   });
 
   final SessionState Function() session;
   final Listenable changes;
   final bool signInRequired;
   final bool Function()? recoveryCodePending;
+  final String? Function()? passwordChangeFor;
 
-  String? redirect(Uri uri) => authRedirect(
-    uri: uri,
-    session: session(),
-    signInRequired: signInRequired,
-    recoveryCodePending: recoveryCodePending?.call() ?? false,
-  );
+  String? redirect(Uri uri) {
+    final current = session();
+    final userId = passwordChangeFor?.call();
+    return authRedirect(
+      uri: uri,
+      session: current,
+      signInRequired: signInRequired,
+      recoveryCodePending: recoveryCodePending?.call() ?? false,
+      passwordChangePending: userId != null && userId == current.userId,
+    );
+  }
 }
 
 String? authRedirect({
@@ -38,6 +45,7 @@ String? authRedirect({
   required SessionState session,
   required bool signInRequired,
   bool recoveryCodePending = false,
+  bool passwordChangePending = false,
 }) {
   final path = uri.path;
   if (recoveryCodePending) {
@@ -47,6 +55,14 @@ String? authRedirect({
       'for ${AppRoutes.recoveryCode}',
     );
     return AppRoutes.recoveryCode;
+  }
+  if (passwordChangePending && session is SessionActive) {
+    if (path == AppRoutes.newPassword) return null;
+    _log.fine(
+      'auth stack: new password not set yet userId=${session.user.userId} → '
+      'leaving ${_place(uri)} for ${AppRoutes.newPassword}',
+    );
+    return AppRoutes.newPassword;
   }
   final inAuthStack = AppRoutes.isAuthStack(path);
   switch (session) {
@@ -62,6 +78,13 @@ String? authRedirect({
         _log.fine(
           'auth stack: ${AppRoutes.recoveryCode} has no code to show and '
           'session is ${session.name} → ${AppRoutes.login}',
+        );
+        return AppRoutes.login;
+      }
+      if (path == AppRoutes.newPassword) {
+        _log.fine(
+          'auth stack: ${AppRoutes.newPassword} needs a session and session '
+          'is ${session.name} → ${AppRoutes.login}',
         );
         return AppRoutes.login;
       }

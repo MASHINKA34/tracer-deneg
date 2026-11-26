@@ -1582,6 +1582,16 @@
   "@authRecoveryCodeInvalid": { "description": "Забыл пароль: ошибка под полем кода, после удаления дефисов и пробелов не 12 символов алфавита кода" },
   "authRecoverBadCredentials": "Неверный логин или код восстановления",
   "@authRecoverBadCredentials": { "description": "Забыл пароль: ошибка под полем кода, сервер ответил 401 bad_credentials" },
+  "newPasswordTitle": "Задай новый пароль",
+  "@newPasswordTitle": { "description": "Новый пароль после входа временным паролем: заголовок экрана (макета нет, собран по токенам)" },
+  "newPasswordSubtitle": "Ты вошёл по временному паролю. Придумай свой, дальше входи с ним.",
+  "@newPasswordSubtitle": { "description": "Новый пароль: текст под заголовком" },
+  "newPasswordSave": "Сохранить",
+  "@newPasswordSave": { "description": "Новый пароль: кнопка, отправляет новый пароль на сервер" },
+  "newPasswordSignOut": "Выйти",
+  "@newPasswordSignOut": { "description": "Новый пароль: кнопка выхода из аккаунта под «Сохранить»" },
+  "newPasswordOffline": "Нет связи с сервером. Пароль не сохранён, проверь интернет и попробуй ещё раз",
+  "@newPasswordOffline": { "description": "Новый пароль: снекбар, когда нет сети или сервер не ответил; экран остаётся" },
 
   "profileLogin": "логин: {login}",
   "@profileLogin": {

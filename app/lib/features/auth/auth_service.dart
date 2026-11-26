@@ -11,6 +11,7 @@ import '../../data/session/device_name.dart';
 import '../../data/session/session_providers.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/pull_service.dart';
+import 'password_change_state.dart';
 import 'recovery_code_state.dart';
 import 'session_end_service.dart';
 
@@ -168,6 +169,7 @@ class AuthService {
       return AuthNotSaved(error);
     }
     await _rememberSignIn(action, userId);
+    await _passwordChangeAfter(action, result);
     if (code != null) {
       _ref
           .read(pendingRecoveryCodeProvider.notifier)
@@ -190,6 +192,7 @@ class AuthService {
     _log.info(
       '${action.name} ok userId=$userId login=$masked '
       '${code == null ? '' : 'recoveryCode=issued '}'
+      '${result.mustChangePassword ? 'mustChangePassword=true ' : ''}'
       'rid=${result.requestId} in ${sw.elapsedMilliseconds}ms',
     );
     _ref.read(pullControllerProvider.notifier).requestAfterSignIn(
@@ -200,6 +203,24 @@ class AuthService {
       },
     );
     return AuthSignedIn(result);
+  }
+
+  Future<void> _passwordChangeAfter(
+    AuthAction action,
+    AuthResult result,
+  ) async {
+    final gate = _ref.read(passwordChangeProvider.notifier);
+    final source = '${action.name} rid=${result.requestId}';
+    if (result.mustChangePassword) {
+      await gate.require(result.session.user.userId, source: source);
+      return;
+    }
+    if (_ref.read(passwordChangeProvider) == null) return;
+    _log.fine(
+      '${action.name}: server did not ask for a new password → clearing the '
+      'old password change flag',
+    );
+    await gate.clear(source: source);
   }
 
   RecoveryCodeReason _reasonOf(AuthAction action) => switch (action) {

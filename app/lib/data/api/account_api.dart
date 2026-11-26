@@ -19,6 +19,7 @@ final class MeReply {
     required this.requestId,
     this.method = 'GET',
     this.requestedAt,
+    this.mustChangePassword,
   });
 
   final User user;
@@ -26,9 +27,12 @@ final class MeReply {
   final String requestId;
   final String method;
   final DateTime? requestedAt;
+  final bool? mustChangePassword;
 
   @override
-  String toString() => 'MeReply($user status=$statusCode rid=$requestId)';
+  String toString() =>
+      'MeReply($user status=$statusCode rid=$requestId'
+      '${mustChangePassword == null ? '' : ' mustChangePassword=$mustChangePassword'})';
 }
 
 final class MeReplies {
@@ -75,6 +79,10 @@ class AccountApi {
         requestId: response.requestId,
         method: method,
         requestedAt: requestedAt,
+        mustChangePassword: JsonReader.of(
+          response.data,
+          'Me',
+        ).optBoolean('mustChangePassword'),
       );
       _replies?.add(reply);
       return reply;
