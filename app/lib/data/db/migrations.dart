@@ -31,6 +31,7 @@ final SchemaMigrationSteps appSchemaSteps = migrationSteps(
   from1To2: _addCategoryPresetsAndLook,
   from2To3: _addMemberAvatar,
   from3To4: _addCategoryAuthor,
+  from4To5: _clearDeletedCategoryPhotos,
 );
 
 Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
@@ -73,6 +74,17 @@ Future<void> _addCategoryAuthor(Migrator m, Schema4 schema) {
     );
     await m.database.customStatement('PRAGMA user_version = 4');
     _log.info('migration 3→4 authorId column added, pull cursor reset');
+  });
+}
+
+Future<void> _clearDeletedCategoryPhotos(Migrator m, Schema5 schema) {
+  return m.database.transaction(() async {
+    final cleared = await m.database.customUpdate(
+      'UPDATE categories SET icon = NULL '
+      'WHERE deleted_at IS NOT NULL AND icon IS NOT NULL',
+    );
+    await m.database.customStatement('PRAGMA user_version = 5');
+    _log.info('migration 4→5 photos of deleted categories cleared n=$cleared');
   });
 }
 

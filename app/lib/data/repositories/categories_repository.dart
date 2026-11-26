@@ -19,12 +19,14 @@ final class CategoryDeletion {
     required this.otherCategoryId,
     required this.movedExpenses,
     required this.movedRecurring,
+    this.photoCleared = false,
   });
 
   final Category category;
   final String otherCategoryId;
   final int movedExpenses;
   final int movedRecurring;
+  final bool photoCleared;
 
   @override
   String toString() =>
@@ -412,7 +414,8 @@ final class DriftCategoriesRepository implements CategoriesRepository {
     describe: (d) =>
         'budget=${d.category.budgetId} other=${d.otherCategoryId} '
         'movedExpenses=${d.movedExpenses} movedRecurring=${d.movedRecurring} '
-        'outbox=${d.movedExpenses + d.movedRecurring + 1}',
+        'outbox=${d.movedExpenses + d.movedRecurring + 1} '
+        'photoCleared=${d.photoCleared}',
     body: (c) async {
       final current = await _live(id);
       _rejectProtected(current, 'delete');
@@ -465,6 +468,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
         deletedAt: c.now,
         updatedAt: c.now,
         updatedBy: c.userId,
+        icon: null,
       );
       await _db
           .into(_db.categories)
@@ -475,6 +479,7 @@ final class DriftCategoriesRepository implements CategoriesRepository {
         otherCategoryId: other.id,
         movedExpenses: expenses.length,
         movedRecurring: rules.length,
+        photoCleared: current.icon != null,
       );
     },
   );
