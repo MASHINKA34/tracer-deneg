@@ -108,6 +108,7 @@ void main() {
     expect({for (final p in prefs) p.key: p.value}, {
       PrefKeys.themeMode: 'dark',
       PrefKeys.signedInBefore: 'true',
+      PrefKeys.consent: '{"userId":"$otherUserId","version":"1","sent":true}',
     });
     expect(server.order, [
       'POST /api/v1/sync/push',

@@ -40,6 +40,12 @@ void main() {
       expect(isKnownConsentVersion(consentVersion), isTrue);
     });
 
+    test('после смены текущей версии старая остаётся известной', () {
+      expect(isKnownConsentVersion('1', current: '2'), isTrue);
+      expect(isKnownConsentVersion('2', current: '2'), isTrue);
+      expect(isKnownConsentVersion('3', current: '2'), isFalse);
+    });
+
     test('будущая и мусор неизвестны', () {
       for (final text in [null, '', '0', '2', '10', 'abc', '1.1']) {
         expect(isKnownConsentVersion(text), isFalse, reason: '$text');
@@ -51,6 +57,12 @@ void main() {
     test('та же и более новая - да', () {
       expect(consentCoversCurrent('1'), isTrue);
       expect(consentCoversCurrent('2'), isTrue);
+    });
+
+    test('новая текущая версия: принятая старая её не закрывает', () {
+      expect(consentCoversCurrent('1', current: '2'), isFalse);
+      expect(consentCoversCurrent('2', current: '2'), isTrue);
+      expect(consentCoversCurrent('10', current: '9'), isTrue);
     });
 
     test('ничего не принято или версия не читается - нет', () {

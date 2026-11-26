@@ -70,8 +70,10 @@ final class ConsentStatus {
 
   String? get acceptedVersion => record?.version;
 
-  bool pendingFor(String userId) =>
-      known && this.userId == userId && !consentCoversCurrent(record?.version);
+  bool pendingFor(String userId, {String current = consentVersion}) =>
+      known &&
+      this.userId == userId &&
+      !consentCoversCurrent(record?.version, current: current);
 
   @override
   bool operator ==(Object other) =>

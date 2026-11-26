@@ -22,6 +22,7 @@ import '../data/session/session_providers.dart';
 import '../data/session/session_state.dart';
 import '../data/session/session_store.dart';
 import '../data/sync/background_sync.dart';
+import '../features/auth/consent_state.dart';
 import '../features/auth/password_change_state.dart';
 import '../features/budgets/own_avatar_color.dart';
 import '../features/holidays/holiday_banner_controller.dart';
@@ -77,6 +78,7 @@ final class DataReady extends DataStartup {
     this.avatar,
     this.ownAvatarColor,
     this.passwordChangeFor,
+    this.consent = const ConsentStatus.unknown(),
   });
 
   final AppDatabase db;
@@ -91,6 +93,7 @@ final class DataReady extends DataStartup {
   final CachedAvatar? avatar;
   final StartupOwnAvatarColor? ownAvatarColor;
   final String? passwordChangeFor;
+  final ConsentStatus consent;
 
   bool get devSeedDemo =>
       seed.status == DevSeedStatus.seeded ||
@@ -183,6 +186,10 @@ Future<DataStartup> startData({
           DriftPrefsRepository(db),
           userId: session.user.userId,
         );
+  final consent = await loadConsent(
+    DriftPrefsRepository(db),
+    userId: session?.user.userId,
+  );
   return DataReady(
     db,
     result,
@@ -196,6 +203,7 @@ Future<DataStartup> startData({
     avatar: avatar,
     ownAvatarColor: ownAvatarColor,
     passwordChangeFor: passwordChangeFor,
+    consent: consent,
   );
 }
 
@@ -298,6 +306,7 @@ Widget appRoot(
     :final avatar,
     :final ownAvatarColor,
     :final passwordChangeFor,
+    :final consent,
   ) =>
     ProviderScope(
       overrides: [
@@ -322,6 +331,7 @@ Widget appRoot(
           startupOwnAvatarColorProvider.overrideWithValue(ownAvatarColor),
         if (passwordChangeFor != null)
           startupPasswordChangeProvider.overrideWithValue(passwordChangeFor),
+        startupConsentProvider.overrideWithValue(consent),
         if (hiddenHolidayBanners.isNotEmpty)
           startupHiddenHolidayBannersProvider.overrideWithValue(
             hiddenHolidayBanners,

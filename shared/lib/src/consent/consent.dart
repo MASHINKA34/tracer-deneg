@@ -9,14 +9,14 @@ int? consentVersionNumber(String? version) {
   return int.parse(version);
 }
 
-bool isKnownConsentVersion(String? version) {
+bool isKnownConsentVersion(String? version, {String current = consentVersion}) {
   final number = consentVersionNumber(version);
-  return number != null && number <= consentVersionNumber(consentVersion)!;
+  return number != null && number <= consentVersionNumber(current)!;
 }
 
-bool consentCoversCurrent(String? accepted) {
+bool consentCoversCurrent(String? accepted, {String current = consentVersion}) {
   final number = consentVersionNumber(accepted);
-  return number != null && number >= consentVersionNumber(consentVersion)!;
+  return number != null && number >= consentVersionNumber(current)!;
 }
 
 String? latestConsentVersion(Iterable<String?> versions) {

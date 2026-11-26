@@ -19,6 +19,7 @@ final class AuthGate {
     required this.signInRequired,
     this.recoveryCodePending,
     this.passwordChangeFor,
+    this.consentPending,
   });
 
   final SessionState Function() session;
@@ -26,6 +27,7 @@ final class AuthGate {
   final bool signInRequired;
   final bool Function()? recoveryCodePending;
   final String? Function()? passwordChangeFor;
+  final bool Function()? consentPending;
 
   String? redirect(Uri uri) {
     final current = session();
@@ -36,6 +38,7 @@ final class AuthGate {
       signInRequired: signInRequired,
       recoveryCodePending: recoveryCodePending?.call() ?? false,
       passwordChangePending: userId != null && userId == current.userId,
+      consentPending: consentPending?.call() ?? false,
     );
   }
 }
@@ -46,6 +49,7 @@ String? authRedirect({
   required bool signInRequired,
   bool recoveryCodePending = false,
   bool passwordChangePending = false,
+  bool consentPending = false,
 }) {
   final path = uri.path;
   if (recoveryCodePending) {
@@ -63,6 +67,14 @@ String? authRedirect({
       'leaving ${_place(uri)} for ${AppRoutes.newPassword}',
     );
     return AppRoutes.newPassword;
+  }
+  if (consentPending && session is SessionActive) {
+    if (AppRoutes.isConsent(path)) return null;
+    _log.fine(
+      'auth stack: consent not given yet userId=${session.user.userId} → '
+      'leaving ${_place(uri)} for ${AppRoutes.consent}',
+    );
+    return AppRoutes.consent;
   }
   final inAuthStack = AppRoutes.isAuthStack(path);
   switch (session) {
@@ -85,6 +97,13 @@ String? authRedirect({
         _log.fine(
           'auth stack: ${AppRoutes.newPassword} needs a session and session '
           'is ${session.name} → ${AppRoutes.login}',
+        );
+        return AppRoutes.login;
+      }
+      if (AppRoutes.isConsent(path)) {
+        _log.fine(
+          'auth stack: $path needs a session and session is ${session.name} '
+          '→ ${AppRoutes.login}',
         );
         return AppRoutes.login;
       }

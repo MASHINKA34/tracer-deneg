@@ -15,6 +15,7 @@ import 'core/update_gate.dart';
 import 'data/holiday_settings.dart';
 import 'data/session/session_providers.dart';
 import 'data/session/session_state.dart';
+import 'features/auth/consent_state.dart';
 import 'features/auth/password_change_state.dart';
 import 'features/auth/recovery_code_state.dart';
 import 'features/auth/session_end_service.dart';
@@ -51,6 +52,9 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
   late final ValueNotifier<String?> _passwordChange = ValueNotifier(
     ref.read(passwordChangeProvider),
   );
+  late final ValueNotifier<bool> _consentPending = ValueNotifier(
+    ref.read(consentPendingProvider),
+  );
   late final ValueNotifier<bool> _updateRequired = ValueNotifier(
     ref.read(appUpdateProvider).status == AppUpdateStatus.required,
   );
@@ -61,10 +65,12 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
         _session,
         _recoveryCodePending,
         _passwordChange,
+        _consentPending,
       ]),
       signInRequired: ref.read(signInRequiredProvider),
       recoveryCodePending: () => _recoveryCodePending.value,
       passwordChangeFor: () => _passwordChange.value,
+      consentPending: () => _consentPending.value,
     ),
     update: UpdateGate(
       required: () => _updateRequired.value,
@@ -116,6 +122,13 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
       );
       _passwordChange.value = next;
     });
+    ref.listenManual(consentPendingProvider, (previous, next) {
+      _log.fine(
+        'consent ${previous == true ? 'required' : 'not required'} → '
+        '${next ? 'required' : 'not required'}: re-checking sign-in redirect',
+      );
+      _consentPending.value = next;
+    });
   }
 
   @override
@@ -126,6 +139,7 @@ class _MilionchikAppState extends ConsumerState<MilionchikApp> {
     _session.dispose();
     _recoveryCodePending.dispose();
     _passwordChange.dispose();
+    _consentPending.dispose();
     _updateRequired.dispose();
     super.dispose();
   }

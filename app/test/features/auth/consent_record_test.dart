@@ -44,6 +44,23 @@ void main() {
       );
     });
 
+    test('новая версия согласия: принятая прежняя (даже отправленная) снова '
+        'требует экран', () {
+      const accepted = ConsentStatus.of(
+        'u',
+        ConsentRecord(userId: 'u', version: '1', sent: true),
+      );
+      expect(accepted.pendingFor('u'), isFalse);
+      expect(accepted.pendingFor('u', current: '2'), isTrue);
+      expect(
+        const ConsentStatus.of(
+          'u',
+          ConsentRecord(userId: 'u', version: '2', sent: false),
+        ).pendingFor('u', current: '2'),
+        isFalse,
+      );
+    });
+
     test('не нужен: текущая или новее (в том числе не отправленная), '
         'неизвестно, другой аккаунт', () {
       expect(

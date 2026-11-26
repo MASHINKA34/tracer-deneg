@@ -12,6 +12,7 @@ import 'package:milionchik/data/api/token_store.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/data/session/session.dart';
+import 'package:milionchik/features/auth/consent_state.dart';
 import 'package:milionchik/features/month/month_header.dart';
 import 'package:milionchik/features/month/month_screen.dart';
 import 'package:milionchik/ui/catalog/catalog_screen.dart';
@@ -51,6 +52,12 @@ void main() {
         await DriftPrefsRepository(db)
             .setString(PrefKeys.todayOverride, stored);
       }
+      await DriftPrefsRepository(db).setString(
+        PrefKeys.consent,
+        encodeConsentRecord(
+          const ConsentRecord(userId: 'user-today-1', version: '1', sent: true),
+        ),
+      );
       return startData(
         open: () async => db,
         readSession: () async => const Session(

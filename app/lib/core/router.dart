@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart' show LocalDate;
 
+import '../features/auth/consent_screen.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/new_password_screen.dart';
@@ -67,6 +68,8 @@ abstract final class AppRoutes {
   static const String forgotPassword = '/auth/forgot';
   static const String recoveryCode = '/auth/code';
   static const String newPassword = '/auth/new-password';
+  static const String consent = '/auth/consent';
+  static const String consentDeleteAccount = '/auth/consent/delete-account';
   static const String newBudget = '/budgets/new';
   static const String joinBudget = '/budgets/join';
   static const String budget = '/budgets/:id';
@@ -87,6 +90,8 @@ abstract final class AppRoutes {
   static const String forgotPasswordName = 'forgotPassword';
   static const String recoveryCodeName = 'recoveryCode';
   static const String newPasswordName = 'newPassword';
+  static const String consentName = 'consent';
+  static const String consentDeleteAccountName = 'consentDeleteAccount';
   static const String themeName = 'theme';
   static const String holidaysName = 'holidays';
   static const String remindersName = 'reminders';
@@ -101,6 +106,9 @@ abstract final class AppRoutes {
 
   static bool isAuthStack(String path) =>
       path == authStack || path.startsWith('$authStack/');
+
+  static bool isConsent(String path) =>
+      path == consent || path == consentDeleteAccount;
 
   static const String deepLinkScheme = 'milionchik';
   static const String addDeepLinkHost = 'add';
@@ -505,6 +513,21 @@ GoRouter buildRouter({
         name: AppRoutes.newPasswordName,
         parentNavigatorKey: rootKey,
         builder: (context, state) => const AppFrame(child: NewPasswordScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.consent,
+        name: AppRoutes.consentName,
+        parentNavigatorKey: rootKey,
+        builder: (context, state) => const AppFrame(child: ConsentScreen()),
+        routes: [
+          GoRoute(
+            path: 'delete-account',
+            name: AppRoutes.consentDeleteAccountName,
+            parentNavigatorKey: rootKey,
+            builder: (context, state) =>
+                const AppFrame(child: DeleteAccountScreen()),
+          ),
+        ],
       ),
       if (kDebugMode)
         GoRoute(

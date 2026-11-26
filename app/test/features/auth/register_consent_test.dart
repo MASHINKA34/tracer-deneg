@@ -298,7 +298,12 @@ void main() {
     final h = await openRegister(
       tester,
       server: (call) => call.path == '/api/v1/auth/register'
-          ? signedIn(status: 201, login: 'anya', recoveryCode: 'RCVR-CNST-ZXCV')
+          ? signedIn(
+              status: 201,
+              login: 'anya',
+              recoveryCode: 'RCVR-CNST-ZXCV',
+              consentVersion: null,
+            )
           : FakeReply.error(503, 'internal'),
     );
     await fill(h);

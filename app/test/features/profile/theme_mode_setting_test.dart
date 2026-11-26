@@ -9,6 +9,7 @@ import 'package:milionchik/data/dev_seed.dart';
 import 'package:milionchik/data/providers.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/data/session/session.dart';
+import 'package:milionchik/features/auth/consent_state.dart';
 import 'package:milionchik/features/profile/profile_screen.dart';
 import 'package:milionchik/features/profile/theme_mode.dart';
 import 'package:milionchik/features/profile/theme_screen.dart';
@@ -147,6 +148,14 @@ void main() {
     final logs = LogCapture();
     addTearDown(logs.dispose);
     final db = AppDatabase.memory();
+    await tester.runAsync(
+      () => DriftPrefsRepository(db).setString(
+        PrefKeys.consent,
+        encodeConsentRecord(
+          const ConsentRecord(userId: profileUserId, version: '1', sent: true),
+        ),
+      ),
+    );
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     tester.view
