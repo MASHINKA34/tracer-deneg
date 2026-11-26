@@ -458,6 +458,7 @@ docker image prune -f
 ```
 
 - Перед обновлением - бэкап (откат данных - шаг 12.5) и копия логов сервера: при пересоздании контейнера его старые логи удаляются.
+- Миграция `0011_erase_deleted_icons_and_budget_names.sql` необратима: стирает фото у удалённых категорий и заменяет название удалённых бюджетов на «Удалённый бюджет». Вернуть их можно только из бэкапа, снятого до обновления. В логе сервера строка `cleaned category icons=N, budget names=N`.
 - `up -d --build` пересобирает сервер и пересоздаёт только изменившиеся контейнеры (локально - 16 с: `milionchik-server-1 Recreated`, у `db` и `caddy` - `Running`). Перерыв в работе API - несколько секунд. Новые миграции сервер применит сам; в health - новая версия.
 - `docker image prune -f` удаляет старые образы сервера без имени.
 - `git pull --ff-only` отказывается, если на сервере правили файлы репозитория: `git status` покажет какие. `.env` и `backups/` git не трогает.
@@ -517,7 +518,7 @@ docker compose up -d --wait server
 
 ## 15. Отчёты об ошибках из приложения
 
-Приложение отправляет падения, ошибки и «Отправить логи разработчику» на `POST /api/v1/client-errors`. Сервер хранит их 30 дней (уборка раз в сутки) и пишет в свой лог строку без текста ошибки:
+Приложение отправляет падения, ошибки и «Отправить логи разработчику» на `POST /api/v1/client-errors`. Сервер хранит их 30 дней (уборка раз в сутки) и пишет в свой лог строку без текста ошибки. Отчёты и обращения, отправленные со входом, удаляются сразу вместе с аккаунтом; отправленные без входа хранятся до конца срока:
 
 ```bash
 cd /opt/milionchik/deploy
@@ -598,7 +599,7 @@ account olga userId=<id>: nothing deleted yet, run again with --yes to delete
   shared budget <id>: owner, 1 other member → ownership passes to the earliest member, own expenses stay: 1
   shared budget <id>: owner, no other members → erased with 1 expense
   sessions: 1 → deleted
-  profile: name, birthday, password and recovery code erased; login stays taken
+  profile: name, birthday, password and recovery code erased; login released, it can be registered again
 ```
 
 Удаление - та же команда с `--yes` после логина (`delete-account <логин> --yes`). Правила те же, что при удалении в приложении:
@@ -606,6 +607,8 @@ account olga userId=<id>: nothing deleted yet, run again with --yes to delete
 ```
 account olga userId=<id> deleted: budgetsDeleted=2 (personal=1 shared=1) budgetsTransferred=1 budgetsLeft=0 sharedExpensesKept=1 invitesRevoked=0 sessionsDeleted=1
 ```
+
+Вместе с аккаунтом в той же транзакции удаляются его отчёты об ошибках, обращения с картинками и сохранённые ответы синхронизации (`push_batches`); в логе сервера строка `account delete removed client_errors=N feedback=N push_batches=N`. Общий бюджет без других участников удаляется с названием «Удалённый бюджет». Обращение, которое телефон отправил после конца сессии, приходит без автора и к аккаунту не привязано - оно удаляется по общему сроку.
 
 Код выхода 1 и строка `no account with login <логин>` или `account <логин> is already deleted` - такого аккаунта нет или он уже удалён, ничего не удалено. Отменить удаление нельзя, вернуть данные можно только из бэкапа (12.5) вместе со всей базой.
 
