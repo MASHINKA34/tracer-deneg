@@ -24,7 +24,7 @@ http://{$DOMAIN} {
 		-X-Powered-By
 	}
 
-	@app path /api/* /privacy /delete-account /admin /admin/*
+	@app path /api/* /privacy /consent /delete-account /admin /admin/*
 	handle @app {
 		reverse_proxy server:8080
 	}

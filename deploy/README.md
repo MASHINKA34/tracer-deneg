@@ -1,6 +1,6 @@
 # Деплой сервера Милиончика на VPS с нуля
 
-Инструкция ведёт от покупки VPS до работающего `https://<домен>/api/v1/health`, ежедневных бэкапов и обновлений. На сервере работают три контейнера из `deploy/docker-compose.yml`: `db` (PostgreSQL 18.6), `server` (сервер Милиончика, собирается из `server/Dockerfile`) и `caddy` (HTTPS-сертификат Let's Encrypt и проксирование `/api/*`, `/privacy`, `/delete-account`). Наружу открыты только порты 80 и 443 Caddy, база и сервер доступны только внутри сети Docker.
+Инструкция ведёт от покупки VPS до работающего `https://<домен>/api/v1/health`, ежедневных бэкапов и обновлений. На сервере работают три контейнера из `deploy/docker-compose.yml`: `db` (PostgreSQL 18.6), `server` (сервер Милиончика, собирается из `server/Dockerfile`) и `caddy` (HTTPS-сертификат Let's Encrypt и проксирование `/api/*`, `/privacy`, `/consent`, `/delete-account`). Наружу открыты только порты 80 и 443 Caddy, база и сервер доступны только внутри сети Docker.
 
 Обозначения:
 
@@ -288,7 +288,7 @@ nano .env
 | `JWT_SECRET` | Секрет подписи токенов, 64 символа |
 | `INVITE_CODE_SECRET` | Секрет хешей кодов приглашения (HMAC-SHA256), 64 символа. Смена отменяет все действующие коды приглашения |
 | `LOG_LEVEL` | `info`; `debug` - только на время разбора (шаг 14) |
-| `PRIVACY_CONTACT`, `PRIVACY_OPERATOR` | Для `/privacy` (контакт - и для `/delete-account`); пустые - на странице «не указан» и `WARN` в логе сервера |
+| `PRIVACY_CONTACT`, `PRIVACY_OPERATOR` | Для `/privacy` и `/consent` (контакт - и для `/delete-account`); пустые - на странице «не указан» и `WARN` в логе сервера |
 | `PRIVACY_STORAGE_LOCATION` | Где стоят база и бэкапы, для `/privacy`; пусто - «не указано» и `WARN` |
 | `PRIVACY_LOGS_RETENTION` | Сколько живут журналы с IP-адресами; пусто - «до переполнения журнала (50 МБ)» (ротация Docker 10 МБ × 5, шаг 14) и `WARN`. Если перед сервером nginx или другой прокси со своим журналом, вписать срок его ротации |
 | `PRIVACY_BACKUP_RETENTION` | Сколько хранится бэкап; пусто - «14 дней» (`KEEP_DAYS` в `backup.sh`) и `WARN`. Копии вне сервера (12.3) - удалять в тот же срок или вписать их срок |
@@ -343,8 +343,8 @@ curl.exe -sSI https://<домен>/api/v1/health
 - `http://` - `HTTP/1.1 308 Permanent Redirect` и `Location: https://<домен>/api/v1/health`;
 - в заголовках HTTPS-ответа `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Request-Id: …`, заголовка `Server` нет;
 - в логе Caddy `certificate obtained successfully {"identifier": "<домен>", …}` (на VPS издатель - Let's Encrypt; локально проверялось только с `"issuer": "local"`);
-- в браузере открываются `https://<домен>/privacy` и `https://<домен>/delete-account`, любой другой путь - 404 (`/admin` - тоже, пока не настроена админ-панель, раздел «Админ-панель» в конце);
-- в логе сервера (`docker compose logs server | grep -E 'privacy page|PRIVACY_'`) строка `INFO  [server] privacy page version=1 date=26.11.2026 operator=set contact=set storage=set logsRetention=… backupRetention=… transport=…` без самих значений; `WARN  [server] PRIVACY_… is empty → …` - эта настройка пустая, на странице «не указан», «не указано» или значение по умолчанию (шаг 9). Версия и дата текста политики меняются только с кодом (`privacyVersion`, `privacyDate` в `server/lib/web/privacy_page.dart`).
+- в браузере открываются `https://<домен>/privacy`, `https://<домен>/consent` (согласие на обработку персональных данных) и `https://<домен>/delete-account`, любой другой путь - 404 (`/admin` - тоже, пока не настроена админ-панель, раздел «Админ-панель» в конце);
+- в логе сервера (`docker compose logs server | grep -E 'privacy page|PRIVACY_'`) строка `INFO  [server] privacy page version=1 date=26.11.2026 operator=set contact=set storage=set logsRetention=… backupRetention=… transport=…` без самих значений; `WARN  [server] PRIVACY_… is empty → …` - эта настройка пустая, на странице «не указан», «не указано» или значение по умолчанию (шаг 9). Версия и дата текста политики меняются только с кодом (`privacyVersion`, `privacyDate` в `server/lib/web/privacy_page.dart`). Рядом строка `INFO  [server] consent page path=/consent version=1 date=26.11.2026 operator=set contact=set`; версия согласия - `consentVersion` в `shared/lib/src/consent/consent.dart`, дата - `consentDate` в `server/lib/web/consent_page.dart`. После смены `consentVersion` (сервер и новая сборка приложения) приложение заново показывает экран согласия всем, кто принимал старую версию.
 
 ## 12. Бэкапы и восстановление
 

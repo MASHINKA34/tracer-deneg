@@ -16,6 +16,7 @@ import '../limits/request_limits.dart';
 import '../sync/pull_service.dart';
 import '../sync/push_service.dart';
 import '../sync/sync_notifier.dart';
+import '../web/consent_page.dart';
 import '../web/delete_account_page.dart';
 import '../web/privacy_page.dart';
 import '../web/web_page.dart';
@@ -203,6 +204,12 @@ Handler buildHandler({
               appDownloadHost: appVersion.downloadHost,
             ),
           ),
+    )
+    ..get(
+      consentPath,
+      const Pipeline()
+          .addMiddleware(webErrorPages())
+          .addHandler(consentPageHandler(privacy)),
     )
     ..get(
       deleteAccountPath,

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
+import 'package:shared/shared.dart' show consentVersion;
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
 import 'admin/admin_panel.dart';
@@ -20,6 +21,7 @@ import 'jobs/daily_job_list.dart';
 import 'jobs/daily_jobs.dart';
 import 'limits/request_limits.dart';
 import 'version.dart';
+import 'web/consent_page.dart';
 import 'web/privacy_page.dart';
 import 'web/web_page.dart';
 import 'ws/ws_hub.dart';
@@ -155,6 +157,11 @@ Future<RunningServer> startServer(
     'logsRetention=${fallback(privacy.logsRetention)} '
     'backupRetention=${fallback(privacy.backupRetention)} '
     'transport=${fallback(privacy.transport)}',
+  );
+  _log.info(
+    'consent page path=$consentPath version=$consentVersion '
+    'date=$consentDate operator=${presence(privacy.operator)} '
+    'contact=${presence(privacy.contact)}',
   );
   for (final (name, value, pages, shown) in [
     (
