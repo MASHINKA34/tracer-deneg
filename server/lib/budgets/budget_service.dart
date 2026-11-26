@@ -105,6 +105,10 @@ final class _Access {
   final MemberRole? role;
 }
 
+const String deletedBudgetName = 'Удалённый бюджет';
+
+const String deletedBudgetEmoji = '📦';
+
 typedef BudgetContentErased = ({int categories, int expenses, int recurring});
 
 typedef _Erased = ({int categories, int expenses, int recurring, int invites});

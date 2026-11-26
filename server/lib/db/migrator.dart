@@ -5,6 +5,8 @@ import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:shared/logging.dart';
 
+import '../budgets/budget_service.dart'
+    show deletedBudgetEmoji, deletedBudgetName;
 import '../logging/log_setup.dart';
 import 'database.dart';
 
@@ -15,6 +17,9 @@ const int migrationLockKey = 0x6d696c696f6e6d67;
 const String presetBackfillMigration = '0005_category_presets_and_look.sql';
 
 const String categoryAuthorMigration = '0007_category_author.sql';
+
+const String deletedLeftoversMigration =
+    '0011_erase_deleted_icons_and_budget_names.sql';
 
 final RegExp _migrationFileName = RegExp(r'^(\d{4})_([a-z0-9_]+)\.sql$');
 
@@ -285,6 +290,9 @@ class Migrator {
       changedRows = await connection.transaction('migration ${file.name}', (
         tx,
       ) async {
+        final leftovers = file.name == deletedLeftoversMigration
+            ? await _countDeletedLeftovers(tx)
+            : null;
         final result = await tx.execute(
           sql,
           what: file.name,
@@ -295,6 +303,12 @@ class Migrator {
         }
         if (file.name == categoryAuthorMigration) {
           await _logCategoryAuthor(tx);
+        }
+        if (leftovers != null) {
+          _log.info(
+            'cleaned category icons=${leftovers.icons}, '
+            'budget names=${leftovers.names}',
+          );
         }
         await tx.execute(
           r'INSERT INTO schema_migrations (version, name) VALUES ($1, $2)',
@@ -351,6 +365,19 @@ class Migrator {
       'category author column added, categories without author '
       'n=${row[0]} of ${row[1]}',
     );
+  }
+
+  Future<({int icons, int names})> _countDeletedLeftovers(DbSession tx) async {
+    final rows = await tx.execute(
+      'SELECT (SELECT count(*)::int FROM categories '
+      'WHERE deleted_at IS NOT NULL AND icon IS NOT NULL), '
+      '(SELECT count(*)::int FROM budgets WHERE deleted_at IS NOT NULL '
+      r'AND (name <> $1 OR emoji <> $2))',
+      parameters: [deletedBudgetName, deletedBudgetEmoji],
+      what: 'count photos of deleted categories and names of deleted budgets',
+    );
+    final row = rows.single;
+    return (icons: row[0]! as int, names: row[1]! as int);
   }
 
   void _warnAboutMismatches(

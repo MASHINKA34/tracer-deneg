@@ -54,9 +54,10 @@ void main() {
         '0008_feedback.sql',
         '0009_admin.sql',
         '0010_temporary_password.sql',
+        '0011_erase_deleted_icons_and_budget_names.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 10);
+      expect(first.schemaVersion, 11);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -68,6 +69,7 @@ void main() {
         [8, '0008_feedback.sql'],
         [9, '0009_admin.sql'],
         [10, '0010_temporary_password.sql'],
+        [11, '0011_erase_deleted_icons_and_budget_names.sql'],
       ]);
       expect(
         logs.text,
@@ -91,17 +93,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 10);
-      expect(second.schemaVersion, 10);
+      expect(second.alreadyApplied, 11);
+      expect(second.schemaVersion, 11);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 10 already applied, '
-          'schema version 10 (0010_temporary_password.sql)',
+          'INFO  [db] migrations: nothing to apply, 11 already applied, '
+          'schema version 11 (0011_erase_deleted_icons_and_budget_names.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(10));
+      expect(await _appliedRows(db), hasLength(11));
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -235,12 +237,13 @@ void main() {
             '0008_feedback.sql',
             '0009_admin.sql',
             '0010_temporary_password.sql',
+            '0011_erase_deleted_icons_and_budget_names.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(10));
-      expect(await _appliedRows(first), hasLength(10));
+      expect(results.map((r) => r.schemaVersion), everyElement(11));
+      expect(await _appliedRows(first), hasLength(11));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -274,6 +277,7 @@ void main() {
             '0008_feedback.sql',
             '0009_admin.sql',
             '0010_temporary_password.sql',
+            '0011_erase_deleted_icons_and_budget_names.sql',
           ]);
         });
 
@@ -379,6 +383,7 @@ void main() {
         [8, '0008_feedback.sql'],
         [9, '0009_admin.sql'],
         [10, '0010_temporary_password.sql'],
+        [11, '0011_erase_deleted_icons_and_budget_names.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));
