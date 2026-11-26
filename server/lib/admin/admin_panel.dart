@@ -6,9 +6,11 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../auth/password_hasher.dart';
+import '../auth/temporary_password.dart';
 import '../db/database.dart';
 import '../limits/sliding_window.dart';
 import '../limits/trusted_proxies.dart';
+import '../ws/ws_hub.dart';
 import 'admin_auth.dart';
 import 'admin_errors_routes.dart';
 import 'admin_feedback_routes.dart';
@@ -17,6 +19,7 @@ import 'admin_log_store.dart';
 import 'admin_pages.dart';
 import 'admin_sessions.dart';
 import 'admin_settings.dart';
+import 'admin_users_routes.dart';
 import 'totp.dart';
 
 final _log = Logger('admin');
@@ -40,6 +43,7 @@ class AdminPanel {
     required this.settings,
     required PasswordHasher hasher,
     required this.trustedProxies,
+    this.ws,
     DateTime Function() now = DateTime.now,
     Random? random,
   }) : auth = AdminAuth(
@@ -49,13 +53,20 @@ class AdminPanel {
          now: now,
          random: random,
        ),
-       adminLog = AdminLogStore(db);
+       adminLog = AdminLogStore(db),
+       temporaryPasswords = TemporaryPasswords(
+         db: db,
+         hasher: hasher,
+         random: random,
+       );
 
   final Database db;
   final AdminSettings settings;
   final TrustedProxies trustedProxies;
+  final WsHub? ws;
   final AdminAuth auth;
   final AdminLogStore adminLog;
+  final TemporaryPasswords temporaryPasswords;
 
   DateTime now() => auth.now();
 
@@ -67,6 +78,7 @@ class AdminPanel {
       ..post(adminLogoutAllPath, action(_logoutAll));
     AdminFeedbackRoutes(this).addRoutes(router);
     AdminErrorsRoutes(this).addRoutes(router);
+    AdminUsersRoutes(this, temporaryPasswords).addRoutes(router);
   }
 
   Handler _public(Handler handler) =>

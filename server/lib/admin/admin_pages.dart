@@ -9,6 +9,7 @@ const String adminLoginPath = '/admin/login';
 const String adminLogoutPath = '/admin/logout';
 const String adminLogoutAllPath = '/admin/logout-all';
 const String adminErrorsPath = '/admin/errors';
+const String adminUsersPath = '/admin/users';
 const String adminCsrfField = 'csrf';
 const String adminWrongCredentials = 'Неверный пароль или код';
 
@@ -75,6 +76,18 @@ const String adminCss =
     '.button.danger{background:var(--danger);color:var(--on-danger)}'
     '.button.secondary{background:var(--surface-2);color:var(--text);'
     'border:1px solid var(--border-strong)}'
+    '.button.primary{background:var(--accent);color:var(--on-accent)}'
+    '.search{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;'
+    'margin:0 0 16px}'
+    '.search input[type=search]{flex:1 1 240px;width:auto;margin:0}'
+    '.search label.check{display:inline-flex;align-items:center;gap:6px;'
+    'margin:0;font-size:15px}'
+    '.search input[type=checkbox]{width:auto;min-height:0;margin:0}'
+    '.search button{width:auto;margin:0}'
+    '.secret{margin:0;font:600 32px/1.3 ui-monospace,SFMono-Regular,'
+    'Consolas,monospace;letter-spacing:.06em;text-align:center;'
+    'overflow-wrap:anywhere;user-select:all}'
+    '.secret span+span{margin-left:.5em}'
     '.pager{display:flex;flex-wrap:wrap;justify-content:space-between;'
     'gap:12px;margin:16px 0}'
     'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}'
@@ -104,7 +117,7 @@ Map<String, String> get adminSecurityHeaders => {
   'referrer-policy': 'no-referrer',
 };
 
-enum AdminSection { feedback, errors }
+enum AdminSection { feedback, errors, users }
 
 final class AdminChrome {
   const AdminChrome({required this.csrf, required this.section});
@@ -149,6 +162,7 @@ String _header(AdminChrome chrome) =>
     '<nav class="nav" aria-label="Разделы">\n'
     '${_navLink(adminPath, 'Обращения', chrome.section == AdminSection.feedback)}\n'
     '${_navLink(adminErrorsPath, 'Падения', chrome.section == AdminSection.errors)}\n'
+    '${_navLink(adminUsersPath, 'Пользователи', chrome.section == AdminSection.users)}\n'
     '<form method="post" action="$adminLogoutPath">${csrfInput(chrome.csrf)}'
     '<button type="submit">Выйти</button></form>\n'
     '</nav>\n'

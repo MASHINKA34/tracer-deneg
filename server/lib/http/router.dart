@@ -214,6 +214,7 @@ Handler buildHandler({
       settings: admin,
       hasher: auth.hasher,
       trustedProxies: requestLimits.trustedProxies,
+      ws: ws,
       now: now,
     ).addRoutes(router);
   }

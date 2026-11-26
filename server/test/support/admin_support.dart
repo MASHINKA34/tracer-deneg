@@ -11,6 +11,8 @@ import 'package:server/db/migrator.dart';
 import 'package:server/http/router.dart';
 import 'package:server/limits/request_limits.dart';
 import 'package:server/limits/trusted_proxies.dart';
+import 'package:server/sync/sync_notifier.dart';
+import 'package:server/ws/ws_hub.dart';
 import 'package:shelf/shelf.dart';
 
 import 'auth_support.dart';
@@ -117,6 +119,7 @@ class AdminHarness {
     TrustedProxies trustedProxies = TrustedProxies.none,
     Database? database,
     FakeClock? clock,
+    WsHub? ws,
   }) async {
     final db = database ?? await openScratchDatabase();
     if (database == null) {
@@ -139,6 +142,8 @@ class AdminHarness {
       ),
       inviteCodeSecret: testInviteCodeSecret,
       limits: harness.limits,
+      notifier: ws ?? const NoopSyncNotifier(),
+      ws: ws,
       admin: adminSettings,
       now: fake.now,
     );

@@ -13,7 +13,9 @@ enum AdminAction {
   feedbackDelete('feedback_delete'),
   feedbackLogDownload('feedback_log_download'),
   errorView('error_view'),
-  errorDelete('error_delete');
+  errorDelete('error_delete'),
+  userView('user_view'),
+  tempPasswordIssue('temp_password_issue');
 
   const AdminAction(this.code);
 
@@ -22,6 +24,7 @@ enum AdminAction {
 
 const String adminOutcomeOk = 'ok';
 const String adminOutcomeNotFound = 'not_found';
+const String adminOutcomeStale = 'stale_form';
 
 class AdminLogStore {
   AdminLogStore(this.db);
@@ -34,24 +37,38 @@ class AdminLogStore {
     required String ip,
     String? objectId,
     String outcome = adminOutcomeOk,
+    DbSession? tx,
   }) async {
+    const sql =
+        'INSERT INTO admin_log (at, action, object_id, ip, outcome) '
+        r'VALUES ($1::timestamptz, $2, $3, $4, $5)';
+    final parameters = [
+      normalizeInstant(at),
+      action.code,
+      objectId,
+      ip.isEmpty ? '-' : ip,
+      outcome,
+    ];
+    final logParams = {
+      'action': action.code,
+      'id': objectId ?? 'none',
+      'ip': ip,
+      'outcome': outcome,
+    };
+    if (tx != null) {
+      await tx.execute(
+        sql,
+        parameters: parameters,
+        what: 'insert admin log in transaction',
+        logParams: logParams,
+      );
+      return;
+    }
     await db.execute(
-      'INSERT INTO admin_log (at, action, object_id, ip, outcome) '
-      r'VALUES ($1::timestamptz, $2, $3, $4, $5)',
-      parameters: [
-        normalizeInstant(at),
-        action.code,
-        objectId,
-        ip.isEmpty ? '-' : ip,
-        outcome,
-      ],
+      sql,
+      parameters: parameters,
       what: 'insert admin log',
-      logParams: {
-        'action': action.code,
-        'id': objectId ?? 'none',
-        'ip': ip,
-        'outcome': outcome,
-      },
+      logParams: logParams,
     );
   }
 
