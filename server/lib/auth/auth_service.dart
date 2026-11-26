@@ -49,12 +49,14 @@ class IssuedSession {
     required this.sessionId,
     required this.accessToken,
     required this.refreshToken,
+    this.mustChangePassword = false,
   });
 
   final User user;
   final String sessionId;
   final String accessToken;
   final String refreshToken;
+  final bool mustChangePassword;
 }
 
 class RefreshedTokens {
@@ -117,6 +119,20 @@ class Recovery {
 
   final IssuedSession session;
   final String recoveryCode;
+  final int revokedSessions;
+}
+
+class PasswordChangeNotRequired implements Exception {
+  const PasswordChangeNotRequired();
+
+  @override
+  String toString() => 'PasswordChangeNotRequired';
+}
+
+class PasswordChange {
+  const PasswordChange({required this.session, required this.revokedSessions});
+
+  final IssuedSession session;
   final int revokedSessions;
 }
 
@@ -286,7 +302,9 @@ class AuthService {
     final masked = maskLogin(normalized);
     final rows = await db.execute(
       r'SELECT id, login, display_name, password_hash, birthday_month, '
-      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar '
+      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar, '
+      r'must_change_password, temp_password_expires_at, '
+      r'(temp_password_expires_at <= now()) '
       r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login',
@@ -315,6 +333,17 @@ class AuthService {
       );
       throw AuthFailure(AuthFailureReason.badCredentials);
     }
+    final mustChangePassword = row[10]! as bool;
+    final tempExpiresAt = row[11] as DateTime?;
+    if (row[12] == true) {
+      _log.info(
+        'temp password expired → login rejected '
+        'reason=${AuthFailureReason.badCredentials.code} login=$masked '
+        'userId=$userId expiredAt=${encodeInstant(tempExpiresAt!.toUtc())} '
+        'in ${sw.elapsedMilliseconds}ms',
+      );
+      throw AuthFailure(AuthFailureReason.badCredentials);
+    }
 
     final sessionId = newId();
     final refreshToken = newRefreshToken(_random);
@@ -337,6 +366,7 @@ class AuthService {
     );
     _log.info(
       'login ok userId=$userId sessionId=$sessionId '
+      '${mustChangePassword ? 'mustChangePassword=true tempExpiresAt=${tempExpiresAt == null ? '-' : encodeInstant(tempExpiresAt.toUtc())} ' : ''}'
       'in ${sw.elapsedMilliseconds}ms',
     );
     return IssuedSession(
@@ -344,6 +374,7 @@ class AuthService {
       sessionId: sessionId,
       accessToken: accessTokens.issue(userId: userId, sessionId: sessionId),
       refreshToken: refreshToken,
+      mustChangePassword: mustChangePassword,
     );
   }
 
@@ -531,7 +562,8 @@ class AuthService {
     final code = normalizeRecoveryCode(recoveryCode);
     final rows = await db.execute(
       r'SELECT id, login, display_name, recovery_hash, birthday_month, '
-      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar '
+      r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar, '
+      r'must_change_password '
       r'FROM users WHERE lower(login) = $1 AND deleted_at IS NULL',
       parameters: [normalized],
       what: 'find user by login for recovery',
@@ -566,7 +598,8 @@ class AuthService {
     final refreshToken = newRefreshToken(_random);
     final revoked = await db.transaction('recover', (tx) async {
       final updated = await tx.execute(
-        r'UPDATE users SET password_hash = $2, recovery_hash = $3 '
+        r'UPDATE users SET password_hash = $2, recovery_hash = $3, '
+        r'must_change_password = false, temp_password_expires_at = NULL '
         r'WHERE id = $1::uuid AND recovery_hash = $4 AND deleted_at IS NULL',
         parameters: [userId, passwordHash, recoveryHash, storedRecoveryHash],
         what: 'replace password and recovery code',
@@ -605,7 +638,9 @@ class AuthService {
     );
     _log.info(
       'recover ok userId=$userId sessionId=$sessionId '
-      'revokedSessions=$revoked in ${sw.elapsedMilliseconds}ms',
+      'revokedSessions=$revoked '
+      '${row[10] == true ? 'temporary password replaced → mustChangePassword cleared ' : ''}'
+      'in ${sw.elapsedMilliseconds}ms',
     );
     return Recovery(
       session: IssuedSession(
@@ -616,6 +651,142 @@ class AuthService {
       ),
       recoveryCode: nextCode,
       revokedSessions: revoked,
+    );
+  }
+
+  Future<PasswordChange> changePassword({
+    required String userId,
+    required String sessionId,
+    required String newPassword,
+  }) async {
+    final sw = Stopwatch()..start();
+    final rows = await db.execute(
+      r'SELECT must_change_password FROM users '
+      r'WHERE id = $1::uuid AND deleted_at IS NULL',
+      parameters: [userId],
+      what: 'check password change required',
+      logParams: {'userId': userId},
+    );
+    if (rows.isEmpty) {
+      _rejectPasswordChange(sw, 'user_deleted', userId, sessionId);
+      throw AuthFailure(AuthFailureReason.userDeleted);
+    }
+    if (rows.first.first != true) {
+      _rejectPasswordChange(sw, 'not_required', userId, sessionId);
+      throw const PasswordChangeNotRequired();
+    }
+
+    final passwordHash = await hasher.hash(newPassword, purpose: 'password');
+    final refreshToken = newRefreshToken(_random);
+    final outcome = await db.transaction('change password', (tx) async {
+      final locked = await tx.execute(
+        r'SELECT must_change_password, login, display_name, birthday_month, '
+        r'birthday_day, holidays_enabled, holidays_disabled, created_at, avatar '
+        r'FROM users WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE',
+        parameters: [userId],
+        what: 'lock user for password change',
+        logParams: {'userId': userId},
+      );
+      if (locked.isEmpty) return 'user_deleted';
+      final row = locked.first;
+      if (row[0] != true) return 'not_required';
+      final session = await tx.execute(
+        r'SELECT 1 FROM sessions WHERE id = $1::uuid AND user_id = $2::uuid '
+        r'AND revoked_at IS NULL AND expires_at > now() FOR UPDATE',
+        parameters: [sessionId, userId],
+        what: 'lock current session for password change',
+        logParams: {'sessionId': sessionId, 'userId': userId},
+      );
+      if (session.isEmpty) return 'session_revoked';
+      await tx.execute(
+        r'UPDATE users SET password_hash = $2, must_change_password = false, '
+        r'temp_password_expires_at = NULL WHERE id = $1::uuid',
+        parameters: [userId, passwordHash],
+        what: 'replace temporary password',
+        logParams: {'userId': userId},
+      );
+      final revoked = await tx.execute(
+        r'UPDATE sessions SET revoked_at = now() WHERE user_id = $1::uuid '
+        r'AND id <> $2::uuid AND revoked_at IS NULL',
+        parameters: [userId, sessionId],
+        what: 'revoke other sessions on password change',
+        logParams: {'userId': userId, 'keptSessionId': sessionId},
+      );
+      await tx.execute(
+        r'INSERT INTO used_refresh_tokens (refresh_hash, session_id) '
+        r'SELECT refresh_hash, id FROM sessions WHERE id = $1::uuid',
+        parameters: [sessionId],
+        what: 'remember refresh token replaced on password change',
+        logParams: {'sessionId': sessionId},
+      );
+      await tx.execute(
+        r'UPDATE sessions SET refresh_hash = $1, last_used_at = now(), '
+        r'expires_at = now() + make_interval(days => $2::int) '
+        r'WHERE id = $3::uuid',
+        parameters: [
+          hashRefreshToken(refreshToken),
+          refreshTokenTtl.inDays,
+          sessionId,
+        ],
+        what: 'rotate refresh token on password change',
+        logParams: {'sessionId': sessionId, 'ttlDays': refreshTokenTtl.inDays},
+      );
+      return (
+        revoked: revoked.affectedRows,
+        user: User(
+          id: userId,
+          login: row[1]! as String,
+          displayName: row[2]! as String,
+          birthday: MonthDay.fromParts(row[3] as int?, row[4] as int?),
+          holidaysEnabled: row[5]! as bool,
+          holidaysDisabled: (row[6]! as List<Object?>).cast<String>().toSet(),
+          createdAt: row[7]! as DateTime,
+          avatar: row[8] as String?,
+        ),
+      );
+    });
+
+    switch (outcome) {
+      case 'user_deleted':
+        _rejectPasswordChange(sw, 'user_deleted', userId, sessionId);
+        throw AuthFailure(AuthFailureReason.userDeleted);
+      case 'not_required':
+        _rejectPasswordChange(sw, 'not_required', userId, sessionId);
+        throw const PasswordChangeNotRequired();
+      case 'session_revoked':
+        _rejectPasswordChange(sw, 'session_revoked', userId, sessionId);
+        throw AuthFailure(AuthFailureReason.sessionRevoked);
+      case (revoked: final int revoked, user: final User user):
+        _log.info(
+          'password changed user=$userId sessionId=$sessionId '
+          'sessionsRevoked=$revoked → mustChangePassword cleared, refresh '
+          'token rotated in ${sw.elapsedMilliseconds}ms',
+        );
+        return PasswordChange(
+          session: IssuedSession(
+            user: user,
+            sessionId: sessionId,
+            accessToken: accessTokens.issue(
+              userId: userId,
+              sessionId: sessionId,
+            ),
+            refreshToken: refreshToken,
+          ),
+          revokedSessions: revoked,
+        );
+    }
+    throw StateError('password change outcome $outcome is not handled');
+  }
+
+  void _rejectPasswordChange(
+    Stopwatch sw,
+    String reason,
+    String userId,
+    String sessionId,
+  ) {
+    _log.warning(
+      'password change rejected reason=$reason user=$userId '
+      'sessionId=$sessionId in ${sw.elapsedMilliseconds}ms → nothing changed',
     );
   }
 

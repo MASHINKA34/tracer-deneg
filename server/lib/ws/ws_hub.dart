@@ -133,6 +133,23 @@ class WsHub implements SyncNotifier {
     });
   }
 
+  int closeSessions(String userId, WsClose why, {String? exceptSessionId}) {
+    final targets = [
+      for (final connection in [...?_byUser[userId]])
+        if (connection.auth.sessionId != exceptSessionId) connection,
+    ];
+    _log.info(
+      'ws closing connections of user=$userId count=${targets.length} '
+      'reason=${why.reason}'
+      '${exceptSessionId == null ? '' : ' keeping sessionId=$exceptSessionId'} '
+      'userConnections=${connectionsOf(userId)}',
+    );
+    for (final connection in targets) {
+      _close(connection, why);
+    }
+    return targets.length;
+  }
+
   Future<void> closeAll(String reason) async {
     _closing = true;
     final sw = Stopwatch()..start();

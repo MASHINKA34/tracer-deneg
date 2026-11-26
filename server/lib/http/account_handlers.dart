@@ -25,8 +25,13 @@ const Set<String> _profileFields = {
 Handler meHandler(AccountService account) => (Request request) async {
   final context = authContextOf(request);
   try {
-    final user = await account.me(context.userId);
-    return _noStore(jsonResponse(200, user.toJson()));
+    final me = await account.me(context.userId);
+    return _noStore(
+      jsonResponse(200, {
+        ...me.user.toJson(),
+        'mustChangePassword': me.mustChangePassword,
+      }),
+    );
   } on AuthFailure catch (e) {
     return _failure(e);
   }

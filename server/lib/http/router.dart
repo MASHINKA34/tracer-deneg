@@ -88,6 +88,13 @@ Handler buildHandler({
           .addHandler(recoveryCodeHandler(auth)),
     )
     ..post(
+      '/api/v1/auth/change-password',
+      const Pipeline()
+          .addMiddleware(requireAuth)
+          .addMiddleware(requestLimits.passwordChangeAttempts())
+          .addHandler(changePasswordHandler(auth, ws: ws)),
+    )
+    ..post(
       '/api/v1/auth/logout',
       const Pipeline()
           .addMiddleware(requireAuth)

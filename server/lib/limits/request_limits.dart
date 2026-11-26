@@ -26,6 +26,8 @@ const int feedbackRequestsPerIpLimit = 10;
 const int feedbackPerUserLimit = 5;
 const Duration feedbackWindow = Duration(hours: 1);
 const int maxFeedbackBodyBytes = 3 * 1024 * 1024;
+const int passwordChangeAttemptLimit = 5;
+const Duration passwordChangeWindow = Duration(minutes: 15);
 
 const String _authPath = 'api/v1/auth';
 const String _accountPath = 'api/v1/account';
@@ -90,6 +92,12 @@ class RequestLimits {
          limit: feedbackPerUserLimit,
          window: feedbackWindow,
          now: now,
+       ),
+       passwordChanges = SlidingWindowLimiter(
+         name: 'password-change-user',
+         limit: passwordChangeAttemptLimit,
+         window: passwordChangeWindow,
+         now: now,
        );
 
   final TrustedProxies trustedProxies;
@@ -101,6 +109,7 @@ class RequestLimits {
   final SlidingWindowLimiter inviteJoinRequests;
   final SlidingWindowLimiter feedbackRequests;
   final SlidingWindowLimiter feedbackByUser;
+  final SlidingWindowLimiter passwordChanges;
 
   Map<String, Object?> toLogContext() => {
     'loginFailures':
@@ -116,6 +125,8 @@ class RequestLimits {
     'feedback':
         '$feedbackRequestsPerIpLimit/${feedbackWindow.inHours}h per IP,'
         '$feedbackPerUserLimit/${feedbackWindow.inHours}h per user',
+    'passwordChange':
+        '$passwordChangeAttemptLimit/${passwordChangeWindow.inMinutes}m per user',
     'maxBodyBytes': maxBodyBytes,
     'maxFeedbackBodyBytes': maxFeedbackBodyBytes,
     'trustedProxies': trustedProxies.describe(),
@@ -392,6 +403,44 @@ class RequestLimits {
           );
         }
         return response;
+      };
+
+  Middleware passwordChangeAttempts() =>
+      (inner) => (request) async {
+        final userId = authContextOf(request).userId;
+        final wait = passwordChanges.blockedFor(userId);
+        if (wait != null) {
+          final seconds = retryAfterSeconds(wait);
+          _log.warning(
+            'password change limit hit user=$userId '
+            'attempts=${passwordChanges.count(userId)}/'
+            '$passwordChangeAttemptLimit '
+            'window=${passwordChangeWindow.inMinutes}m '
+            'retryAfter=${seconds}s → 429, body not read',
+          );
+          return _tooMany(
+            seconds,
+            'Слишком много попыток. Попробуй через ${retryWaitText(seconds)}',
+          );
+        }
+        final attempt = passwordChanges.record(userId);
+        try {
+          final response = await inner(request);
+          _log.fine(
+            'password change attempt counted user=$userId '
+            'status=${response.statusCode} '
+            'attempts=${passwordChanges.count(userId)}/'
+            '$passwordChangeAttemptLimit',
+          );
+          return response;
+        } catch (e) {
+          passwordChanges.forget(userId, attempt);
+          _log.fine(
+            'password change attempt not counted: handler threw '
+            '${e.runtimeType} user=$userId',
+          );
+          rethrow;
+        }
       };
 
   int _bodyLimitFor(Request request) =>

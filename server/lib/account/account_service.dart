@@ -146,10 +146,10 @@ class AccountService {
   final PasswordHasher hasher;
   final SyncNotifier _notifier;
 
-  Future<User> me(String userId) async {
+  Future<({User user, bool mustChangePassword})> me(String userId) async {
     final sw = Stopwatch()..start();
     final rows = await db.execute(
-      'SELECT $_userColumns FROM users '
+      'SELECT $_userColumns, must_change_password FROM users '
       r'WHERE id = $1::uuid AND deleted_at IS NULL',
       parameters: [userId],
       what: 'read profile',
@@ -163,12 +163,14 @@ class AccountService {
       throw AuthFailure(AuthFailureReason.userDeleted);
     }
     final user = _userFromRow(rows.first);
+    final mustChangePassword = rows.first[10]! as bool;
     _log.info(
       'profile read userId=$userId seq=${rows.first[8]} '
       'avatarLength=${user.avatar?.length ?? 0} '
+      '${mustChangePassword ? 'mustChangePassword=true ' : ''}'
       'in ${sw.elapsedMilliseconds}ms',
     );
-    return user;
+    return (user: user, mustChangePassword: mustChangePassword);
   }
 
   Future<ProfileChange> updateProfile(

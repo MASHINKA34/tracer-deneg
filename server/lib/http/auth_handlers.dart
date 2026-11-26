@@ -6,11 +6,15 @@ import 'package:shelf/shelf.dart';
 
 import '../auth/auth_middleware.dart';
 import '../auth/auth_service.dart';
+import '../ws/ws_hub.dart';
+import '../ws/ws_protocol.dart';
 import 'json.dart';
 
 final _log = Logger('auth');
 
 const int maxDeviceNameLength = 100;
+
+const String passwordChangeNotRequiredCode = 'not_required';
 
 Handler registerHandler(AuthService auth) => (Request request) async {
   final body = await _readBody(request, 'register');
@@ -80,13 +84,7 @@ Handler loginHandler(AuthService auth) => (Request request) async {
       password: password!,
       deviceName: deviceName!,
     );
-    return _noStore(
-      jsonResponse(200, {
-        'user': session.user.toJson(),
-        'accessToken': session.accessToken,
-        'refreshToken': session.refreshToken,
-      }),
-    );
+    return _noStore(jsonResponse(200, _sessionJson(session)));
   } on AuthFailure catch (e) {
     return _failure(e);
   }
@@ -144,12 +142,9 @@ Handler recoverHandler(AuthService auth) => (Request request) async {
       newPassword: newPassword,
       deviceName: deviceName!,
     );
-    final session = recovery.session;
     return _noStore(
       jsonResponse(200, {
-        'user': session.user.toJson(),
-        'accessToken': session.accessToken,
-        'refreshToken': session.refreshToken,
+        ..._sessionJson(recovery.session),
         'recoveryCode': recovery.recoveryCode,
       }),
     );
@@ -181,6 +176,54 @@ Handler recoveryCodeHandler(AuthService auth) => (Request request) async {
     return _failure(e, badCredentialsMessage: 'Неверный пароль');
   }
 };
+
+Handler changePasswordHandler(AuthService auth, {WsHub? ws}) =>
+    (Request request) async {
+      const operation = 'password change';
+      final context = authContextOf(request);
+      final body = await _readBody(request, operation);
+      if (body.error != null) return body.error!;
+      final newPassword = _string(body.fields!, 'newPassword');
+      if (newPassword == null) return _badFields(operation, ['newPassword']);
+      final invalid = validatePassword(newPassword);
+      if (invalid != null) {
+        _log.warning(
+          '$operation rejected reason=${invalid.code} user=${context.userId} '
+          'sessionId=${context.sessionId}',
+        );
+        return errorResponse(400, invalid.code, _validationMessage(invalid));
+      }
+
+      final PasswordChange change;
+      try {
+        change = await auth.changePassword(
+          userId: context.userId,
+          sessionId: context.sessionId,
+          newPassword: newPassword,
+        );
+      } on PasswordChangeNotRequired {
+        return errorResponse(
+          403,
+          passwordChangeNotRequiredCode,
+          'Пароль уже задан, менять его здесь не нужно',
+        );
+      } on AuthFailure catch (e) {
+        return _failure(e);
+      }
+      final sockets =
+          ws?.closeSessions(
+            context.userId,
+            WsClose.sessionRevoked,
+            exceptSessionId: context.sessionId,
+          ) ??
+          0;
+      _log.info(
+        'password change answered user=${context.userId} '
+        'sessionsRevoked=${change.revokedSessions} sockets=$sockets → new '
+        'token pair for sessionId=${context.sessionId}',
+      );
+      return _noStore(jsonResponse(200, _sessionJson(change.session)));
+    };
 
 Handler logoutHandler(AuthService auth) => (Request request) async {
   final context = authContextOf(request);
@@ -279,6 +322,13 @@ Response _failure(
     ApiErrorCode.sessionExpired.code,
     'Сессия закончилась, войди снова',
   ),
+};
+
+Map<String, Object?> _sessionJson(IssuedSession session) => {
+  'user': session.user.toJson(),
+  'accessToken': session.accessToken,
+  'refreshToken': session.refreshToken,
+  if (session.mustChangePassword) 'mustChangePassword': true,
 };
 
 Response _noStore(Response response) =>

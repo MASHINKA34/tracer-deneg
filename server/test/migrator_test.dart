@@ -53,9 +53,10 @@ void main() {
         '0007_category_author.sql',
         '0008_feedback.sql',
         '0009_admin.sql',
+        '0010_temporary_password.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 9);
+      expect(first.schemaVersion, 10);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -66,6 +67,7 @@ void main() {
         [7, '0007_category_author.sql'],
         [8, '0008_feedback.sql'],
         [9, '0009_admin.sql'],
+        [10, '0010_temporary_password.sql'],
       ]);
       expect(
         logs.text,
@@ -89,17 +91,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 9);
-      expect(second.schemaVersion, 9);
+      expect(second.alreadyApplied, 10);
+      expect(second.schemaVersion, 10);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 9 already applied, '
-          'schema version 9 (0009_admin.sql)',
+          'INFO  [db] migrations: nothing to apply, 10 already applied, '
+          'schema version 10 (0010_temporary_password.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(9));
+      expect(await _appliedRows(db), hasLength(10));
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -232,12 +234,13 @@ void main() {
             '0007_category_author.sql',
             '0008_feedback.sql',
             '0009_admin.sql',
+            '0010_temporary_password.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(9));
-      expect(await _appliedRows(first), hasLength(9));
+      expect(results.map((r) => r.schemaVersion), everyElement(10));
+      expect(await _appliedRows(first), hasLength(10));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -270,6 +273,7 @@ void main() {
             '0007_category_author.sql',
             '0008_feedback.sql',
             '0009_admin.sql',
+            '0010_temporary_password.sql',
           ]);
         });
 
@@ -374,6 +378,7 @@ void main() {
         [7, '0007_category_author.sql'],
         [8, '0008_feedback.sql'],
         [9, '0009_admin.sql'],
+        [10, '0010_temporary_password.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

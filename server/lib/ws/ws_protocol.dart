@@ -14,6 +14,7 @@ abstract final class WsMessageType {
 
 enum WsClose {
   tokenExpired(4401, 'token_expired'),
+  sessionRevoked(4401, 'session_revoked'),
   idleTimeout(4408, 'idle_timeout'),
   serverShutdown(4503, 'server_shutdown');
 
