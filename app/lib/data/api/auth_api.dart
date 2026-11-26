@@ -32,18 +32,21 @@ final class AuthResult {
     required this.requestId,
     this.recoveryCode,
     this.mustChangePassword = false,
+    this.consentVersion,
   });
 
   final Session session;
   final String requestId;
   final String? recoveryCode;
   final bool mustChangePassword;
+  final String? consentVersion;
 
   @override
   String toString() =>
       'AuthResult(${session.user}, rid=$requestId, '
       'recoveryCode=${recoveryCode == null ? 'none' : maskRecoveryCode(recoveryCode)}'
-      '${mustChangePassword ? ', mustChangePassword' : ''})';
+      '${mustChangePassword ? ', mustChangePassword' : ''}'
+      '${consentVersion == null ? '' : ', consentVersion=$consentVersion'})';
 }
 
 final class ReissuedRecoveryCode {
@@ -84,6 +87,7 @@ class AuthApi {
     required String displayName,
     required String password,
     required String deviceName,
+    String? consentVersion,
   }) async {
     final response = await _client.post(
       registerPath,
@@ -93,6 +97,7 @@ class AuthApi {
         'displayName': displayName,
         'password': password,
         'deviceName': deviceName,
+        'consentVersion': ?consentVersion,
       },
     );
     return _parse(response, registerPath, recoveryCode: true);
@@ -191,6 +196,7 @@ class AuthApi {
         requestId: response.requestId,
         recoveryCode: recoveryCode ? _recoveryCode(reader) : null,
         mustChangePassword: reader.optBoolean('mustChangePassword') ?? false,
+        consentVersion: reader.optString('consentVersion'),
       );
     } on FormatException catch (e) {
       _log.warning(

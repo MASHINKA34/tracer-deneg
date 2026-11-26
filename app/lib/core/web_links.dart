@@ -9,6 +9,7 @@ final _log = Logger('links');
 
 enum WebPage {
   privacy('/privacy'),
+  consent('/consent'),
   deleteAccount('/delete-account');
 
   const WebPage(this.path);
@@ -16,7 +17,7 @@ enum WebPage {
   final String path;
 }
 
-enum WebLinkSource { profile, register, deleteAccount }
+enum WebLinkSource { profile, register, deleteAccount, consentScreen }
 
 Uri webPageUrl(Uri apiBaseUrl, WebPage page) => Uri(
   scheme: apiBaseUrl.scheme,

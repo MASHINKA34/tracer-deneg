@@ -12,6 +12,8 @@ final _log = Logger('account');
 
 const String mePath = '/me';
 
+const String meConsentPath = '/me/consent';
+
 final class MeReply {
   const MeReply({
     required this.user,
@@ -20,6 +22,8 @@ final class MeReply {
     this.method = 'GET',
     this.requestedAt,
     this.mustChangePassword,
+    this.hasConsentVersion = false,
+    this.consentVersion,
   });
 
   final User user;
@@ -28,11 +32,24 @@ final class MeReply {
   final String method;
   final DateTime? requestedAt;
   final bool? mustChangePassword;
+  final bool hasConsentVersion;
+  final String? consentVersion;
 
   @override
   String toString() =>
       'MeReply($user status=$statusCode rid=$requestId'
-      '${mustChangePassword == null ? '' : ' mustChangePassword=$mustChangePassword'})';
+      '${mustChangePassword == null ? '' : ' mustChangePassword=$mustChangePassword'}'
+      '${hasConsentVersion ? ' consentVersion=${consentVersion ?? 'none'}' : ''})';
+}
+
+final class ConsentReply {
+  const ConsentReply({required this.consentVersion, required this.requestId});
+
+  final String consentVersion;
+  final String requestId;
+
+  @override
+  String toString() => 'ConsentReply($consentVersion rid=$requestId)';
 }
 
 final class MeReplies {
@@ -71,18 +88,45 @@ class AccountApi {
     return _reply('PATCH', await _client.patch(mePath, body: fields), at);
   }
 
+  Future<ConsentReply> acceptConsent(String version) async {
+    final response = await _client.post(
+      meConsentPath,
+      body: {'version': version},
+    );
+    try {
+      final reader = JsonReader.of(response.data, 'ConsentResponse');
+      return ConsentReply(
+        consentVersion: reader.string('consentVersion'),
+        requestId: response.requestId,
+      );
+    } on FormatException catch (e) {
+      _log.warning(
+        'POST $meConsentPath ${response.statusCode} answered without '
+        '{consentVersion} → bad response: ${e.message} '
+        'rid=${response.requestId}',
+      );
+      throw ApiBadResponse(
+        method: 'POST',
+        path: '${_client.config.baseUrl.path}$meConsentPath',
+        requestId: response.requestId,
+        statusCode: response.statusCode,
+        reason: 'consent: ${e.message}',
+      );
+    }
+  }
+
   MeReply _reply(String method, ApiResponse response, DateTime requestedAt) {
     try {
+      final me = JsonReader.of(response.data, 'Me');
       final reply = MeReply(
         user: User.fromJson(response.data),
         statusCode: response.statusCode,
         requestId: response.requestId,
         method: method,
         requestedAt: requestedAt,
-        mustChangePassword: JsonReader.of(
-          response.data,
-          'Me',
-        ).optBoolean('mustChangePassword'),
+        mustChangePassword: me.optBoolean('mustChangePassword'),
+        hasConsentVersion: me.json.containsKey('consentVersion'),
+        consentVersion: me.optString('consentVersion'),
       );
       _replies?.add(reply);
       return reply;

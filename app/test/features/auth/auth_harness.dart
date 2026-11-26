@@ -47,11 +47,13 @@ FakeReply signedIn({
   String access = 'ACCESS-harness-kilo-lima-mike',
   String refresh = 'REFRESH-harness-november-oscar',
   String? recoveryCode,
+  String? consentVersion,
 }) => FakeReply.json(status, {
   'user': serverUser(id: id, login: login, displayName: displayName),
   'accessToken': access,
   'refreshToken': refresh,
   'recoveryCode': ?recoveryCode,
+  'consentVersion': ?consentVersion,
 });
 
 final class AuthHarness {

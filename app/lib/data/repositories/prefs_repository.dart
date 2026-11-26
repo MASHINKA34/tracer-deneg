@@ -23,6 +23,7 @@ abstract final class PrefKeys {
   static const String appUpdateBannerHidden = 'appUpdateBannerHidden';
   static const String avatar = 'avatar';
   static const String passwordChangeRequired = 'passwordChangeRequired';
+  static const String consent = 'consent';
 
   static const Set<String> phoneSettings = {
     themeMode,

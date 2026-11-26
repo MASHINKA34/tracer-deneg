@@ -20,6 +20,7 @@ import 'account_switch_dialog.dart';
 import 'auth_fields.dart';
 import 'auth_service.dart';
 import 'auth_widgets.dart';
+import 'consent_widgets.dart';
 
 final _log = Logger('auth');
 
@@ -39,6 +40,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final TextEditingController _repeat = TextEditingController();
   bool _submitted = false;
   bool _busy = false;
+  bool _consent = false;
   AuthFieldErrors _rejected = const {};
 
   @override
@@ -75,9 +77,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     setState(() {});
   }
 
+  void _toggleConsent() {
+    setState(() => _consent = !_consent);
+    _log.fine(
+      'register consent checkbox → ${_consent ? 'checked' : 'unchecked'}: '
+      'create account ${_consent ? 'enabled' : 'disabled'}',
+    );
+  }
+
+  void _keyboardDone() {
+    if (_consent) {
+      _submit();
+      return;
+    }
+    _log.fine(
+      'register keyboard "done": consent checkbox not checked → keyboard '
+      'closed, no request',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
   Future<void> _submit() async {
     if (_busy) {
       _log.fine('register tap ignored: request in progress');
+      return;
+    }
+    if (!_consent) {
+      _log.fine('register tap ignored: consent checkbox not checked');
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -154,10 +180,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     context.go(AppRoutes.login);
   }
 
-  Future<void> _openPrivacy() async {
+  Future<void> _openPrivacy() => _open(WebPage.privacy);
+
+  Future<void> _openConsent() => _open(WebPage.consent);
+
+  Future<void> _open(WebPage page) async {
     final opened = await ref
         .read(webLinksProvider)
-        .open(WebPage.privacy, from: WebLinkSource.register);
+        .open(page, from: WebLinkSource.register);
     if (!mounted || opened) return;
     showAppSnackbar(context, text: AppLocalizations.of(context).linkOpenFailed);
   }
@@ -264,32 +294,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     errorText: errorOf(AuthField.repeat),
                     textInputAction: TextInputAction.done,
                     onChanged: (_) => _changed(AuthField.repeat),
-                    onSubmitted: (_) => _submit(),
+                    onSubmitted: (_) => _keyboardDone(),
                   ),
-                  const SizedBox(height: authFormGap),
+                  const SizedBox(height: 8),
+                  ConsentCheckboxRow(
+                    value: _consent,
+                    onToggle: _toggleConsent,
+                    onOpenConsent: _openConsent,
+                  ),
+                  const SizedBox(height: 8),
                   AppButton(
                     label: l10n.authCreateAccount,
                     expand: true,
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _busy || !_consent ? null : _submit,
                   ),
                   AuthSwitchRow(
                     question: l10n.authHaveAccount,
                     action: l10n.authSignIn,
                     onTap: () => _back('sign-in link'),
                   ),
-                  Semantics(
-                    link: true,
-                    label: l10n.a11yWebLink(l10n.linkPrivacy),
-                    excludeSemantics: true,
-                    onTap: _openPrivacy,
-                    child: AppButton(
-                      label: l10n.linkPrivacy,
-                      type: AppButtonType.text,
-                      size: AppButtonSize.m,
-                      expand: true,
-                      onPressed: _openPrivacy,
-                    ),
-                  ),
+                  ConsentPolicyLink(onTap: _openPrivacy),
                 ],
               ),
             ),

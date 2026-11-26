@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/core/web_links.dart';
 import 'package:milionchik/data/session/session_state.dart';
+import 'package:milionchik/features/auth/consent_widgets.dart';
 import 'package:milionchik/features/auth/register_screen.dart';
 import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/components/snackbar.dart';
@@ -10,10 +11,10 @@ import 'package:milionchik/ui/components/snackbar.dart';
 import '../../data/api/fake_api_adapter.dart';
 import 'auth_harness.dart';
 
-const String _title = 'Политика конфиденциальности';
+const String _title = 'Политика обработки персональных данных';
 
 const String _talkback =
-    'Политика конфиденциальности, ссылка, откроется в браузере';
+    'Политика обработки персональных данных, ссылка, откроется в браузере';
 
 const String _failed = 'Не удалось открыть ссылку';
 
@@ -50,7 +51,7 @@ Future<AuthHarness> _openRegister(
   return h;
 }
 
-Finder get _link => find.widgetWithText(AppButton, _title);
+Finder get _link => find.widgetWithText(ConsentPolicyLink, _title);
 
 Future<void> _tapLink(WidgetTester tester) async {
   await tester.ensureVisible(_link);
@@ -64,12 +65,16 @@ Finder _snackbar(String text) =>
 
 void main() {
   testWidgets('под «Уже есть аккаунт? Войти» - текстовая кнопка «Политика '
-      'конфиденциальности», TalkBack читает её как ссылку', (tester) async {
+      'обработки персональных данных» вместо «Политики конфиденциальности», '
+      'TalkBack читает её как ссылку', (tester) async {
     final semantics = tester.ensureSemantics();
     await _openRegister(tester, _Launcher((_) async => true));
 
     expect(_link, findsOneWidget);
-    final button = tester.widget<AppButton>(_link);
+    expect(find.text('Политика конфиденциальности'), findsNothing);
+    final button = tester.widget<AppButton>(
+      find.descendant(of: _link, matching: find.byType(AppButton)),
+    );
     expect(button.type, AppButtonType.text);
     expect(
       tester.getTopLeft(_link).dy,

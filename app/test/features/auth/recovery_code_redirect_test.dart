@@ -12,6 +12,7 @@ import 'package:milionchik/features/auth/login_screen.dart';
 import 'package:milionchik/features/auth/recovery_code_screen.dart';
 
 import 'auth_harness.dart';
+import 'consent_fixture.dart';
 
 const _user = SessionUser(
   userId: 'user-server-77',
@@ -103,6 +104,7 @@ void main() {
     await h.enter('Логин', 'anya');
     await h.enter('Пароль', 'Pass-Word-Redirect-Twelve');
     await h.enter('Повтори пароль', 'Pass-Word-Redirect-Twelve');
+    await agreeToConsent(tester);
 
     await h.tapText('Создать аккаунт');
 

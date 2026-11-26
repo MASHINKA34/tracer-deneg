@@ -1592,6 +1592,14 @@
   "@newPasswordSignOut": { "description": "Новый пароль: кнопка выхода из аккаунта под «Сохранить»" },
   "newPasswordOffline": "Нет связи с сервером. Пароль не сохранён, проверь интернет и попробуй ещё раз",
   "@newPasswordOffline": { "description": "Новый пароль: снекбар, когда нет сети или сервер не ответил; экран остаётся" },
+  "consentCheckbox": "Даю согласие на обработку персональных данных",
+  "@consentCheckbox": { "description": "Регистрация и экран согласия: подпись пустого чекбокса согласия; без галочки «Создать аккаунт» и «Продолжить» неактивны. TalkBack читает её как подпись флажка" },
+  "consentCheckboxLink": "согласие",
+  "@consentCheckboxLink": { "description": "Слово внутри consentCheckbox, которое выделено ссылкой и открывает текст согласия (/consent во внешнем браузере); должно точно совпадать с частью consentCheckbox" },
+  "consentLinkTitle": "Текст согласия на обработку персональных данных",
+  "@consentLinkTitle": { "description": "TalkBack: название ссылки consentCheckboxLink на /consent, подставляется в a11yWebLink" },
+  "consentPolicyLink": "Политика обработки персональных данных",
+  "@consentPolicyLink": { "description": "Регистрация и экран согласия: строка-ссылка под чекбоксом согласия, открывает /privacy во внешнем браузере" },
 
   "profileLogin": "логин: {login}",
   "@profileLogin": {

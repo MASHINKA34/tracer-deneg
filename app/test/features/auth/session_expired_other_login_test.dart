@@ -13,6 +13,7 @@ import 'package:milionchik/ui/components/dialog.dart';
 
 import '../profile/profile_fixture.dart';
 import '../profile/profile_harness.dart';
+import 'consent_fixture.dart';
 import 'session_expired_fixture.dart';
 
 const _title = 'Войти в другой аккаунт?';
@@ -212,6 +213,7 @@ void main() {
     await h.enter('Логин', otherLogin);
     await h.enter('Пароль', userPassword);
     await h.enter('Повтори пароль', userPassword);
+    await agreeToConsent(tester);
     await h.tap(authButton('Создать аккаунт'));
 
     expect(find.text(_title), findsOneWidget);

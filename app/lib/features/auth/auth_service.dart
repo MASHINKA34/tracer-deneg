@@ -11,6 +11,7 @@ import '../../data/session/device_name.dart';
 import '../../data/session/session_providers.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/pull_service.dart';
+import 'consent_state.dart';
 import 'password_change_state.dart';
 import 'recovery_code_state.dart';
 import 'session_end_service.dart';
@@ -84,6 +85,7 @@ class AuthService {
             displayName: name,
             password: password,
             deviceName: deviceName,
+            consentVersion: consentVersion,
           ),
     );
   }
@@ -170,6 +172,7 @@ class AuthService {
     }
     await _rememberSignIn(action, userId);
     await _passwordChangeAfter(action, result);
+    await _consentAfter(action, result);
     if (code != null) {
       _ref
           .read(pendingRecoveryCodeProvider.notifier)
@@ -221,6 +224,24 @@ class AuthService {
       'old password change flag',
     );
     await gate.clear(source: source);
+  }
+
+  Future<void> _consentAfter(AuthAction action, AuthResult result) {
+    final consent = _ref.read(consentProvider.notifier);
+    final userId = result.session.user.userId;
+    if (action == AuthAction.register) {
+      return consent.afterRegister(
+        userId: userId,
+        serverVersion: result.consentVersion,
+        requestId: result.requestId,
+      );
+    }
+    return consent.afterSignIn(
+      action: action.name,
+      userId: userId,
+      serverVersion: result.consentVersion,
+      requestId: result.requestId,
+    );
   }
 
   RecoveryCodeReason _reasonOf(AuthAction action) => switch (action) {

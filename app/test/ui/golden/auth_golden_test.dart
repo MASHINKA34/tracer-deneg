@@ -17,6 +17,7 @@ import 'package:shared/shared.dart';
 
 import '../../data/api/fake_api_adapter.dart';
 import '../../data/session/fake_secure_values.dart';
+import '../../features/auth/consent_fixture.dart';
 import '../../support/app_scope.dart';
 import '../../support/golden.dart';
 import '../../support/test_fonts.dart';
@@ -155,6 +156,7 @@ Future<void> _register(WidgetTester tester) async {
   await _type(tester, 'Логин', 'anya');
   await _type(tester, 'Пароль', '12345678');
   await _type(tester, 'Повтори пароль', '12345678');
+  await agreeToConsent(tester);
   await _tapButton(tester, 'Создать аккаунт');
   await _focus(tester, 'Повтори пароль');
   await _top(tester);

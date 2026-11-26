@@ -20,6 +20,7 @@ import 'package:shared/shared.dart';
 import '../../data/api/fake_api_adapter.dart';
 import '../../data/sync/pull_fixture.dart';
 import '../auth/auth_harness.dart';
+import '../auth/consent_fixture.dart';
 import '../recurring/recurring_fixture.dart' show writeWhileShown;
 
 const _password = 'Pass-Word-Initial-Pull-Thirty-Three';
@@ -149,6 +150,7 @@ void main() {
     await h.enter('Логин', 'anya_m');
     await h.enter('Пароль', _password);
     await h.enter('Повтори пароль', _password);
+    await agreeToConsent(tester);
     await h.tapText('Создать аккаунт');
 
     expect(find.byType(RecoveryCodeScreen), findsOneWidget);

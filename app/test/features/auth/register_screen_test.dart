@@ -15,6 +15,7 @@ import 'package:milionchik/ui/components/snackbar.dart';
 
 import '../../data/api/fake_api_adapter.dart';
 import 'auth_harness.dart';
+import 'consent_fixture.dart';
 
 const _password = 'Pass-Word-Register-Sixty-Three';
 const _recovery = 'RCVR-RGST-ZXCV';
@@ -47,6 +48,7 @@ void main() {
   }
 
   Future<void> create(WidgetTester tester) async {
+    await agreeToConsent(tester);
     final button = find.widgetWithText(AppButton, 'Создать аккаунт');
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
@@ -155,6 +157,7 @@ void main() {
       'displayName': 'Аня',
       'password': _password,
       'deviceName': testDeviceName,
+      'consentVersion': '1',
     });
     expect(h.errorUnder('Логин'), 'Такой логин уже занят');
     expect(h.errorUnder('Как тебя зовут'), isNull);
@@ -226,8 +229,12 @@ void main() {
   ) async {
     final h = await openRegister(
       tester,
-      server: (call) =>
-          signedIn(status: 201, login: 'anya', recoveryCode: _recovery),
+      server: (call) => signedIn(
+        status: 201,
+        login: 'anya',
+        recoveryCode: _recovery,
+        consentVersion: '1',
+      ),
     );
     await fill(h);
 
@@ -282,6 +289,7 @@ void main() {
       },
     );
     await fill(h);
+    await agreeToConsent(tester);
     final button = find.widgetWithText(AppButton, 'Создать аккаунт');
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();

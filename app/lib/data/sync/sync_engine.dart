@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../core/isolate_lock.dart';
+import '../../features/auth/consent_state.dart';
 import '../account_avatar.dart';
 import '../api/api_exception.dart';
 import '../api/sync_api.dart';
@@ -1109,12 +1110,17 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         await ref.read(recurringServiceProvider).afterSync();
       } finally {
         final avatar = ref.read(accountAvatarProvider.notifier);
+        final consent = ref.read(consentProvider.notifier);
         try {
           await ref
               .read(accountHolidaySettingsProvider.notifier)
               .refreshAfterPull(pull.reason);
         } finally {
-          await avatar.refreshAfterPull(pull.reason);
+          try {
+            await avatar.refreshAfterPull(pull.reason);
+          } finally {
+            await consent.sendAfterPull(pull.reason);
+          }
         }
       }
     },
