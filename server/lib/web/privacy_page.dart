@@ -10,6 +10,9 @@ import 'web_page.dart';
 
 final _log = Logger('web');
 
+const String privacyVersion = '1';
+const String privacyDate = '26.11.2026';
+
 Handler privacyPageHandler(PrivacySettings settings) {
   final html = renderPrivacyPage(settings);
   final bytes = utf8.encode(html).length;

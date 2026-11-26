@@ -104,6 +104,10 @@ class ServerConfig {
     this.trustedProxies = TrustedProxies.none,
     this.privacyContact,
     this.privacyOperator,
+    this.privacyStorageLocation,
+    this.privacyLogsRetention,
+    this.privacyBackupRetention,
+    this.privacyTransport,
     this.appVersion = AppVersionSettings.disabled,
     this.admin = AdminSettings.disabled,
   });
@@ -113,6 +117,7 @@ class ServerConfig {
   static const minJwtSecretLength = 32;
   static const minInviteCodeSecretLength = 32;
   static const defaultMigrationsDir = 'migrations';
+  static const maxPrivacySettingLength = 300;
 
   final String host;
   final int port;
@@ -124,6 +129,10 @@ class ServerConfig {
   final TrustedProxies trustedProxies;
   final String? privacyContact;
   final String? privacyOperator;
+  final String? privacyStorageLocation;
+  final String? privacyLogsRetention;
+  final String? privacyBackupRetention;
+  final String? privacyTransport;
   final AppVersionSettings appVersion;
   final AdminSettings admin;
 
@@ -214,6 +223,24 @@ class ServerConfig {
       problems.add('TRUSTED_PROXIES is invalid: ${e.message}');
     }
 
+    String? privacy(String key) {
+      final text = value(key);
+      if (text != null && text.runes.length > maxPrivacySettingLength) {
+        problems.add(
+          '$key is too long (${text.runes.length} chars), '
+          'max $maxPrivacySettingLength',
+        );
+      }
+      return text;
+    }
+
+    final privacyContact = privacy('PRIVACY_CONTACT');
+    final privacyOperator = privacy('PRIVACY_OPERATOR');
+    final privacyStorageLocation = privacy('PRIVACY_STORAGE_LOCATION');
+    final privacyLogsRetention = privacy('PRIVACY_LOGS_RETENTION');
+    final privacyBackupRetention = privacy('PRIVACY_BACKUP_RETENTION');
+    final privacyTransport = privacy('PRIVACY_TRANSPORT');
+
     final appVersion = AppVersionSettings.parse(value, problems);
     final admin = AdminSettings.parse(value, problems, host: host);
 
@@ -227,8 +254,12 @@ class ServerConfig {
       inviteCodeSecret: inviteCodeSecret!,
       migrationsDir: value('MIGRATIONS_DIR') ?? defaultMigrationsDir,
       trustedProxies: trustedProxies,
-      privacyContact: value('PRIVACY_CONTACT'),
-      privacyOperator: value('PRIVACY_OPERATOR'),
+      privacyContact: privacyContact,
+      privacyOperator: privacyOperator,
+      privacyStorageLocation: privacyStorageLocation,
+      privacyLogsRetention: privacyLogsRetention,
+      privacyBackupRetention: privacyBackupRetention,
+      privacyTransport: privacyTransport,
       appVersion: appVersion,
       admin: admin,
     );
@@ -246,6 +277,12 @@ class ServerConfig {
     'trustedProxies': trustedProxies.describe(),
     'privacyContact': privacyContact == null ? 'empty' : 'set',
     'privacyOperator': privacyOperator == null ? 'empty' : 'set',
+    'privacyStorage': privacyStorageLocation == null ? 'empty' : 'set',
+    'privacyLogsRetention': privacyLogsRetention == null ? 'default' : 'set',
+    'privacyBackupRetention': privacyBackupRetention == null
+        ? 'default'
+        : 'set',
+    'privacyTransport': privacyTransport == null ? 'default' : 'set',
     ...appVersion.toLogContext(),
     ...admin.toLogContext(),
   };

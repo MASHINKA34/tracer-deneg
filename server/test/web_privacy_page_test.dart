@@ -158,7 +158,8 @@ void main() {
         contains(
           matches(
             r'DEBUG \[web\] page shown /privacy status=200 '
-            r'contact=set operator=set bytes=\d+',
+            r'contact=set operator=set storage=empty logsRetention=default '
+            r'backupRetention=default transport=default bytes=\d+',
           ),
         ),
       );
@@ -228,6 +229,10 @@ void main() {
             'INVITE_CODE_SECRET': 'invite-code-secret-0123456789-abcdef',
             'PRIVACY_CONTACT': 'privacy@example.test',
             'PRIVACY_OPERATOR': 'Оператор Омега',
+            'PRIVACY_STORAGE_LOCATION': 'Страна Омега',
+            'PRIVACY_LOGS_RETENTION': 'до 7 дней',
+            'PRIVACY_BACKUP_RETENTION': '21 день',
+            'PRIVACY_TRANSPORT': 'через туннель Омега',
             'APP_LATEST_VERSION_CODE': '2',
             'APP_LATEST_VERSION_NAME': '1.1.0',
             'APP_DOWNLOAD_URL': 'https://example.test/milionchik.apk',

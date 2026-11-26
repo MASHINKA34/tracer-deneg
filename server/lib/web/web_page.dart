@@ -12,17 +12,42 @@ final _log = Logger('web');
 const String privacyPath = '/privacy';
 const String deleteAccountPath = '/delete-account';
 const String notSpecified = 'не указан';
+const String notSpecifiedPlace = 'не указано';
 const int manualDeletionDays = 30;
+const String defaultLogsRetention = 'до переполнения журнала (50 МБ)';
+const String defaultBackupRetention = '14 дней';
+const String defaultTransport = 'напрямую с сервером оператора по HTTPS';
 
 class PrivacySettings {
-  const PrivacySettings({this.contact, this.operator});
+  const PrivacySettings({
+    this.contact,
+    this.operator,
+    this.storageLocation,
+    this.logsRetention,
+    this.backupRetention,
+    this.transport,
+  });
 
   final String? contact;
   final String? operator;
+  final String? storageLocation;
+  final String? logsRetention;
+  final String? backupRetention;
+  final String? transport;
+
+  String get logsRetentionText => logsRetention ?? defaultLogsRetention;
+
+  String get backupRetentionText => backupRetention ?? defaultBackupRetention;
+
+  String get transportText => transport ?? defaultTransport;
 
   Map<String, Object?> toLogContext() => {
     'contact': contact == null ? 'empty' : 'set',
     'operator': operator == null ? 'empty' : 'set',
+    'storage': storageLocation == null ? 'empty' : 'set',
+    'logsRetention': logsRetention == null ? 'default' : 'set',
+    'backupRetention': backupRetention == null ? 'default' : 'set',
+    'transport': transport == null ? 'default' : 'set',
   };
 }
 

@@ -20,6 +20,7 @@ import 'jobs/daily_job_list.dart';
 import 'jobs/daily_jobs.dart';
 import 'limits/request_limits.dart';
 import 'version.dart';
+import 'web/privacy_page.dart';
 import 'web/web_page.dart';
 import 'ws/ws_hub.dart';
 import 'ws/ws_protocol.dart';
@@ -135,21 +136,67 @@ Future<RunningServer> startServer(
   final privacy = PrivacySettings(
     contact: config.privacyContact,
     operator: config.privacyOperator,
+    storageLocation: config.privacyStorageLocation,
+    logsRetention: config.privacyLogsRetention,
+    backupRetention: config.privacyBackupRetention,
+    transport: config.privacyTransport,
   );
   _log.info(
     'web pages ready paths=$privacyPath,$deleteAccountPath '
     '${formatContext(privacy.toLogContext())}',
   );
-  for (final (name, value) in [
-    ('PRIVACY_CONTACT', privacy.contact),
-    ('PRIVACY_OPERATOR', privacy.operator),
+  String presence(String? value) => value == null ? 'missing' : 'set';
+  String fallback(String? value) => value == null ? 'default' : 'set';
+  _log.info(
+    'privacy page version=$privacyVersion date=$privacyDate '
+    'operator=${presence(privacy.operator)} '
+    'contact=${presence(privacy.contact)} '
+    'storage=${presence(privacy.storageLocation)} '
+    'logsRetention=${fallback(privacy.logsRetention)} '
+    'backupRetention=${fallback(privacy.backupRetention)} '
+    'transport=${fallback(privacy.transport)}',
+  );
+  for (final (name, value, pages, shown) in [
+    (
+      'PRIVACY_CONTACT',
+      privacy.contact,
+      '$privacyPath and $deleteAccountPath show',
+      '«$notSpecified»',
+    ),
+    (
+      'PRIVACY_OPERATOR',
+      privacy.operator,
+      '$privacyPath shows',
+      '«$notSpecified»',
+    ),
+    (
+      'PRIVACY_STORAGE_LOCATION',
+      privacy.storageLocation,
+      '$privacyPath shows',
+      '«$notSpecifiedPlace»',
+    ),
+    (
+      'PRIVACY_LOGS_RETENTION',
+      privacy.logsRetention,
+      '$privacyPath shows',
+      'default «$defaultLogsRetention»',
+    ),
+    (
+      'PRIVACY_BACKUP_RETENTION',
+      privacy.backupRetention,
+      '$privacyPath shows',
+      'default «$defaultBackupRetention»',
+    ),
+    (
+      'PRIVACY_TRANSPORT',
+      privacy.transport,
+      '$privacyPath shows',
+      'default «$defaultTransport»',
+    ),
   ]) {
     if (value != null) continue;
-    final pages = name == 'PRIVACY_CONTACT'
-        ? '$privacyPath and $deleteAccountPath show'
-        : '$privacyPath shows';
     _log.warning(
-      '$name is empty → $pages «$notSpecified»; '
+      '$name is empty → $pages $shown; '
       'set it in .env on the server before deploy',
     );
   }
