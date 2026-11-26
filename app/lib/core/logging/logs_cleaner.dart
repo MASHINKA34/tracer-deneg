@@ -4,11 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 
+import '../../features/export/export_file.dart' show exportFolder;
+
 final _log = Logger('logging');
 
 enum LogsClearReason { signOut, deleteAccount }
 
 typedef CacheDirectory = Future<Directory> Function();
+
+const String shareCacheFolder = 'share_plus';
+
+final RegExp _pickedPhotoName = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
+);
+
+bool isAccountCacheEntry(String name) =>
+    name == exportFolder ||
+    name == shareCacheFolder ||
+    _pickedPhotoName.hasMatch(name);
 
 final class LogsCleared {
   const LogsCleared({
@@ -48,7 +61,7 @@ final class LogsCleaner {
     } else {
       closeLogFile?.call();
       try {
-        final emptied = _empty(logs, 'logs');
+        final emptied = _empty(logs, 'logs', (_) => true);
         files = emptied.files;
         failed += emptied.failed;
       } finally {
@@ -57,7 +70,7 @@ final class LogsCleaner {
     }
     var cacheFiles = 0;
     try {
-      final emptied = _empty(await cacheDir(), 'cache');
+      final emptied = _empty(await cacheDir(), 'cache', isAccountCacheEntry);
       cacheFiles = emptied.files;
       failed += emptied.failed;
     } catch (e, st) {
@@ -83,14 +96,23 @@ final class LogsCleaner {
     return LogsCleared(files: files, cacheFiles: cacheFiles, failed: failed);
   }
 
-  ({int files, int failed}) _empty(Directory dir, String what) {
+  ({int files, int failed}) _empty(
+    Directory dir,
+    String what,
+    bool Function(String name) owned,
+  ) {
     if (!dir.existsSync()) {
       _log.fine('logs clear: $what folder ${dir.path} is absent → nothing');
       return (files: 0, failed: 0);
     }
     var files = 0;
     var failed = 0;
+    var kept = 0;
     for (final entity in dir.listSync(followLinks: false)) {
+      if (!owned(entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty))) {
+        kept++;
+        continue;
+      }
       try {
         if (entity is Directory) {
           final inside = entity
@@ -115,7 +137,7 @@ final class LogsCleaner {
     }
     _log.fine(
       'logs clear: $what folder ${dir.path} emptied files=$files '
-      'failed=$failed',
+      'failed=$failed kept=$kept (not ours)',
     );
     return (files: files, failed: failed);
   }

@@ -16,6 +16,8 @@ void _write(String path, [String text = 'x']) {
 
 String _message(String line) => line.substring(line.indexOf(' ') + 1);
 
+String _name(FileSystemEntity e) => e.path.split(RegExp(r'[/\\]')).last;
+
 void main() {
   late Directory root;
   late Directory logsDir;
@@ -58,7 +60,14 @@ void main() {
     _write('${logsDir.path}/feedback_queue/0001_a-0.webp');
     _write('${cacheDir.path}/export/milionchik_lichnyy.csv', _secret);
     _write('${cacheDir.path}/share_plus/milionchik_lichnyy.csv', _secret);
-    _write('${cacheDir.path}/3f1c9a6e-uuid/image_picker.jpg');
+    _write(
+      '${cacheDir.path}/3f1c9a6e-5b2d-4c1e-9a7f-0e8d6c4b2a10/image_picker.jpg',
+    );
+    _write('${cacheDir.path}/7a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d123.jpg');
+    _write(
+      '${cacheDir.path}/data/user/0/ru.milionchik.app/no_backup/'
+      'androidx.work.workdb.lck',
+    );
   }
 
   test('выход: в папке логов остаётся новый app.log с одной строкой о '
@@ -70,9 +79,9 @@ void main() {
     final cleared = await cleaner().clear(LogsClearReason.signOut);
 
     expect(cleared.files, 7);
-    expect(cleared.cacheFiles, 3);
+    expect(cleared.cacheFiles, 4);
     expect(cleared.failed, 0);
-    expect(logsDir.listSync().map((e) => e.uri.pathSegments.last), ['app.log']);
+    expect(logsDir.listSync().map(_name), ['app.log']);
     final lines = file.readAsLinesSync();
     expect(lines, hasLength(1));
     expect(
@@ -80,12 +89,19 @@ void main() {
       matches(
         RegExp(
           r'^INFO  \[logging\] logs cleared reason=signOut files=7 '
-          r'cacheFiles=3 in \d+ms$',
+          r'cacheFiles=4 in \d+ms$',
         ),
       ),
     );
     expect(cacheDir.existsSync(), isTrue);
-    expect(cacheDir.listSync(), isEmpty);
+    expect(cacheDir.listSync().map(_name), ['data']);
+    expect(
+      File(
+        '${cacheDir.path}/data/user/0/ru.milionchik.app/no_backup/'
+        'androidx.work.workdb.lck',
+      ).existsSync(),
+      isTrue,
+    );
 
     Logger('auth').info('login screen opened');
     expect(file.readAsLinesSync(), hasLength(2));
@@ -122,7 +138,7 @@ void main() {
 
     expect(cleared.files, 7);
     expect(cleared.failed, 1);
-    expect(logsDir.listSync().single.uri.pathSegments.last, 'app.log');
+    expect(_name(logsDir.listSync().single), 'app.log');
     final text = logging.logFile!.readAsLinesSync().map(_message).join('\n');
     expect(
       text,
