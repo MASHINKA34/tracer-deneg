@@ -17,7 +17,7 @@ final class StatsMonthController extends Notifier<YearMonth> {
 
   @override
   YearMonth build() {
-    final today = ref.watch(clockProvider).today();
+    final today = ref.read(clockProvider).today();
     ref.listen<LocalDate>(
       moodControllerProvider.select((mood) => mood.date),
       _dayChanged,
@@ -157,7 +157,7 @@ final class StatsYearController extends Notifier<int> {
 
   @override
   int build() {
-    final today = ref.watch(clockProvider).today();
+    final today = ref.read(clockProvider).today();
     ref.listen<LocalDate>(
       moodControllerProvider.select((mood) => mood.date),
       _dayChanged,
