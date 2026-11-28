@@ -388,11 +388,22 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   void _dayChanged(LocalDate? previous, LocalDate next) {
     if (previous == null || previous == next) return;
     final year = _mode == StatsMode.year;
-    final shown = year
-        ? 'year=${ref.read(statsYearControllerProvider)}'
-        : 'month=${ref.read(statsMonthControllerProvider)}';
+    final String shown;
+    if (year) {
+      final current = ref.read(statsYearControllerProvider);
+      final from = ref.read(statsYearControllerProvider.notifier).dateBackFrom;
+      shown = from == null
+          ? 'year=$current kept'
+          : 'year=$from → $current (current)';
+    } else {
+      final current = ref.read(statsMonthControllerProvider);
+      final from = ref.read(statsMonthControllerProvider.notifier).dateBackFrom;
+      shown = from == null
+          ? 'month=$current kept'
+          : 'month=$from → $current (current)';
+    }
     _log.fine(
-      'stats day changed $previous → $next: $shown kept, screen rebuilt, '
+      'stats day changed $previous → $next: $shown, screen rebuilt, '
       'forward up to ${year ? next.year : YearMonth.of(next)}',
     );
   }

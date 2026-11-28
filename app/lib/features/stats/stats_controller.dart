@@ -11,12 +11,33 @@ import 'stats_year.dart';
 final _log = Logger('stats');
 
 final class StatsMonthController extends Notifier<YearMonth> {
+  YearMonth? _dateBackFrom;
+
+  YearMonth? get dateBackFrom => _dateBackFrom;
+
   @override
   YearMonth build() {
     final today = ref.watch(clockProvider).today();
+    ref.listen<LocalDate>(
+      moodControllerProvider.select((mood) => mood.date),
+      _dayChanged,
+    );
     final month = YearMonth.of(today);
     _log.fine('stats month=$month (current) today=$today');
     return month;
+  }
+
+  void _dayChanged(LocalDate? previous, LocalDate next) {
+    _dateBackFrom = null;
+    if (previous == null || previous == next) return;
+    final from = state;
+    if (!isFutureMonth(from, next)) return;
+    state = YearMonth.of(next);
+    _dateBackFrom = from;
+    _log.info(
+      'stats month $from → $state by=date-back: $from is in the future '
+      'today=$next',
+    );
   }
 
   bool open(YearMonth month, {String by = 'picker'}) {
@@ -61,6 +82,10 @@ final statsMonthProvider = Provider.autoDispose
 AsyncValue<StatsMonth> _statsMonth(Ref ref, YearMonth month) {
   ref.watch(moodControllerProvider.select((mood) => mood.date));
   final today = ref.watch(clockProvider).today();
+  if (isFutureMonth(month, today)) {
+    _log.fine('stats month $month not built: future month today=$today');
+    return const AsyncLoading();
+  }
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
     case AsyncError(:final error, :final stackTrace):
@@ -126,11 +151,32 @@ AsyncValue<StatsMonth> _forBudget(
 }
 
 final class StatsYearController extends Notifier<int> {
+  int? _dateBackFrom;
+
+  int? get dateBackFrom => _dateBackFrom;
+
   @override
   int build() {
     final today = ref.watch(clockProvider).today();
+    ref.listen<LocalDate>(
+      moodControllerProvider.select((mood) => mood.date),
+      _dayChanged,
+    );
     _log.fine('stats year=${today.year} (current) today=$today');
     return today.year;
+  }
+
+  void _dayChanged(LocalDate? previous, LocalDate next) {
+    _dateBackFrom = null;
+    if (previous == null || previous == next) return;
+    final from = state;
+    if (from <= next.year) return;
+    state = next.year;
+    _dateBackFrom = from;
+    _log.info(
+      'stats year $from → $state by=date-back: $from is in the future '
+      'today=$next',
+    );
   }
 
   bool open(int year, {required String by}) {
@@ -165,6 +211,10 @@ final statsYearProvider = Provider.autoDispose
 AsyncValue<StatsYear> _statsYear(Ref ref, int year) {
   ref.watch(moodControllerProvider.select((mood) => mood.date));
   final today = ref.watch(clockProvider).today();
+  if (year > today.year) {
+    _log.fine('stats year $year not built: future year today=$today');
+    return const AsyncLoading();
+  }
   final budget = ref.watch(selectedBudgetIdProvider);
   switch (budget) {
     case AsyncError(:final error, :final stackTrace):
