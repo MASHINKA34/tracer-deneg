@@ -1,0 +1,9 @@
+[Unit]
+Description=Milionchik daily PostgreSQL backup with a copy on the Windows disk (deploy/home/backup-home.sh)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/milionchik/deploy/home/backup-home.sh
+SyslogIdentifier=milionchik-backup

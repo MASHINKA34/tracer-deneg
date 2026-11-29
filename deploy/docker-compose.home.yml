@@ -1,0 +1,87 @@
+name: milionchik
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:18.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: milionchik
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, set it in deploy/.env}
+      POSTGRES_DB: milionchik
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U milionchik -d milionchik"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging: *logging
+
+  server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://milionchik:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, set it in deploy/.env}@db:5432/milionchik?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required, set it in deploy/.env}
+      INVITE_CODE_SECRET: ${INVITE_CODE_SECRET:?INVITE_CODE_SECRET is required, set it in deploy/.env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: MSK-3
+      PRIVACY_CONTACT: ${PRIVACY_CONTACT:-}
+      PRIVACY_OPERATOR: ${PRIVACY_OPERATOR:-}
+      PRIVACY_STORAGE_LOCATION: ${PRIVACY_STORAGE_LOCATION:-}
+      PRIVACY_LOGS_RETENTION: ${PRIVACY_LOGS_RETENTION:-}
+      PRIVACY_BACKUP_RETENTION: ${PRIVACY_BACKUP_RETENTION:-}
+      PRIVACY_TRANSPORT: ${PRIVACY_TRANSPORT:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-}
+      APP_LATEST_VERSION_CODE: ${APP_LATEST_VERSION_CODE:-}
+      APP_LATEST_VERSION_NAME: ${APP_LATEST_VERSION_NAME:-}
+      APP_MIN_VERSION_CODE: ${APP_MIN_VERSION_CODE:-}
+      APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-}
+      APP_RELEASE_NOTES: ${APP_RELEASE_NOTES:-}
+      TRUSTED_PROXIES: 10.89.81.0/24
+    ports:
+      - "127.0.0.1:8095:8080"
+    networks:
+      - backend
+      - edge
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+networks:
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.89.80.0/24
+  edge:
+    ipam:
+      config:
+        - subnet: 10.89.81.0/24
+
+volumes:
+  pgdata:
