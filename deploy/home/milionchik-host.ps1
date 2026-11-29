@@ -15,7 +15,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:KeeperVersion = '1'
+$env:WSL_UTF8 = '1'
+$script:KeeperVersion = '2'
 $script:RunId = '{0}-{1}' -f (Get-Date -Format 'yyyyMMddHHmmss'), $PID
 $script:Levels = @{ debug = 10; info = 20; warn = 30; error = 40 }
 $script:Threshold = $script:Levels[$LogLevel.ToLowerInvariant()]
@@ -136,7 +137,7 @@ function Wait-Docker {
   while ($sw.Elapsed.TotalSeconds -lt $DockerTimeoutSec) {
     $attempt++
     $r = Invoke-Wsl @('systemctl', 'is-active', 'docker') 30
-    $state = $r.Out.Trim()
+    $state = Format-Tail $r.Out
     if ($r.Code -eq 0 -and $state -eq 'active') {
       Write-HostLog 'info' "docker ready state=active attempts=$attempt in $($sw.ElapsedMilliseconds)ms"
       return $true
