@@ -25,14 +25,20 @@ void main() {
     expect(page.html, isEmpty);
   }
 
-  void expectAdminHeaders(WebPage page) {
+  void expectAdminHeaders(WebPage page, {String? csp}) {
     expect(page.headers['cache-control'], 'no-store');
     expect(page.headers['x-robots-tag'], 'noindex, nofollow');
     expect(page.headers['x-content-type-options'], 'nosniff');
     expect(page.headers['x-frame-options'], 'DENY');
     expect(page.headers['referrer-policy'], 'no-referrer');
-    expect(page.headers['content-security-policy'], adminContentSecurityPolicy);
+    expect(
+      page.headers['content-security-policy'],
+      csp ?? adminContentSecurityPolicy,
+    );
   }
+
+  String sha256Of(String text) =>
+      base64.encode(const DartSha256().hashSync(utf8.encode(text)).bytes);
 
   test('без входа /admin и выход отправляют на страницу входа без '
       'содержимого', () async {
@@ -71,10 +77,11 @@ void main() {
     expectToLogin(await client.post('/admin/logout-all'), status: 303);
   });
 
-  test('CSP: без скриптов, стиль разрешён только по своему sha256, картинки '
-      'только свои; noindex, no-store', () async {
+  test('CSP: стиль разрешён только по своему sha256, картинки только свои; '
+      'скрипт один - только на странице входа и только по своему sha256; '
+      'noindex, no-store', () async {
     final login = await admin.client().get('/admin/login');
-    expectAdminHeaders(login);
+    expectAdminHeaders(login, csp: adminLoginContentSecurityPolicy);
     final client = await admin.signedIn();
     final home = await client.get('/admin');
     expectAdminHeaders(home);
@@ -84,9 +91,18 @@ void main() {
       "default-src 'none'; style-src '$adminCssHash'; img-src 'self'; "
       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
-    for (final page in [login, home]) {
-      expect(page.html, isNot(contains('<script')));
+    expect(
+      adminLoginContentSecurityPolicy,
+      "default-src 'none'; script-src '$adminLoginScriptHash'; "
+      "style-src '$adminCssHash'; img-src 'self'; "
+      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    for (final (page, csp) in [
+      (login, adminLoginContentSecurityPolicy),
+      (home, adminContentSecurityPolicy),
+    ]) {
       expect(page.html, isNot(contains(' style=')));
+      expect(page.html, isNot(contains(RegExp(r'\son[a-z]+='))));
       expect(page.html, isNot(contains('http://')));
       expect(page.html, isNot(contains('https://')));
       final styles = RegExp(
@@ -94,11 +110,23 @@ void main() {
         dotAll: true,
       ).allMatches(page.html).toList();
       expect(styles, hasLength(1));
-      final hash = base64.encode(
-        const DartSha256().hashSync(utf8.encode(styles.single[1]!)).bytes,
+      expect(
+        csp,
+        contains("style-src 'sha256-${sha256Of(styles.single[1]!)}'"),
       );
-      expect(adminContentSecurityPolicy, contains("'sha256-$hash'"));
     }
+    expect(home.html, isNot(contains('<script')));
+    final scripts = RegExp(
+      r'<script>(.*?)</script>',
+      dotAll: true,
+    ).allMatches(login.html).toList();
+    expect(scripts, hasLength(1));
+    expect('<script'.allMatches(login.html), hasLength(1));
+    expect(scripts.single[1], adminLoginScript);
+    expect(
+      adminLoginContentSecurityPolicy,
+      contains("script-src 'sha256-${sha256Of(scripts.single[1]!)}'"),
+    );
     expect(home.html, contains('<a href="/admin" aria-current="page">'));
     expect(home.html, contains('<a href="/admin/errors">Падения</a>'));
     expect(home.html, contains('<button type="submit">Выйти</button>'));

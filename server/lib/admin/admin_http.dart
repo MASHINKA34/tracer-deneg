@@ -70,6 +70,12 @@ Response adminHtml(
   },
 );
 
+Response adminLoginHtml(int status, {String? error}) => adminHtml(
+  status,
+  renderAdminLogin(error: error),
+  headers: {'content-security-policy': adminLoginContentSecurityPolicy},
+);
+
 Response adminRedirect(
   String location, {
   int status = 303,

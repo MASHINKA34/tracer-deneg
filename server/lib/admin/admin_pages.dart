@@ -97,16 +97,61 @@ const String adminCss =
     '.foot form{margin:0}'
     '.foot button{width:auto;min-height:40px;margin:0;padding:8px 14px;'
     'background:none;border:1px solid var(--border-strong);'
-    'color:var(--text-2);font-size:15px}';
+    'color:var(--text-2);font-size:15px}'
+    '.pw{position:relative}'
+    '.pw input{padding-right:52px}'
+    '.reveal{position:absolute;top:0;right:0;bottom:0;display:flex;'
+    'align-items:center;justify-content:center;width:48px;min-height:0;'
+    'margin:0;padding:0;border-radius:12px;background:none;'
+    'color:var(--text-2)}'
+    '.reveal[hidden]{display:none}'
+    '.reveal:hover{color:var(--text)}'
+    '.reveal:focus-visible{color:var(--accent);outline-offset:-6px}'
+    '.reveal svg{width:22px;height:22px;fill:none;stroke:currentColor;'
+    'stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+    '.reveal[aria-pressed=true] .eye-on,'
+    '.reveal[aria-pressed=false] .eye-off{display:none}';
 
 const String adminPageCss = '$pageCss$adminCss';
 
 final String adminCssHash =
     'sha256-${base64.encode(const DartSha256().hashSync(utf8.encode(adminPageCss)).bytes)}';
 
-final String adminContentSecurityPolicy =
-    "default-src 'none'; style-src '$adminCssHash'; img-src 'self'; "
+const String adminLoginScript =
+    '(()=>{'
+    "const f=document.getElementById('password');"
+    "const b=document.getElementById('password-toggle');"
+    'if(!f||!b||!f.form)return;'
+    'const show=(on)=>{'
+    'const keep=document.activeElement===f;'
+    'const s=f.selectionStart,e=f.selectionEnd;'
+    "f.type=on?'text':'password';"
+    "b.setAttribute('aria-pressed',on?'true':'false');"
+    "const label=b.getAttribute(on?'data-hide':'data-show');"
+    "b.setAttribute('aria-label',label);"
+    'b.title=label;'
+    'if(keep&&s!==null)f.setSelectionRange(s,e);'
+    '};'
+    "b.addEventListener('mousedown',(e)=>e.preventDefault());"
+    "b.addEventListener('click',()=>show(f.type==='password'));"
+    "f.form.addEventListener('submit',()=>show(false));"
+    'b.hidden=false;'
+    '})();';
+
+final String adminLoginScriptHash =
+    'sha256-${base64.encode(const DartSha256().hashSync(utf8.encode(adminLoginScript)).bytes)}';
+
+String _adminCsp({String? scriptHash}) =>
+    "default-src 'none'; "
+    "${scriptHash == null ? '' : "script-src '$scriptHash'; "}"
+    "style-src '$adminCssHash'; img-src 'self'; "
     "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+
+final String adminContentSecurityPolicy = _adminCsp();
+
+final String adminLoginContentSecurityPolicy = _adminCsp(
+  scriptHash: adminLoginScriptHash,
+);
 
 Map<String, String> get adminSecurityHeaders => {
   'cache-control': 'no-store',
@@ -133,6 +178,7 @@ String renderAdminPage({
   required String title,
   required String body,
   AdminChrome? chrome,
+  String? script,
 }) =>
     '<!doctype html>\n'
     '<html lang="ru">\n'
@@ -150,6 +196,7 @@ String renderAdminPage({
     '$body'
     '${chrome == null ? '' : _footer(chrome)}'
     '</main>\n'
+    '${script == null ? '' : '<script>$script</script>\n'}'
     '</body>\n'
     '</html>\n';
 
@@ -174,16 +221,37 @@ String _footer(AdminChrome chrome) =>
     '<button type="submit">Выйти везде</button></form>\n'
     '</footer>\n';
 
+const String adminShowPassword = 'Показать пароль';
+const String adminHidePassword = 'Скрыть пароль';
+
+const String _eyePath =
+    '<path d="M2 12c2.2-4.3 5.8-7 10-7s7.8 2.7 10 7c-2.2 4.3-5.8 7-10 7'
+    's-7.8-2.7-10-7z"/><circle cx="12" cy="12" r="3"/>';
+
+const String _eyeIcons =
+    '<svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true" '
+    'focusable="false">$_eyePath</svg>'
+    '<svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true" '
+    'focusable="false">$_eyePath<path d="M4 4l16 16"/></svg>';
+
 String renderAdminLogin({String? error}) => renderAdminPage(
   title: 'Вход',
+  script: adminLoginScript,
   body:
       '<h1>Вход в админку</h1>\n'
       '<p class="muted">Пароль админа и 6 цифр из приложения-аутентификатора.</p>\n'
       '${error == null ? '' : '<p class="alert" role="alert">${escapeHtml(error)}</p>\n'}'
       '<form class="card" method="post" action="$adminLoginPath">\n'
       '<label for="password">Пароль</label>\n'
+      '<div class="pw">\n'
       '<input id="password" name="password" type="password" required '
       'maxlength="256" autocomplete="current-password">\n'
+      '<button id="password-toggle" class="reveal" type="button" hidden '
+      'aria-controls="password" aria-pressed="false" '
+      'aria-label="$adminShowPassword" title="$adminShowPassword" '
+      'data-show="$adminShowPassword" data-hide="$adminHidePassword">'
+      '$_eyeIcons</button>\n'
+      '</div>\n'
       '<label for="code">Код из аутентификатора</label>\n'
       '<input id="code" name="code" type="text" required inputmode="numeric" '
       'pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" '

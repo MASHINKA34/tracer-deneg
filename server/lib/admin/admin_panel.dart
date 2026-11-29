@@ -211,7 +211,7 @@ class AdminPanel {
       }
     }
     _log.info('admin page path=$adminLoginPath status=200 ip=$ip');
-    return adminHtml(200, renderAdminLogin());
+    return adminLoginHtml(200);
   }
 
   Future<Response> _loginSubmit(Request request) async {
@@ -230,11 +230,9 @@ class AdminPanel {
         'admin login rejected: form unreadable problem="${form.problem}" '
         'ip=$ip in ${sw.elapsedMilliseconds}ms',
       );
-      return adminHtml(
+      return adminLoginHtml(
         400,
-        renderAdminLogin(
-          error: 'Не получилось прочитать форму. Открой страницу входа заново.',
-        ),
+        error: 'Не получилось прочитать форму. Открой страницу входа заново.',
       );
     }
     final password = form.fields['password'] ?? '';
@@ -248,7 +246,7 @@ class AdminPanel {
         'admin login rejected: missing=${missing.join(',')} ip=$ip '
         'in ${sw.elapsedMilliseconds}ms → not counted',
       );
-      return adminHtml(400, renderAdminLogin(error: 'Введи пароль и код.'));
+      return adminLoginHtml(400, error: 'Введи пароль и код.');
     }
 
     final result = await auth.login(password: password, code: code, ip: ip);
@@ -289,7 +287,7 @@ class AdminPanel {
             'blocked for ${retryAfterSeconds(next.retryAfter)}s',
           );
         }
-        return adminHtml(401, renderAdminLogin(error: adminWrongCredentials));
+        return adminLoginHtml(401, error: adminWrongCredentials);
       case AdminLoginLocked():
         return _locked(result, ip);
     }

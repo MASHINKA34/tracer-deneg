@@ -15,40 +15,60 @@ void main() {
     logs.clear();
   });
 
+  void expectLoginForm(dynamic page) {
+    expect(
+      page.headers['content-security-policy'],
+      adminLoginContentSecurityPolicy,
+    );
+    expect(page.html, contains('name="password" type="password"'));
+    expect(
+      page.html,
+      contains(
+        '<button id="password-toggle" class="reveal" type="button" hidden '
+        'aria-controls="password" aria-pressed="false" '
+        'aria-label="Показать пароль" title="Показать пароль" '
+        'data-show="Показать пароль" data-hide="Скрыть пароль">',
+      ),
+    );
+    expect('<script'.allMatches(page.html as String), hasLength(1));
+    expect(page.html, contains('<script>$adminLoginScript</script>'));
+    expect(page.html, isNot(contains(RegExp(r'\son[a-z]+='))));
+    expect(page.html, isNot(contains(' style=')));
+  }
+
   void expectWrongCredentials(dynamic page) {
     expect(page.status, 401, reason: '$page');
     expect(page.html, contains('role="alert">$adminWrongCredentials</p>'));
     expect(page.headers['set-cookie'], isNull);
+    expectLoginForm(page);
   }
 
-  test(
-    'GET /admin/login - форма с паролем и кодом, без cookie и скриптов',
-    () async {
-      final page = await admin.client().get('/admin/login');
+  test('GET /admin/login - форма с паролем и кодом, глазик у пароля и один '
+      'свой скрипт, без cookie', () async {
+    final page = await admin.client().get('/admin/login');
 
-      expect(page.status, 200, reason: '$page');
-      expect(
-        page.html,
-        contains(
-          '<form class="card" method="post" '
-          'action="/admin/login">',
-        ),
-      );
-      expect(page.html, contains('name="password" type="password"'));
-      expect(page.html, contains('name="code" type="text"'));
-      expect(page.html, contains('autocomplete="one-time-code"'));
-      expect(
-        page.html,
-        contains('<meta name="robots" content="noindex, nofollow">'),
-      );
-      expect(page.html, isNot(contains('<script')));
-      expect(page.headers['set-cookie'], isNull);
-      expect(
-        logs.text,
-        contains('INFO  [admin] admin page path=/admin/login status=200 ip='),
-      );
-    },
-  );
+    expect(page.status, 200, reason: '$page');
+    expect(
+      page.html,
+      contains(
+        '<form class="card" method="post" '
+        'action="/admin/login">',
+      ),
+    );
+    expect(page.html, contains('name="password" type="password"'));
+    expect(page.html, contains('name="code" type="text"'));
+    expect(page.html, contains('autocomplete="one-time-code"'));
+    expect(
+      page.html,
+      contains('<meta name="robots" content="noindex, nofollow">'),
+    );
+    expectLoginForm(page);
+    expect(page.headers['set-cookie'], isNull);
+    expect(
+      logs.text,
+      contains('INFO  [admin] admin page path=/admin/login status=200 ip='),
+    );
+  });
 
   test('верные пароль и код → 303 на /admin, cookie __Host-admin со всеми '
       'атрибутами, запись login ok в admin_log', () async {
@@ -177,6 +197,7 @@ void main() {
     );
     expect(page.status, 400, reason: '$page');
     expect(page.html, contains('Введи пароль и код.'));
+    expectLoginForm(page);
     final noCode = await client.post(
       '/admin/login',
       fields: {'password': testAdminPassword},
