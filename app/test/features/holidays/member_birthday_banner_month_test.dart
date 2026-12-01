@@ -82,7 +82,9 @@ void _expectNoBirthdayInLogs(
   DateTime now,
   List<MonthDay> birthdays,
 ) {
-  final text = h.logs.text;
+  final text = h.logs.lines
+      .map((line) => line.substring(line.indexOf(' ') + 1))
+      .join('\n');
   final secrets = [
     ..._secrets,
     for (final b in birthdays)
