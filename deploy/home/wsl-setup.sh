@@ -20,6 +20,7 @@ usage() {
 
 Готовит дистрибутив WSL milionchik (запускать от root внутри него):
 /etc/wsl.conf (systemd, пользователь root, без путей Windows в PATH), часовой пояс,
+выключенный systemd-timesyncd (часы ведёт сам WSL по часам Windows),
 Docker Engine и docker compose из download.docker.com, автообновления Ubuntu,
 код в /opt/milionchik (git clone), юниты бэкапа из deploy/home.
 Повторный запуск безопасен: сделанное пропускается.
@@ -211,6 +212,20 @@ timezone() {
   log info "clock now=$(q "$(date '+%Y-%m-%d %H:%M:%S %Z %:z')") ntp_synchronized=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo unknown)"
 }
 
+clock() {
+  STEP="clock"
+  local active enabled
+  active="$(systemctl is-active systemd-timesyncd 2>/dev/null || true)"
+  enabled="$(systemctl is-enabled systemd-timesyncd 2>/dev/null || true)"
+  if [[ "$active" != "active" && "$active" != "activating" && "$enabled" != "enabled" ]]; then
+    log info "systemd-timesyncd already off active=$(q "$active") enabled=$(q "$enabled") (WSL keeps the clock in sync with Windows by its own chronyd)"
+    return 0
+  fi
+  log info "systemd-timesyncd is on active=$(q "$active") enabled=$(q "$enabled") -> turning it off: it steps the clock to NTP while the WSL chronyd pulls it to the Windows clock, and the clock of the whole WSL VM saws by seconds"
+  run "systemd-timesyncd off (timedatectl set-ntp false)" timedatectl set-ntp false
+  log info "systemd-timesyncd now active=$(q "$(systemctl is-active systemd-timesyncd 2>/dev/null || true)") enabled=$(q "$(systemctl is-enabled systemd-timesyncd 2>/dev/null || true)") ntp=$(timedatectl show -p NTP --value 2>/dev/null || echo unknown)"
+}
+
 docker_install() {
   STEP="docker"
   export DEBIAN_FRONTEND=noninteractive
@@ -301,6 +316,7 @@ main() {
   wsl_conf
   apt_base
   timezone
+  clock
   docker_install
   auto_upgrades
   clone

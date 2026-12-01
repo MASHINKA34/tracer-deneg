@@ -26,6 +26,52 @@ function Format-Error($ErrorRecord) {
   '{0}: {1} at {2}' -f $e.GetType().FullName, $e.Message, ($ErrorRecord.InvocationInfo.PositionMessage -replace '\s+', ' ')
 }
 
+function Invoke-W32tm([string[]]$Arguments) {
+  $previous = [Console]::OutputEncoding
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  try {
+    [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+    $output = & w32tm.exe @Arguments 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+  } finally {
+    [Console]::OutputEncoding = $previous
+  }
+  $flat = (($output -join ' ') -replace '\s+', ' ').Trim()
+  if ($flat.Length -gt 2000) { $flat = '... (last 2000 of {0} chars) {1}' -f $flat.Length, $flat.Substring($flat.Length - 2000) }
+  [pscustomobject]@{ Code = $code; Out = $flat; Ms = $sw.ElapsedMilliseconds }
+}
+
+function Enable-TimeService {
+  $service = Get-Service -Name 'W32Time'
+  $before = "$($service.Status)/$($service.StartType)"
+  Write-InstallLog 'info' "windows time service before status=$($service.Status) startType=$($service.StartType)"
+  if ($service.StartType -ne 'Automatic') {
+    Set-Service -Name 'W32Time' -StartupType Automatic
+    Write-InstallLog 'info' "windows time service startup type set to Automatic (was $($service.StartType)): it keeps the Windows clock and with it the WSL clock of the server close to time.windows.com"
+  } else {
+    Write-InstallLog 'info' 'windows time service startup type already Automatic'
+  }
+  $service.Refresh()
+  if ($service.Status -ne 'Running') {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    Start-Service -Name 'W32Time'
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    Write-InstallLog 'info' "windows time service started in $($sw.ElapsedMilliseconds)ms"
+  } else {
+    Write-InstallLog 'info' 'windows time service already running'
+  }
+  $resync = Invoke-W32tm @('/resync')
+  if ($resync.Code -eq 0) {
+    Write-InstallLog 'info' "w32tm /resync done in $($resync.Ms)ms output=$($resync.Out)"
+  } else {
+    Write-InstallLog 'warn' "w32tm /resync failed code=$($resync.Code) in $($resync.Ms)ms output=$($resync.Out) (the service retries by itself; check later: w32tm /query /status)"
+  }
+  $status = Invoke-W32tm @('/query', '/status')
+  Write-InstallLog 'info' "w32tm /query /status code=$($status.Code) output=$($status.Out)"
+  $service.Refresh()
+  Write-InstallLog 'info' "windows time service ready before=$before after=$($service.Status)/$($service.StartType)"
+}
+
 try {
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
   $isAdmin = (New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -44,6 +90,8 @@ try {
     } else {
       Write-InstallLog 'warn' "task not found, nothing to remove task=`"$TaskName`""
     }
+    $time = Get-Service -Name 'W32Time'
+    Write-InstallLog 'info' "windows time service not changed status=$($time.Status) startType=$($time.StartType) (back to manual start if needed: Set-Service W32Time -StartupType Manual)"
     exit 0
   }
 
@@ -70,10 +118,17 @@ try {
   $trigger.Delay = 'PT{0}S' -f $DelaySec
   $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -DontStopOnIdleEnd -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-  $task = Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Milionchik: starts WSL distro milionchik, docker compose (deploy/docker-compose.home.yml), checks health, keeps the distro running. Log: C:\ProgramData\milionchik\host.log' -Force
+  $task = Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Milionchik: starts WSL distro milionchik, docker compose (deploy/docker-compose.home.yml), checks health, keeps the distro running, checks the clock hourly. Log: C:\ProgramData\milionchik\host.log' -Force
   Write-InstallLog 'info' "task registered task=`"$($task.TaskName)`" state=$($task.State) trigger=AtStartup+${DelaySec}s logon=S4U runLevel=Limited user=$($identity.Name) restart=1m x999 timeLimit=none"
+  $timeOk = $true
+  try {
+    Enable-TimeService
+  } catch {
+    $timeOk = $false
+    Write-InstallLog 'error' "windows time service setup failed error=$(Format-Error $_) (the task is installed and the server works; only the clock stays less precise: Windows syncs about once a day)"
+  }
   Write-InstallLog 'info' "start it now without reboot: Start-ScheduledTask -TaskName `"$TaskName`"; log: Get-Content $InstallDir\host.log -Tail 20"
-  exit 0
+  if ($timeOk) { exit 0 } else { exit 1 }
 } catch {
   Write-InstallLog 'error' "install failed error=$(Format-Error $_)"
   exit 1

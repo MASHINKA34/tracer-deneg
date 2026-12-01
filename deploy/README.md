@@ -734,7 +734,7 @@ curl -fsS https://<домен>/api/v1/app/version
 - Сессия - 7 дней с последнего захода и не дольше 30 дней с момента входа: каждый заход в админку продлевает её (в базе и в cookie - не чаще раза в час). Cookie `__Host-admin` (HttpOnly, Secure, SameSite=Strict). «Выйти» в шапке завершает эту сессию, «Выйти везде» внизу страницы - все.
 - Все формы - только POST с токеном сессии и проверкой Origin (браузер на этих страницах присылает `Origin: null` из-за `Referrer-Policy: no-referrer`, тогда принимается `Sec-Fetch-Site: same-origin`). Иначе - 403 «Форма устарела».
 - Страницы не индексируются (`X-Robots-Tag: noindex, nofollow`), не кэшируются (`Cache-Control: no-store`), без внешних ресурсов (CSP `default-src 'none'`) и без скриптов, кроме одного встроенного на странице входа: глазик «Показать пароль» у поля пароля. Он разрешён только у `/admin/login` и только по своему `sha256` (`script-src 'sha256-…'`); без JavaScript глазика нет, вход работает как раньше. Скриншоты и журнал отдаются только со входом; без cookie - переход на страницу входа без содержимого.
-- TOTP зависит от часов: на сервере `timedatectl` должен показывать `System clock synchronized: yes`, на телефоне - время по сети.
+- TOTP зависит от часов: на сервере `timedatectl` должен показывать `System clock synchronized: yes` (на домашнем хосте - строка `clock check` в журнале задачи, Д.9), на телефоне - время по сети.
 - Время на страницах - в часовом поясе сервера: при +03:00 подпись «МСК», иначе `UTC±чч:мм` (контейнер без переменной `TZ` обычно живёт в UTC - подпись будет `UTC+00:00`; не проверялось).
 
 Журнал действий админа - таблица `admin_log` (вход, неудача входа, выход, «выйти везде», просмотр обращения и отчёта, заметка, закрытие, возврат в новые, удаление, скачивание журнала; без текстов), хранится 180 дней, уборка - раз в сутки вместе с остальными (`admin-log-cleanup`). Посмотреть последние записи:
@@ -790,8 +790,11 @@ Cookie `__Host-admin` требует HTTPS. Чтобы войти на своё�
 | Автозапуск | Задача Планировщика `Milionchik host`: при запуске системы, до входа в Windows, без сохранённого пароля (S4U). Запускает `C:\ProgramData\milionchik\milionchik-host.ps1` - тот поднимает дистрибутив, ждёт Docker, делает `compose up`, проверяет health и держит дистрибутив включённым. Журнал - `C:\ProgramData\milionchik\host.log` (5 МБ × 5) |
 | Бэкапы | `milionchik-backup.timer` в 03:30 по Москве → `deploy/home/backup-home.sh`: `backup.sh` в `deploy/backups/` (14 дней) и копия со сверкой sha256 в `E:\Backups\milionchik\daily\` (другой физический диск, тоже 14 дней) |
 | Питание | Сон и гибернация от сети - «никогда», быстрый запуск Windows выключен. `milionchik-host.ps1` проверяет это при каждом старте и пишет `WARN`, если что-то включили |
+| Часы | Время в WSL ведёт сам WSL по часам Windows, `systemd-timesyncd` в дистрибутиве выключен. Часы Windows держит служба времени Windows (W32Time, запуск «Автоматически») по `time.windows.com`. `milionchik-host.ps1` после старта и раз в час пишет в журнал расхождения Windows с NTP и WSL с Windows (Д.9) |
 
 Почему дистрибутив надо держать: WSL сам останавливает дистрибутив, к которому не подключён ни один процесс Windows (через несколько секунд после последней команды `wsl`), и вместе с ним пропадает проброс `127.0.0.1:8095` - Funnel тогда отвечает `502 Bad Gateway`. Поэтому `milionchik-host.ps1` держит запущенным `wsl -d milionchik --exec /bin/sleep infinity` и, если тот завершился, поднимает всё заново.
+
+Почему выключен `systemd-timesyncd`. У всех дистрибутивов WSL и у Docker Desktop одна виртуальная машина и одни часы ядра. Их ведёт сам WSL: при старте машины он запускает свой `chronyd`, который подстраивает ход часов по часам Windows (`refclock PHC /dev/ptp0`, исходник WSL 2.6.3 - `src/linux/init/main.cpp`, `StartTimeSyncAgent`). Пока запущен Docker Desktop, он ещё и сам перешагивает время машины на время Windows, когда расхождение больше примерно 0,5 с (по замерам 01.12.2026). Ubuntu 24.04 в WSL включает свой `systemd-timesyncd` со сверкой по `ntp.ubuntu.com`, и, если часы Windows расходятся с NTP, синхронизаторы дерутся. 01.12.2026 Windows отставала от NTP на 1,8 с, и часы машины шли на 8% медленнее (у ядра `tick=9000` вместо 10000), каждые 32 с перескакивали вперёд, расхождение с Windows гуляло от -0,9 до +1,4 с. Ubuntu для 24.04 в WSL советует `systemd-timesyncd` выключать ([Ubuntu on WSL: time sync](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/)), это делает `wsl-setup.sh` (`timedatectl set-ntp false`). Время сервера теперь равно времени Windows, а точность Windows держит W32Time (Д.6). После выключения 01.12.2026 в 10:42 часы ещё минут 15 «пилили» от 0 до -0,7 с относительно Windows (Docker Desktop шагал их вперёд, `chronyd` WSL заново находил частоту), к 11:00 сошлись: WSL от Windows в пределах ±2 мс, `tick=10000`, шагов нет. Код TOTP админки терпит ±30 с, правки «из будущего» - 5 минут. `timedatectl` здесь показывает `System clock synchronized` то `yes`, то `no` (шаг Docker Desktop сбрасывает флаг) - смотреть на строку `clock check` в журнале задачи.
 
 Подсети Docker - `10.89.80.0/24` (база и сервер, без выхода наружу) и `10.89.81.0/24` (через неё публикуется порт сервера): не из диапазона 172.16-31, из которого WSL берёт свою сеть (29.11.2026 - `172.30.0.0/20`).
 
@@ -807,7 +810,7 @@ wsl --install Ubuntu-24.04 --name milionchik --location D:\WSL\milionchik --no-l
 wsl -d milionchik -u root --exec bash /mnt/<диск>/<путь к репозиторию>/deploy/home/wsl-setup.sh
 ```
 
-`wsl-setup.sh` можно запускать повторно: сделанное пропускается. Он пишет `/etc/wsl.conf` (systemd, root по умолчанию, пути Windows не попадают в `PATH` - иначе `docker` мог бы оказаться `docker.exe` от Docker Desktop), ставит Docker из `download.docker.com`, автообновления Ubuntu (`unattended-upgrades`, только пакеты Ubuntu - Docker сам не обновляется), часовой пояс Europe/Moscow, клонирует код в `/opt/milionchik` и ставит таймер бэкапа. Код выхода 3 и `systemd is not PID 1` - выполнить `wsl --terminate milionchik` и запустить скрипт снова. Последняя строка - `INFO  [wsl-setup] setup finished … in …ms`.
+`wsl-setup.sh` можно запускать повторно: сделанное пропускается. Он пишет `/etc/wsl.conf` (systemd, root по умолчанию, пути Windows не попадают в `PATH` - иначе `docker` мог бы оказаться `docker.exe` от Docker Desktop), ставит Docker из `download.docker.com`, автообновления Ubuntu (`unattended-upgrades`, только пакеты Ubuntu - Docker сам не обновляется), часовой пояс Europe/Moscow, выключает `systemd-timesyncd` (почему - Д.1), клонирует код в `/opt/milionchik` и ставит таймер бэкапа. Код выхода 3 и `systemd is not PID 1` - выполнить `wsl --terminate milionchik` и запустить скрипт снова. Последняя строка - `INFO  [wsl-setup] setup finished … in …ms`.
 
 Медленная сеть. WSL в режиме NAT не видит прокси Windows на `127.0.0.1` и ходит в интернет напрямую (при каждом запуске `wsl` пишет `Конфигурация прокси-сервера localhost обнаружена, но не отражена в WSL` - это не ошибка). 29.11.2026 `git clone` с GitHub шёл 50-190 КБ/с: первая попытка оборвалась через 8,5 минуты (`curl 92 HTTP/2 stream … CANCEL`), вторая - `git -c http.version=HTTP/1.1 clone …` - прошла за 18,7 минуты. Образы `postgres:18.6`, `dart:3.13.6`, `busybox:1.38.0-musl` быстрее перенести из Docker Desktop (435 МБ, 12 с и 16 с):
 
@@ -876,6 +879,8 @@ Get-Content C:\ProgramData\milionchik\host.log -Tail 20
 ```
 
 Скрипт копирует `milionchik-host.ps1` в `C:\ProgramData\milionchik\` (после правки скрипта в репозитории - запустить `install-task.ps1` снова) и регистрирует задачу: при запуске системы с задержкой 1 минута, независимо от входа, перезапуск при сбое раз в минуту, без ограничения времени. Убрать задачу - тот же скрипт с `-Uninstall`.
+
+Ещё он переводит службу времени Windows (W32Time) в запуск «Автоматически», запускает её и делает `w32tm /resync`. Без этого служба стоит, Windows сверяет часы примерно раз в сутки и между сверками отстаёт на 2-4 с (журнал System, 29.11-30.11.2026: шаги +3,8 с, +3,0 с и +2,0 с), а вместе с ней и время сервера. Сверка - с `time.windows.com`, как настроено в Windows. `-Uninstall` службу времени не меняет; вернуть ручной запуск: `Set-Service W32Time -StartupType Manual`.
 
 Проверено 29.11.2026: `Start-ScheduledTask` под S4U (в журнале `session=0 interactive=False`) поднимает дистрибутив, Docker и сервер, health ok через 7 с; затем держит его (`still running uptime=36h healthy=True` 01.12.2026). Проверка перезагрузкой без входа в Windows: перезагрузить ПК, не входить, через 5 минут открыть с телефона по мобильной сети `https://<адрес>:8443/api/v1/health`; после входа - `Get-Content C:\ProgramData\milionchik\host.log -Tail 20` (строки нового запуска с `session=0`).
 
@@ -947,6 +952,19 @@ Get-Content C:\ProgramData\milionchik\host.log -Tail 50
 ERROR [host] docker not ready after 180s attempts=… last state=Отсутствует распределение с указанным именем. Код ошибки: Wsl/Service/WSL_E_DISTRO_NOT_FOUND code=-1 stderr=
 ```
 
+Часы (с версии 3 скрипта задачи): после старта и раз в час строка `clock check` - расхождение Windows с NTP (`windowsMinusNtp`, лучший из 3 запросов к `time.windows.com`, минус - Windows отстаёт), WSL с Windows (`wslMinusWindows`, лучший из 3 замеров, в скобках погрешность), состояние `systemd-timesyncd` в дистрибутиве и службы W32Time. Всё в порядке - `INFO`; `WARN` и причина после `->`, если Windows дальше 2 с от NTP, WSL дальше 1 с от Windows, `systemd-timesyncd` снова работает или W32Time не запущена. Сам скрипт часы не правит. Строки 01.12.2026, до перезапуска `install-task.ps1` (служба времени ещё стоит):
+
+```
+2026-12-01T10:54:22.081+03:00 WARN  [host] clock check windowsMinusNtp=-1839ms (server=time.windows.com from=104.40.149.189:123 rtt=73ms) wslMinusWindows=-92ms (+-80ms) timesyncd=inactive w32time=Stopped/Manual in 1156ms -> W32Time is not running: Windows syncs its clock about once a day only (rerun install-task.ps1 as administrator)
+2026-12-01T10:55:41.589+03:00 WARN  [host] clock check windowsMinusNtp=unknown (server=ntp.nonexistent.invalid error=sample 1 System.Net.Sockets.SocketException(HostNotFound): No such host is known) wslMinusWindows=-60ms (+-62ms) timesyncd=inactive w32time=Stopped/Manual in 11815ms -> NTP server did not answer, Windows clock not checked; …
+```
+
+Проверить часы сейчас, не трогая сервер (код выхода 0 - `INFO`, 1 - `WARN`; строка уходит и в `host.log`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\ProgramData\milionchik\milionchik-host.ps1 -ClockCheckOnly
+```
+
 ### Д.10. Если что-то сломалось
 
 | Что видно | Причина и что делать |
@@ -957,6 +975,11 @@ ERROR [host] docker not ready after 180s attempts=… last state=Отсутст�
 | `compose up failed … output=…` | В строке - вывод compose; обычно не заполнен `.env` (шаг Д.3) или нет собранного образа (задача запускает с `--no-build`): собрать - Д.4 |
 | `health failed after 300s … insideWslCode=0` | Внутри WSL сервер отвечает, но порт не проброшен на Windows: `wsl --terminate milionchik`, задача поднимет дистрибутив заново через минуту |
 | `WARN … power settings … PC may sleep` | Включили сон: «Параметры» → «Система» → «Питание», сон от сети - «Никогда» |
+| `clock check … -> W32Time is not running` | Служба времени Windows стоит: `install-task.ps1` от администратора (Д.6) или `Get-Service W32Time` - должна быть `Running`, `Automatic` |
+| `clock check … -> Windows clock is off NTP by more than 2000ms` | Windows не сверяется: `w32tm /query /status` (источник и время последней сверки), от администратора `w32tm /resync`; вручную - «Параметры» → «Время и язык» → «Дата и время», кнопка синхронизации |
+| `clock check windowsMinusNtp=unknown … NTP server did not answer` | Нет ответа от `time.windows.com` по UDP 123 (нет интернета, DNS, файрвол): `w32tm /stripchart /computer:time.windows.com /dataonly /samples:3` |
+| `clock check … -> systemd-timesyncd is running in the distro again` | Его включили снова (`timedatectl set-ntp true`, переустановка пакета): `wsl -d milionchik -u root --exec timedatectl set-ntp false` |
+| `clock check … -> WSL clock is off Windows by more than 1000ms` | Сначала - не работает ли `systemd-timesyncd` (строка выше). Если нет и держится несколько часов - перезагрузить ПК: заново запустится машина WSL вместе с её `chronyd`. `wsl --shutdown` не выполнять: он гасит и Docker Desktop, и все остальные дистрибутивы |
 | `[backup-copy] … Windows disk is not mounted mount=/mnt/e` | Диска E: нет - дамп остался только в WSL (`deploy/backups/`): подключить диск и `systemctl start milionchik-backup.service` |
 | Админка «выкидывает» после переноса базы | Сессии админки хранятся в базе (`admin_sessions`): после `restore.sh --replace` они из старой базы - войти заново |
 
