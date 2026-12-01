@@ -30,6 +30,19 @@ void main() {
         'data-show="Показать пароль" data-hide="Скрыть пароль">',
       ),
     );
+    expect(
+      page.html,
+      contains(
+        '<div class="otp">\n'
+        '<input id="code" name="code" type="text" required inputmode="numeric" '
+        'pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" '
+        'spellcheck="false">\n'
+        '<div class="otp-cells" aria-hidden="true">'
+        '<span></span><span></span><span></span><span></span><span></span>'
+        '<span></span></div>\n'
+        '</div>\n',
+      ),
+    );
     expect('<script'.allMatches(page.html as String), hasLength(1));
     expect(page.html, contains('<script>$adminLoginScript</script>'));
     expect(page.html, isNot(contains(RegExp(r'\son[a-z]+='))));

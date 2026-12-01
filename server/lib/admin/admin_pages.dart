@@ -110,7 +110,29 @@ const String adminCss =
     '.reveal svg{width:22px;height:22px;fill:none;stroke:currentColor;'
     'stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
     '.reveal[aria-pressed=true] .eye-on,'
-    '.reveal[aria-pressed=false] .eye-off{display:none}';
+    '.reveal[aria-pressed=false] .eye-off{display:none}'
+    '.otp{position:relative;width:294px;max-width:100%;height:52px;'
+    'overflow:hidden;overflow:clip}'
+    '.otp-cells{position:absolute;inset:0;display:flex;gap:6px;'
+    'pointer-events:none}'
+    '.otp-cells span{flex:0 0 44px;border:1px solid var(--border-strong);'
+    'border-radius:12px;background:var(--surface-2)}'
+    '.otp input{position:relative;z-index:1;display:block;width:350px;'
+    'height:52px;min-height:52px;margin:0;'
+    'padding:0 0 0 calc((44px - 1ch) / 2);border:0;border-radius:0;'
+    'background:transparent;color:var(--text);'
+    'font:600 24px/52px ui-monospace,SFMono-Regular,Consolas,monospace;'
+    'letter-spacing:calc(50px - 1ch);caret-color:var(--accent)}'
+    '.otp input:focus{outline:0}'
+    '.otp:not(.live):focus-within .otp-cells span,'
+    '.otp.live:focus-within[data-n="0"] span:nth-child(1),'
+    '.otp.live:focus-within[data-n="1"] span:nth-child(2),'
+    '.otp.live:focus-within[data-n="2"] span:nth-child(3),'
+    '.otp.live:focus-within[data-n="3"] span:nth-child(4),'
+    '.otp.live:focus-within[data-n="4"] span:nth-child(5),'
+    '.otp.live:focus-within[data-n="5"] span:nth-child(6),'
+    '.otp.live:focus-within[data-n="6"] span:nth-child(6)'
+    '{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}';
 
 const String adminPageCss = '$pageCss$adminCss';
 
@@ -119,6 +141,18 @@ final String adminCssHash =
 
 const String adminLoginScript =
     '(()=>{'
+    "const c=document.getElementById('code');"
+    'const box=c&&c.parentElement;'
+    "if(c&&box&&box.classList.contains('otp')){"
+    'const sync=()=>{'
+    "const d=c.value.replace(/[^0-9]/g,'').slice(0,6);"
+    'if(d!==c.value)c.value=d;'
+    'box.dataset.n=String(d.length);'
+    '};'
+    "c.addEventListener('input',sync);"
+    "box.classList.add('live');"
+    'sync();'
+    '}'
     "const f=document.getElementById('password');"
     "const b=document.getElementById('password-toggle');"
     'if(!f||!b||!f.form)return;'
@@ -253,9 +287,13 @@ String renderAdminLogin({String? error}) => renderAdminPage(
       '$_eyeIcons</button>\n'
       '</div>\n'
       '<label for="code">Код из аутентификатора</label>\n'
+      '<div class="otp">\n'
       '<input id="code" name="code" type="text" required inputmode="numeric" '
       'pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" '
       'spellcheck="false">\n'
+      '<div class="otp-cells" aria-hidden="true">'
+      '${'<span></span>' * 6}</div>\n'
+      '</div>\n'
       '<button class="primary" type="submit">Войти</button>\n'
       '</form>\n',
 );
