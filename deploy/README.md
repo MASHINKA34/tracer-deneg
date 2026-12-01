@@ -2,6 +2,8 @@
 
 Инструкция ведёт от покупки VPS до работающего `https://<домен>/api/v1/health`, ежедневных бэкапов и обновлений. На сервере работают три контейнера из `deploy/docker-compose.yml`: `db` (PostgreSQL 18.6), `server` (сервер Милиончика, собирается из `server/Dockerfile`) и `caddy` (HTTPS-сертификат Let's Encrypt и проксирование `/api/*`, `/privacy`, `/consent`, `/delete-account`). Наружу открыты только порты 80 и 443 Caddy, база и сервер доступны только внутри сети Docker.
 
+С 29.11.2026 прод живёт не на VPS, а на ПК с Windows: WSL, Docker Engine, Tailscale Funnel вместо Caddy - раздел «Домашний хост» в конце.
+
 Обозначения:
 
 - `<домен>` - имя сервера, например `api.example.ru` (домен ещё не выбран).
@@ -630,6 +632,8 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 
 Перед раздачей APK проверить с Windows, что `curl.exe -sS https://<домен>/api/v1/health` отвечает `"status":"ok"`.
 
+Для домашнего хоста адрес - `https://<имя-ПК>.<tailnet>.ts.net:8443/api/v1` (раздел «Домашний хост»). Адрес зашит в APK: при смене хоста нужен новый APK, раздавать его - только после переноса данных (Д.11).
+
 ## Версия приложения
 
 Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при каждом запуске и при возврате на экран, если с прошлой проверки прошло больше 6 часов, показывает плашку «Вышла версия …» над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
@@ -711,7 +715,7 @@ curl -fsS https://<домен>/api/v1/app/version
    docker compose logs --no-color server | grep '\[admin\] admin '
    ```
 
-   В логе строка `INFO  [admin] admin ready path=/admin passwordHash=argon2id(m=19456,t=2,p=1) totp=sha1/6digits/30s window=±1 totpSecret=***(32) sessionSecret=***(64) cookie=__Host-admin secure=true session=12h loginLimits=5/15m/ip,20/60m/global sessionsEnded=0`. Если хоть одна переменная пустая - `INFO  [admin] admin disabled: ADMIN_TOTP_SECRET empty → /admin answers 404, sessionsEnded=0` (в строке - какие пустые).
+   В логе строка `INFO  [admin] admin ready path=/admin passwordHash=argon2id(m=19456,t=2,p=1) totp=sha1/6digits/30s window=±1 totpSecret=***(32) sessionSecret=***(64) cookie=__Host-admin secure=true session=7d-idle/30d-max loginLimits=5/15m/ip,20/60m/global sessionsEnded=0`. Если хоть одна переменная пустая - `INFO  [admin] admin disabled: ADMIN_TOTP_SECRET empty → /admin answers 404, sessionsEnded=0` (в строке - какие пустые).
 6. Открыть `https://<домен>/admin` с компьютера или телефона, ввести пароль и код из аутентификатора.
 
 | Переменная | Что это |
@@ -727,9 +731,9 @@ curl -fsS https://<домен>/api/v1/app/version
 
 - Пароль и код проверяются вместе, ответ на любую ошибку один - «Неверный пароль или код». Уже использованный код второй раз не принимается (и после «Выйти», и после перезапуска сервера).
 - 5 неудач с одного IP за 15 минут или 20 неудач со всех IP за час - дальше «Слишком много попыток» (HTTP 429 с `Retry-After`), пока окно не освободится; пароль и код в это время не проверяются. Счётчики в памяти сервера, перезапуск их обнуляет.
-- Сессия - 12 часов с момента входа, cookie `__Host-admin` (HttpOnly, Secure, SameSite=Strict). «Выйти» в шапке завершает эту сессию, «Выйти везде» внизу страницы - все.
+- Сессия - 7 дней с последнего захода и не дольше 30 дней с момента входа: каждый заход в админку продлевает её (в базе и в cookie - не чаще раза в час). Cookie `__Host-admin` (HttpOnly, Secure, SameSite=Strict). «Выйти» в шапке завершает эту сессию, «Выйти везде» внизу страницы - все.
 - Все формы - только POST с токеном сессии и проверкой Origin (браузер на этих страницах присылает `Origin: null` из-за `Referrer-Policy: no-referrer`, тогда принимается `Sec-Fetch-Site: same-origin`). Иначе - 403 «Форма устарела».
-- Страницы не индексируются (`X-Robots-Tag: noindex, nofollow`), не кэшируются (`Cache-Control: no-store`), без скриптов и внешних ресурсов (CSP `default-src 'none'`). Скриншоты и журнал отдаются только со входом; без cookie - переход на страницу входа без содержимого.
+- Страницы не индексируются (`X-Robots-Tag: noindex, nofollow`), не кэшируются (`Cache-Control: no-store`), без внешних ресурсов (CSP `default-src 'none'`) и без скриптов, кроме одного встроенного на странице входа: глазик «Показать пароль» у поля пароля. Он разрешён только у `/admin/login` и только по своему `sha256` (`script-src 'sha256-…'`); без JavaScript глазика нет, вход работает как раньше. Скриншоты и журнал отдаются только со входом; без cookie - переход на страницу входа без содержимого.
 - TOTP зависит от часов: на сервере `timedatectl` должен показывать `System clock synchronized: yes`, на телефоне - время по сети.
 - Время на страницах - в часовом поясе сервера: при +03:00 подпись «МСК», иначе `UTC±чч:мм` (контейнер без переменной `TZ` обычно живёт в UTC - подпись будет `UTC+00:00`; не проверялось).
 
@@ -767,3 +771,210 @@ INFO  [admin] admin action=close id=630d92ec-c62c-498d-a165-a25f43514079 in 3ms 
 ### Разработка без HTTPS
 
 Cookie `__Host-admin` требует HTTPS. Чтобы войти на своём компьютере по `http://127.0.0.1:<PORT>/admin`, в `server/.env` к трём `ADMIN_*` добавить `ADMIN_COOKIE_SECURE=false` при `HOST=127.0.0.1`: cookie называется `admin` и идёт без Secure, Origin `http://` принимается. С `ADMIN_COOKIE_SECURE=false` и другим `HOST` сервер не стартует.
+
+## Домашний хост: ПК с Windows, WSL и Tailscale Funnel
+
+С 29.11.2026 сервер живёт не на VPS, а на ПК с Windows 11 (переезд - Д.11): отдельный дистрибутив WSL, внутри Docker Engine и два контейнера из `deploy/docker-compose.home.yml` (`db` и `server`, без Caddy), HTTPS снаружи даёт Tailscale Funnel. Разделы 1-8 выше (VPS, ufw, DNS, Caddy) здесь не нужны, разделы 12-17 работают так же, только команды compose - с `-f docker-compose.home.yml` (ниже).
+
+Обозначения: `<адрес>` - имя ПК в Tailscale, `<имя-ПК>.<tailnet>.ts.net` (`tailscale status --json`, поле `Self.DNSName` без точки в конце). Блоки `powershell` - на Windows, блоки `bash` - внутри дистрибутива (`wsl -d milionchik`, пользователь root).
+
+### Д.1. Как устроено
+
+| Часть | Где |
+|---|---|
+| Дистрибутив WSL | `milionchik`, Ubuntu 24.04 LTS, диск `D:\WSL\milionchik`, пользователь root, systemd. Не Ubuntu 26.04: там `date` из uutils пишет `%3N` без ведущих нулей, и время в логах `backup.sh`/`restore.sh` врёт |
+| Docker | Docker Engine и compose из `download.docker.com` внутри дистрибутива, логи json-file 10 МБ × 5 (`/etc/docker/daemon.json`). Docker Desktop и его контейнеры не участвуют |
+| Код и настройки | `/opt/milionchik` (git clone), секреты - `/opt/milionchik/deploy/.env` (0600) |
+| Сервер | `127.0.0.1:8095` внутри WSL; WSL сам пробрасывает порт на `127.0.0.1:8095` Windows. Часовой пояс контейнера - `TZ=MSK-3` (время в логах и в `/admin` - московское) |
+| HTTPS | Tailscale Funnel на Windows: `https://<адрес>:8443` → `http://127.0.0.1:8095`. Сертификат выпускает и продлевает Tailscale. Funnel 443 на этом ПК занят другим проектом - его не трогать |
+| Автозапуск | Задача Планировщика `Milionchik host`: при запуске системы, до входа в Windows, без сохранённого пароля (S4U). Запускает `C:\ProgramData\milionchik\milionchik-host.ps1` - тот поднимает дистрибутив, ждёт Docker, делает `compose up`, проверяет health и держит дистрибутив включённым. Журнал - `C:\ProgramData\milionchik\host.log` (5 МБ × 5) |
+| Бэкапы | `milionchik-backup.timer` в 03:30 по Москве → `deploy/home/backup-home.sh`: `backup.sh` в `deploy/backups/` (14 дней) и копия со сверкой sha256 в `E:\Backups\milionchik\daily\` (другой физический диск, тоже 14 дней) |
+| Питание | Сон и гибернация от сети - «никогда», быстрый запуск Windows выключен. `milionchik-host.ps1` проверяет это при каждом старте и пишет `WARN`, если что-то включили |
+
+Почему дистрибутив надо держать: WSL сам останавливает дистрибутив, к которому не подключён ни один процесс Windows (через несколько секунд после последней команды `wsl`), и вместе с ним пропадает проброс `127.0.0.1:8095` - Funnel тогда отвечает `502 Bad Gateway`. Поэтому `milionchik-host.ps1` держит запущенным `wsl -d milionchik --exec /bin/sleep infinity` и, если тот завершился, поднимает всё заново.
+
+Подсети Docker - `10.89.80.0/24` (база и сервер, без выхода наружу) и `10.89.81.0/24` (через неё публикуется порт сервера): не из диапазона 172.16-31, из которого WSL берёт свою сеть (29.11.2026 - `172.30.0.0/20`).
+
+Адрес клиента: запрос от Funnel приходит в контейнер с адреса шлюза сети `edge` (`10.89.81.1`), Tailscale добавляет `X-Forwarded-For` с адресом клиента, `TRUSTED_PROXIES: 10.89.81.0/24` разрешает серверу его взять. В строке доступа `[http] … ip=` - адрес шлюза (как на VPS - адрес прокси), настоящий адрес - в строках лимитов, входа и админки. Проверено 29.11.2026: подставной `X-Forwarded-For: 203.0.113.9` с `127.0.0.1` → в строке лимитов `ip=203.0.113.9`; запрос с этого же ПК через Tailscale → его адрес в tailnet `100.x`; вход в админку снаружи → публичный адрес клиента.
+
+### Д.2. Установка с нуля
+
+Нужны WSL 2 (`wsl --version`), Tailscale на Windows с включённым Funnel в tailnet и копия `.env` (или хотя бы `JWT_SECRET` и `INVITE_CODE_SECRET` прежнего сервера: с ними остаются действительными входы и коды приглашения).
+
+```powershell
+New-Item -ItemType Directory -Force D:\WSL\milionchik
+wsl --install Ubuntu-24.04 --name milionchik --location D:\WSL\milionchik --no-launch --web-download
+wsl -d milionchik -u root --exec bash /mnt/<диск>/<путь к репозиторию>/deploy/home/wsl-setup.sh
+```
+
+`wsl-setup.sh` можно запускать повторно: сделанное пропускается. Он пишет `/etc/wsl.conf` (systemd, root по умолчанию, пути Windows не попадают в `PATH` - иначе `docker` мог бы оказаться `docker.exe` от Docker Desktop), ставит Docker из `download.docker.com`, автообновления Ubuntu (`unattended-upgrades`, только пакеты Ubuntu - Docker сам не обновляется), часовой пояс Europe/Moscow, клонирует код в `/opt/milionchik` и ставит таймер бэкапа. Код выхода 3 и `systemd is not PID 1` - выполнить `wsl --terminate milionchik` и запустить скрипт снова. Последняя строка - `INFO  [wsl-setup] setup finished … in …ms`.
+
+Медленная сеть. WSL в режиме NAT не видит прокси Windows на `127.0.0.1` и ходит в интернет напрямую (при каждом запуске `wsl` пишет `Конфигурация прокси-сервера localhost обнаружена, но не отражена в WSL` - это не ошибка). 29.11.2026 `git clone` с GitHub шёл 50-190 КБ/с: первая попытка оборвалась через 8,5 минуты (`curl 92 HTTP/2 stream … CANCEL`), вторая - `git -c http.version=HTTP/1.1 clone …` - прошла за 18,7 минуты. Образы `postgres:18.6`, `dart:3.13.6`, `busybox:1.38.0-musl` быстрее перенести из Docker Desktop (435 МБ, 12 с и 16 с):
+
+```powershell
+docker save -o $env:TEMP\milionchik-images.tar postgres:18.6 dart:3.13.6 busybox:1.38.0-musl
+wsl -d milionchik -u root --exec docker load -i /mnt/c/Users/<пользователь>/AppData/Local/Temp/milionchik-images.tar
+```
+
+### Д.3. Настройки `.env`
+
+Файл `/opt/milionchik/deploy/.env` - как в разделе 9, с отличиями:
+
+- `DOMAIN=<адрес>` - серверу не нужен, но без него не читается `docker-compose.yml`, а им пользуются `backup.sh` и `restore.sh`.
+- `JWT_SECRET` и `INVITE_CODE_SECRET` - те же, что на прежнем сервере, новые не генерировать.
+- `PRIVACY_TRANSPORT` - назвать Tailscale Funnel: трафик телефона идёт через узлы Tailscale. `PRIVACY_LOGS_RETENTION` - ротация Docker 10 МБ × 5 (nginx нет). `PRIVACY_BACKUP_RETENTION` - 14 дней в WSL и на диске E:. `PRIVACY_STORAGE_LOCATION` - страна и город, где стоит ПК.
+- `ADMIN_COOKIE_SECURE` не задавать: HTTPS даёт Funnel.
+
+Открыть на правку из Windows:
+
+```powershell
+wsl -d milionchik -u root --exec nano /opt/milionchik/deploy/.env
+```
+
+Значения `ADMIN_*` - раздел «Админ-панель» (команда `admin.dart setup` во временном контейнере Dart запускается в дистрибутиве так же, как на VPS).
+
+### Д.4. Запуск и проверка
+
+```bash
+cd /opt/milionchik/deploy
+docker compose -f docker-compose.home.yml up -d --build --wait
+docker compose -f docker-compose.home.yml ps
+curl -fsS http://127.0.0.1:8095/api/v1/health
+```
+
+С Windows:
+
+```powershell
+curl.exe --noproxy '*' -sS http://127.0.0.1:8095/api/v1/health
+```
+
+Ожидается `{"status":"ok","version":"0.1.0","db":"ok"}` с обеих сторон; в логе сервера время с `+03:00` и строки `migration … applied` по одной на миграцию (с нуля - 12, на базе VPS схемы 0006 - шесть: 0007-0012 и `cleaned category icons=N, budget names=N`). Сборка образа и запуск с готовыми базовыми образами - 36 с.
+
+Пока `/privacy` не заполнена, страницу можно прочитать на самом ПК: `http://127.0.0.1:8095/privacy` и `/consent` (этот адрес виден только с этого компьютера).
+
+### Д.5. Tailscale Funnel
+
+```powershell
+tailscale funnel status
+tailscale set --unattended
+tailscale funnel --bg --https=8443 http://127.0.0.1:8095
+tailscale funnel status
+```
+
+`--unattended` нужен, чтобы Tailscale работал до входа в Windows (без него Funnel поднимается только после входа). Во втором `funnel status` должна остаться прежняя запись 443 и появиться `https://<адрес>:8443 (Funnel on)` → `proxy http://127.0.0.1:8095`. Выключить только 8443: `tailscale funnel --https=8443 off`.
+
+Проверка (адрес - `https://<адрес>:8443`): `/api/v1/health` - 200; `/privacy`, `/consent`, `/delete-account`, `/admin/login` - 200. Проверено 29.11.2026 через Tailscale: health - 200 за 20-60 мс (новое соединение), WebSocket `/api/v1/ws` - `101 upgraded to websocket` и `ws connected`, тело 2,9 МБ на `/api/v1/feedback` доходит до сервера целиком (ответ 400 - от самого сервера), больше 3 МБ - `413` тоже от сервера (`[limits] request body too large`): Funnel тело не режет. С телефонов по мобильной сети работает с 29.11.2026 (версия 1.1.0, синхронизация, WebSocket, согласие, обращения).
+
+### Д.6. Автозапуск
+
+Задачу ставит `install-task.ps1` из PowerShell **от имени администратора** (задаче, которая работает до входа в Windows, это нужно); пароль Windows не спрашивается и не хранится:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File <репозиторий>\deploy\home\install-task.ps1
+Start-ScheduledTask -TaskName "Milionchik host"
+Get-Content C:\ProgramData\milionchik\host.log -Tail 20
+```
+
+Скрипт копирует `milionchik-host.ps1` в `C:\ProgramData\milionchik\` (после правки скрипта в репозитории - запустить `install-task.ps1` снова) и регистрирует задачу: при запуске системы с задержкой 1 минута, независимо от входа, перезапуск при сбое раз в минуту, без ограничения времени. Убрать задачу - тот же скрипт с `-Uninstall`.
+
+Проверено 29.11.2026: `Start-ScheduledTask` под S4U (в журнале `session=0 interactive=False`) поднимает дистрибутив, Docker и сервер, health ok через 7 с; затем держит его (`still running uptime=36h healthy=True` 01.12.2026). Проверка перезагрузкой без входа в Windows: перезагрузить ПК, не входить, через 5 минут открыть с телефона по мобильной сети `https://<адрес>:8443/api/v1/health`; после входа - `Get-Content C:\ProgramData\milionchik\host.log -Tail 20` (строки нового запуска с `session=0`).
+
+### Д.7. Бэкапы
+
+```bash
+systemctl list-timers milionchik-backup.timer
+systemctl start milionchik-backup.service
+journalctl -t milionchik-backup --since today
+ls -lh /opt/milionchik/deploy/backups/
+```
+
+```powershell
+Get-ChildItem E:\Backups\milionchik\daily
+```
+
+`Persistent=true`: если в 03:30 ПК был выключен, бэкап сделается при следующем запуске. Проверка бэкапа - раздел 12.4 (`./restore.sh --check …` из `/opt/milionchik/deploy`), восстановление - 12.5: скрипты сами находят контейнер `db` (проект compose тот же - `milionchik`). Ручные дампы в `D:\Backups\milionchik\` (в том числе последний дамп VPS со схемой 0006 - единственная точка отката до миграции 0011) уборка не трогает.
+
+Проверено 29.11.2026 на перенесённой базе:
+
+```
+INFO  [backup] backup finished file=/opt/milionchik/deploy/backups/milionchik-2026-11-29_211626.dump size_bytes=325319 dump_ms=380 deleted_old=0 in 1003ms
+INFO  [backup-copy] dump copied to Windows disk file=/mnt/e/Backups/milionchik/daily/milionchik-2026-11-29_211626.dump size_bytes=325319 sha256=0302e43dc9f5 in 43ms
+INFO  [backup] restore check matches live database tables=7 differ=0
+```
+
+Остановленная база - `ERROR [backup] database container is not running service=db (start it: docker compose up -d db)`, затем `ERROR [backup-copy] backup.sh failed, nothing copied (its ERROR line is above)`; служба завершается с ошибкой, копия не делается.
+
+### Д.8. Обновление
+
+```bash
+cd /opt/milionchik/deploy
+systemctl start milionchik-backup.service
+docker compose -f docker-compose.home.yml logs --no-color server > ~/server-$(date +%F-%H%M).log
+git pull --ff-only
+docker compose -f docker-compose.home.yml up -d --build --wait
+curl -fsS http://127.0.0.1:8095/api/v1/health
+docker image prune -f
+```
+
+Остальное - как в 13.1. Обновления Ubuntu ставятся сами; если `/var/run/reboot-required` есть - `wsl --terminate milionchik` из Windows, задача поднимет дистрибутив заново через минуту (в журнале `wsl hold process exited … restart attempt`). `wsl --shutdown` без нужды не выполнять: он гасит и Docker Desktop, и все остальные дистрибутивы.
+
+### Д.9. Логи
+
+```bash
+cd /opt/milionchik/deploy
+docker compose -f docker-compose.home.yml logs -f --tail 100 server
+journalctl -t milionchik-backup --since today
+```
+
+```powershell
+Get-Content C:\ProgramData\milionchik\host.log -Tail 50
+```
+
+Строки журнала задачи:
+
+```
+2026-11-29T20:05:55.847+03:00 INFO  [host] host keeper started version=1 distro=milionchik port=8095 appDir=/opt/milionchik logFile=C:\ProgramData\milionchik\host.log logLevel=info user=<пользователь> session=0 interactive=False once=False ps=5.1.26100.9818
+2026-11-29T20:05:55.911+03:00 INFO  [host] power settings sleepAcSec=0 hibernateAcSec=0 fastStartup=0 (no sleep on AC, fast startup off)
+2026-11-29T20:05:55.928+03:00 INFO  [host] wsl start distro=milionchik holdPid=43688 (keeps the distro running)
+2026-11-29T20:06:01.235+03:00 INFO  [host] docker ready state=active attempts=1 in 5300ms
+2026-11-29T20:06:02.698+03:00 INFO  [host] compose up done in 1457ms
+2026-11-29T20:06:02.754+03:00 INFO  [host] health ok in 50ms url=http://127.0.0.1:8095/api/v1/health attempts=1 body={"status":"ok","version":"0.1.0","db":"ok"} sinceKeeperStart=6927ms
+```
+
+Типичная ошибка (дистрибутива нет):
+
+```
+ERROR [host] docker not ready after 180s attempts=… last state=Отсутствует распределение с указанным именем. Код ошибки: Wsl/Service/WSL_E_DISTRO_NOT_FOUND code=-1 stderr=
+```
+
+### Д.10. Если что-то сломалось
+
+| Что видно | Причина и что делать |
+|---|---|
+| Funnel отвечает `502 Bad Gateway` | Дистрибутив остановлен или сервер не слушает `8095`: `Get-ScheduledTask -TaskName "Milionchik host"` (должно быть `Running`), `Get-Content C:\ProgramData\milionchik\host.log -Tail 20`; запустить - `Start-ScheduledTask -TaskName "Milionchik host"` |
+| После перезагрузки нет ответа, в `host.log` нет новых строк | Задача не стартовала: `Get-ScheduledTaskInfo -TaskName "Milionchik host"` (`LastTaskResult`); Tailscale без `--unattended` до входа не подключён - `tailscale debug prefs` должен содержать `"ForceDaemon": true` |
+| `host.log`: `docker not ready after 180s` | Docker в дистрибутиве не стартовал: `wsl -d milionchik -u root --exec systemctl status docker`, `wsl -d milionchik -u root --exec journalctl -u docker -n 50` |
+| `compose up failed … output=…` | В строке - вывод compose; обычно не заполнен `.env` (шаг Д.3) или нет собранного образа (задача запускает с `--no-build`): собрать - Д.4 |
+| `health failed after 300s … insideWslCode=0` | Внутри WSL сервер отвечает, но порт не проброшен на Windows: `wsl --terminate milionchik`, задача поднимет дистрибутив заново через минуту |
+| `WARN … power settings … PC may sleep` | Включили сон: «Параметры» → «Система» → «Питание», сон от сети - «Никогда» |
+| `[backup-copy] … Windows disk is not mounted mount=/mnt/e` | Диска E: нет - дамп остался только в WSL (`deploy/backups/`): подключить диск и `systemctl start milionchik-backup.service` |
+| Админка «выкидывает» после переноса базы | Сессии админки хранятся в базе (`admin_sessions`): после `restore.sh --replace` они из старой базы - войти заново |
+
+После обновления самого `milionchik-host.ps1` в репозитории - запустить `install-task.ps1` снова (копирует скрипт в `C:\ProgramData\milionchik\`), затем `Stop-ScheduledTask` и `Start-ScheduledTask` - или просто перезагрузить ПК.
+
+### Д.11. Переезд с VPS (как делали 29.11.2026)
+
+1. На новом хосте всё поднято и проверено на пустой базе (Д.2-Д.6), заполнен `.env`, собран APK с новым адресом - раздавать его до переезда нельзя: новый сервер не знает старых сессий, приложение выйдет из аккаунта и сотрёт неотправленные траты.
+2. Репетиция: последний дамп VPS → `restore.sh --replace` на новом хосте → старт (миграции) → сверка строк по всем таблицам → база очищается (`docker compose -f docker-compose.home.yml down -v`, затем `up -d --wait`).
+3. На VPS: `docker compose -f docker-compose.yml -f /opt/milionchik-local/compose.nginx.yml stop server` (база работает), финальный дамп - `systemctl start milionchik-backup.service`, счёт строк по всем таблицам.
+4. Дамп - на ПК (`scp`), сверка sha256; в WSL: `docker compose -f docker-compose.home.yml stop server`, `./restore.sh --replace backups/<файл> milionchik`, счёт строк по всем таблицам до старта (должен совпасть с VPS), старт.
+
+```
+INFO  [backup] restored rows db=restore_tmp_… users=8 budgets=5 budget_members=7 categories=51 expenses=147 recurring_rules=0 schema_migrations=6 in 203ms
+INFO  [db] migrations: 6 to apply (0007_category_author.sql,…,0012_user_consents.sql)
+INFO  [db] cleaned category icons=1, budget names=1
+INFO  [db] migrations: applied 6 in 180ms, schema version 12
+```
+
+5. Счётчик строк, отличающийся после старта сервера, - не обязательно потеря: при старте сразу идёт ежедневная уборка (на репетиции `client_errors` 10 → 7: `client errors cleanup deleted=3 … retention=30d`). Сверять нужно счёт сразу после `restore.sh`, до старта.
+6. Телефоны: приложение старой версии копит траты на телефоне; после установки нового APK поверх (данные и вход сохраняются - те же `JWT_SECRET` и таблица `sessions`) они уходят на новый сервер, один раз показывается экран согласия.
