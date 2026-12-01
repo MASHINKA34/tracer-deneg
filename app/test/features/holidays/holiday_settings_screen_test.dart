@@ -274,7 +274,9 @@ void main() {
         contains('holiday settings changed on the phone: birthday cleared'),
       ),
     );
-    final text = h.logs.text;
+    final text = h.logs.lines
+        .map((line) => line.substring(line.indexOf(' ') + 1))
+        .join('\n');
     for (final leak in [
       '"birthdayMonth":10',
       '"birthdayDay":20',

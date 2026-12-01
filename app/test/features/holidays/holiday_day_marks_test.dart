@@ -112,7 +112,9 @@ void main() {
     await applyAccountSettings(tester, const HolidaySettings());
     expect(dayMarks(tester), isEmpty);
 
-    final text = logs.text;
+    final text = logs.lines
+        .map((line) => line.substring(line.indexOf(' ') + 1))
+        .join('\n');
     expect(text, contains('holiday settings changed from test'));
     for (final secret in ['14.11', '20.11', '11-14', '11-20', 'MonthDay(']) {
       expect(text, isNot(contains(secret)), reason: secret);

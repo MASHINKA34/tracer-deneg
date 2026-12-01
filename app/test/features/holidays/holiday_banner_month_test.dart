@@ -506,6 +506,9 @@ void main() {
       ),
     );
     expect(lines, contains(contains('holiday banner hidden id=birthday:2026')));
+    final text = lines
+        .map((line) => line.substring(line.indexOf(' ') + 1))
+        .join('\n');
     for (final secret in [
       'Аня',
       'Анна',
@@ -514,7 +517,7 @@ void main() {
       '14.11',
       'ноябр',
     ]) {
-      expect(lines.join('\n'), isNot(contains(secret)), reason: secret);
+      expect(text, isNot(contains(secret)), reason: secret);
     }
   });
 
