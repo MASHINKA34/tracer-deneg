@@ -195,11 +195,9 @@ void main() {
 
         final response = await pushAs(api, boris, [
           SyncChange.upsert(
-            taxi(
-              id: id,
-              updatedBy: boris.id,
-              authorId: boris.id,
-            ).copyWith(updatedAt: DateTime.now()),
+            taxi(id: id, updatedBy: boris.id, authorId: boris.id).copyWith(
+              updatedAt: DateTime.now().add(const Duration(minutes: 1)),
+            ),
           ),
         ]);
 
