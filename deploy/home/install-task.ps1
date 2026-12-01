@@ -62,7 +62,7 @@ function Enable-TimeService {
   }
   $resync = Invoke-W32tm @('/resync')
   if ($resync.Code -eq 0) {
-    Write-InstallLog 'info' "w32tm /resync done in $($resync.Ms)ms output=$($resync.Out)"
+    Write-InstallLog 'info' "w32tm /resync exit code 0 in $($resync.Ms)ms output=$($resync.Out) (code 0 also when the sync is not done yet; the clock check at the end shows the real result)"
   } else {
     Write-InstallLog 'warn' "w32tm /resync failed code=$($resync.Code) in $($resync.Ms)ms output=$($resync.Out) (the service retries by itself; check later: w32tm /query /status)"
   }
@@ -70,6 +70,25 @@ function Enable-TimeService {
   Write-InstallLog 'info' "w32tm /query /status code=$($status.Code) output=$($status.Out)"
   $service.Refresh()
   Write-InstallLog 'info' "windows time service ready before=$before after=$($service.Status)/$($service.StartType)"
+}
+
+function Test-ClockAfterInstall([string]$Keeper, [int]$Attempts = 3, [int]$PauseSec = 10) {
+  $code = $null
+  for ($n = 1; $n -le $Attempts; $n++) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Keeper -ClockCheckOnly | Out-Host
+    $code = $LASTEXITCODE
+    if ($code -eq 0) {
+      Write-InstallLog 'info' "clock check after install ok attempt=$n/$Attempts in $($sw.ElapsedMilliseconds)ms (its clock check line is above and in host.log)"
+      return $true
+    }
+    if ($n -lt $Attempts) {
+      Write-InstallLog 'info' "clock check after install not ok yet attempt=$n/$Attempts code=$code in $($sw.ElapsedMilliseconds)ms -> retry in ${PauseSec}s (the time service may have just stepped the Windows clock, WSL follows within seconds)"
+      Start-Sleep -Seconds $PauseSec
+    }
+  }
+  Write-InstallLog 'warn' "clock check after install still not ok after $Attempts attempts code=$code (the reason is after -> in the WARN clock check line above; what to do: deploy/README.md, home host troubleshooting table D.10)"
+  return $false
 }
 
 try {
@@ -127,6 +146,7 @@ try {
     $timeOk = $false
     Write-InstallLog 'error' "windows time service setup failed error=$(Format-Error $_) (the task is installed and the server works; only the clock stays less precise: Windows syncs about once a day)"
   }
+  Test-ClockAfterInstall $target | Out-Null
   Write-InstallLog 'info' "start it now without reboot: Start-ScheduledTask -TaskName `"$TaskName`"; log: Get-Content $InstallDir\host.log -Tail 20"
   if ($timeOk) { exit 0 } else { exit 1 }
 } catch {
