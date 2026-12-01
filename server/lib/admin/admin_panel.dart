@@ -90,8 +90,9 @@ class AdminPanel {
         final ip = clientIp(request, trustedProxies);
         final path = request.requestedUri.path;
         final raw = cookieValue(request, settings.cookieName);
-        final session = await _sessionOf(raw, ip, path);
-        if (session == null) return _toLogin(raw, status: 302);
+        final found = await _sessionOf(raw, ip, path);
+        if (found == null) return _toLogin(raw, status: 302);
+        final (session, cookie) = await _extended(found, path, ip);
         final response = await handler(request, session, ip);
         if (logPage) {
           _log.info(
@@ -99,7 +100,7 @@ class AdminPanel {
             'in ${sw.elapsedMilliseconds}ms',
           );
         }
-        return response;
+        return _withCookie(response, cookie);
       });
 
   Handler action(AdminActionHandler handler) => _public((request) async {
@@ -136,8 +137,59 @@ class AdminPanel {
       );
       return _staleForm(session);
     }
-    return handler(request, session, form.fields, ip);
+    final (extended, cookie) = await _extended(session, path, ip);
+    return _withCookie(
+      await handler(request, extended, form.fields, ip),
+      cookie,
+    );
   });
+
+  Future<(AdminSession, String?)> _extended(
+    AdminSession session,
+    String path,
+    String ip,
+  ) async {
+    final target = auth.sessions.target(session, now());
+    if (!target.worthWriting) {
+      _log.fine(
+        'admin session not extended session=${session.shortId} '
+        'gain=${target.gain.inMinutes}m < ${adminSessionExtendStep.inMinutes}m '
+        'expiresAt=${formatLogTime(session.expiresAt)} '
+        'capped=${target.capped} path=$path',
+      );
+      return (session, null);
+    }
+    final extended = await auth.sessions.extend(session, target.expiresAt);
+    if (extended == null) {
+      _log.fine(
+        'admin session not extended session=${session.shortId}: revoked or '
+        'already extended by a parallel request path=$path ip=$ip',
+      );
+      return (session, null);
+    }
+    _log.fine(
+      'admin session extended session=${session.shortId} '
+      'expiresAt=${formatLogTime(extended.expiresAt)} '
+      'maxAge=${target.maxAge.inSeconds}s capped=${target.capped} '
+      'path=$path ip=$ip',
+    );
+    return (
+      extended,
+      sessionCookie(settings, extended.rawId, maxAge: target.maxAge),
+    );
+  }
+
+  Response _withCookie(Response response, String? cookie) {
+    if (cookie == null) return response;
+    if (response.headers.containsKey('set-cookie')) {
+      _log.fine(
+        'admin session cookie refresh skipped: the response sets its own '
+        'cookie status=${response.statusCode}',
+      );
+      return response;
+    }
+    return response.change(headers: {'set-cookie': cookie});
+  }
 
   Future<AdminSession?> _sessionOf(String? raw, String ip, String path) async {
     if (raw == null || raw.isEmpty) {
@@ -378,7 +430,7 @@ Future<void> prepareAdmin(
     'window=±$totpWindowSteps totpSecret=${maskToken(settings.totpSecret)} '
     'sessionSecret=${maskToken(settings.sessionSecret)} '
     'cookie=${settings.cookieName} secure=${settings.cookieSecure} '
-    'session=${adminSessionTtl.inHours}h '
+    'session=${adminSessionIdle.inDays}d-idle/${adminSessionMaxAge.inDays}d-max '
     'loginLimits=$adminLoginIpFailureLimit/${adminLoginIpWindow.inMinutes}m'
     '/ip,$adminLoginGlobalFailureLimit/${adminLoginGlobalWindow.inMinutes}m'
     '/global sessionsEnded=$endedText',

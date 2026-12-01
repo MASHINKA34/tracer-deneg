@@ -81,7 +81,7 @@ void main() {
     expect(
       cookie,
       matches(
-        r'^__Host-admin=[A-Za-z0-9_-]{43}; Max-Age=43200; Path=/; Secure; '
+        r'^__Host-admin=[A-Za-z0-9_-]{43}; Max-Age=604800; Path=/; Secure; '
         r'HttpOnly; SameSite=Strict$',
       ),
     );

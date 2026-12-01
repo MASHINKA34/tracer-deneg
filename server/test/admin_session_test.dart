@@ -189,14 +189,135 @@ void main() {
     ]);
   });
 
-  test('сессия живёт 12 часов с момента входа', () async {
+  Future<List<DateTime>> liveExpiries() async => [
+    for (final row in await admin.db.execute(
+      'SELECT expires_at FROM admin_sessions WHERE revoked_at IS NULL',
+    ))
+      (row.first! as DateTime).toUtc(),
+  ];
+
+  String cookieWithMaxAge(int seconds) =>
+      '^__Host-admin=[A-Za-z0-9_-]{43}; Max-Age=$seconds; Path=/; Secure; '
+      'HttpOnly; SameSite=Strict\$';
+
+  test('вход живёт 7 дней без заходов: заход продлевает, после 7 дней '
+      'простоя - на вход', () async {
     final client = admin.client();
-    expect((await client.login()).status, 303);
-    admin.clock.advance(adminSessionTtl - const Duration(seconds: 1));
-    expect((await client.get('/admin')).status, 200);
-    admin.clock.advance(const Duration(seconds: 1));
+    final login = await client.login();
+    expect(login.status, 303);
+    expect(login.headers['set-cookie'], matches(cookieWithMaxAge(604800)));
+    final start = admin.clock.now();
+    expect(await liveExpiries(), [start.add(const Duration(days: 7))]);
+
+    admin.clock.advance(adminSessionIdle - const Duration(seconds: 1));
+    final nearEnd = await client.get('/admin');
+    expect(nearEnd.status, 200, reason: '$nearEnd');
+    expect(nearEnd.headers['set-cookie'], matches(cookieWithMaxAge(604800)));
+    expect(await liveExpiries(), [
+      admin.clock.now().add(const Duration(days: 7)),
+    ]);
+
+    admin.clock.advance(adminSessionIdle);
     expectToLogin(await client.get('/admin'));
   });
+
+  test('продление пишется в базу не чаще раза в час, cookie обновляется '
+      'вместе с ним', () async {
+    final client = await admin.signedIn();
+    final first = await liveExpiries();
+    logs.clear();
+
+    admin.clock.advance(const Duration(minutes: 30));
+    final soon = await client.get('/admin');
+    expect(soon.status, 200);
+    expect(soon.headers['set-cookie'], isNull);
+    expect(await liveExpiries(), first);
+    expect(
+      logs.text,
+      contains(
+        RegExp(r'admin session not extended session=[0-9a-f]{12} gain='),
+      ),
+    );
+    expect(logs.text, isNot(contains('extend admin session')));
+
+    admin.clock.advance(const Duration(minutes: 31));
+    final later = await client.get('/admin/errors');
+    expect(later.status, 200);
+    expect(later.headers['set-cookie'], matches(cookieWithMaxAge(604800)));
+    expect(await liveExpiries(), [
+      admin.clock.now().add(const Duration(days: 7)),
+    ]);
+    expect(
+      logs.text,
+      contains(
+        RegExp(
+          r'DEBUG \[admin\] admin session extended session=[0-9a-f]{12} '
+          r'expiresAt=\S+ maxAge=604800s capped=false path=/admin/errors '
+          r'ip=198\.51\.100\.1',
+        ),
+      ),
+    );
+  });
+
+  test('действие (POST) тоже продлевает вход', () async {
+    final client = await admin.signedIn();
+    admin.clock.advance(const Duration(hours: 2));
+    final page = await client.post(
+      '/admin/feedback/0f8fad5b-d9cb-469f-a165-70867728950e/close',
+    );
+    expect(page.status, 404, reason: '$page');
+    expect(page.headers['set-cookie'], matches(cookieWithMaxAge(604800)));
+    expect(await liveExpiries(), [
+      admin.clock.now().add(const Duration(days: 7)),
+    ]);
+  });
+
+  test(
+    'при постоянной работе вход всё равно заканчивается через 30 дней',
+    () async {
+      final client = admin.client();
+      expect((await client.login()).status, 303);
+      final start = admin.clock.now();
+      for (final day in [6, 12, 18]) {
+        admin.clock.current = start.add(Duration(days: day));
+        final page = await client.get('/admin');
+        expect(page.status, 200, reason: 'day $day');
+        expect(page.headers['set-cookie'], matches(cookieWithMaxAge(604800)));
+      }
+      logs.clear();
+      admin.clock.current = start.add(const Duration(days: 24));
+      final capped = await client.get('/admin');
+      expect(capped.status, 200);
+      expect(capped.headers['set-cookie'], matches(cookieWithMaxAge(518400)));
+      expect(await liveExpiries(), [start.add(adminSessionMaxAge)]);
+      expect(logs.text, contains('maxAge=518400s capped=true path=/admin'));
+
+      admin.clock.current = start.add(
+        adminSessionMaxAge - const Duration(seconds: 1),
+      );
+      final last = await client.get('/admin');
+      expect(last.status, 200);
+      expect(last.headers['set-cookie'], isNull);
+      admin.clock.current = start.add(adminSessionMaxAge);
+      expectToLogin(await client.get('/admin'));
+    },
+  );
+
+  test(
+    '«Выйти» после долгой паузы стирает cookie, а не продлевает её',
+    () async {
+      final client = await admin.signedIn();
+      admin.clock.advance(const Duration(hours: 3));
+      final out = await client.post('/admin/logout');
+      expect(out.status, 303, reason: '$out');
+      expect(
+        out.headers['set-cookie'],
+        '__Host-admin=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+      );
+      expect(await liveExpiries(), isEmpty);
+      expect(logs.text, contains('admin session cookie refresh skipped'));
+    },
+  );
 
   test('смена ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET или '
       'ADMIN_SESSION_SECRET гасит прежние сессии', () async {
@@ -335,7 +456,7 @@ void main() {
     expect(
       page.headers['set-cookie'],
       matches(
-        r'^admin=[A-Za-z0-9_-]{43}; Max-Age=43200; Path=/; HttpOnly; '
+        r'^admin=[A-Za-z0-9_-]{43}; Max-Age=604800; Path=/; HttpOnly; '
         r'SameSite=Strict$',
       ),
     );

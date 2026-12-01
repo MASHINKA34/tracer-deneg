@@ -98,9 +98,13 @@ String? cookieValue(Request request, String name) {
   return null;
 }
 
-String sessionCookie(AdminSettings settings, String rawId) => [
+String sessionCookie(
+  AdminSettings settings,
+  String rawId, {
+  Duration maxAge = adminSessionIdle,
+}) => [
   '${settings.cookieName}=$rawId',
-  'Max-Age=${adminSessionTtl.inSeconds}',
+  'Max-Age=${maxAge.inSeconds}',
   'Path=/',
   if (settings.cookieSecure) 'Secure',
   'HttpOnly',

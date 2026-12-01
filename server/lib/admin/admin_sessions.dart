@@ -9,7 +9,9 @@ import 'package:shared/shared.dart';
 import '../db/database.dart';
 import 'admin_settings.dart';
 
-const Duration adminSessionTtl = Duration(hours: 12);
+const Duration adminSessionIdle = Duration(days: 7);
+const Duration adminSessionMaxAge = Duration(days: 30);
+const Duration adminSessionExtendStep = Duration(hours: 1);
 const Duration adminEndedSessionKeep = Duration(days: 1);
 const int adminSessionIdBytes = 32;
 
@@ -44,6 +46,22 @@ final class AdminSessionKeys {
         nonce: const [],
       )
       .bytes;
+}
+
+final class AdminSessionTarget {
+  const AdminSessionTarget(
+    this.expiresAt, {
+    required this.maxAge,
+    required this.gain,
+    required this.capped,
+  });
+
+  final DateTime expiresAt;
+  final Duration maxAge;
+  final Duration gain;
+  final bool capped;
+
+  bool get worthWriting => gain >= adminSessionExtendStep;
 }
 
 String newAdminSessionId(Random random) => base64Url
@@ -84,7 +102,7 @@ class AdminSessionStore {
     required int totpStep,
   }) async {
     final createdAt = normalizeInstant(now);
-    final expiresAt = createdAt.add(adminSessionTtl);
+    final expiresAt = createdAt.add(adminSessionIdle);
     final idHash = keys.idHash(rawId);
     await db.execute(
       'INSERT INTO admin_sessions (id_hash, config_tag, created_at, '
@@ -124,6 +142,42 @@ class AdminSessionStore {
       createdAt: (row[0]! as DateTime).toUtc(),
       expiresAt: (row[1]! as DateTime).toUtc(),
       csrf: keys.csrfToken(rawId),
+    );
+  }
+
+  AdminSessionTarget target(AdminSession session, DateTime now) {
+    final at = normalizeInstant(now);
+    final idle = at.add(adminSessionIdle);
+    final cap = session.createdAt.add(adminSessionMaxAge);
+    final capped = !idle.isBefore(cap);
+    final expiresAt = capped ? cap : idle;
+    return AdminSessionTarget(
+      expiresAt,
+      maxAge: expiresAt.difference(at),
+      gain: expiresAt.difference(session.expiresAt),
+      capped: capped,
+    );
+  }
+
+  Future<AdminSession?> extend(AdminSession session, DateTime expiresAt) async {
+    final rows = await db.execute(
+      r'UPDATE admin_sessions SET expires_at = $2::timestamptz '
+      r'WHERE id_hash = $1 AND revoked_at IS NULL '
+      r'AND expires_at < $2::timestamptz RETURNING expires_at',
+      parameters: [session.idHash, expiresAt],
+      what: 'extend admin session',
+      logParams: {
+        'session': session.shortId,
+        'expiresAt': encodeInstant(expiresAt),
+      },
+    );
+    if (rows.isEmpty) return null;
+    return AdminSession(
+      rawId: session.rawId,
+      idHash: session.idHash,
+      createdAt: session.createdAt,
+      expiresAt: (rows.single.first! as DateTime).toUtc(),
+      csrf: session.csrf,
     );
   }
 

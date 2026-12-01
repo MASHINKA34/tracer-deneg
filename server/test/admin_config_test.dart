@@ -195,7 +195,7 @@ void main() {
           'INFO  [admin] admin ready path=/admin '
           'passwordHash=argon2id(m=64,t=1,p=1) totp=sha1/6digits/30s '
           'window=±1 totpSecret=***(32) sessionSecret=***(43) '
-          'cookie=__Host-admin secure=true session=12h '
+          'cookie=__Host-admin secure=true session=7d-idle/30d-max '
           'loginLimits=5/15m/ip,20/60m/global sessionsEnded=1',
         ),
       );
