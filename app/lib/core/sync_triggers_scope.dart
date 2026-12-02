@@ -24,6 +24,9 @@ bool inForeground(AppLifecycleState? state) => switch (state) {
   AppLifecycleState.detached => false,
 };
 
+String? offScreenState(AppLifecycleState? state) =>
+    inForeground(state) ? null : state?.name;
+
 class SyncTriggersScope extends ConsumerStatefulWidget {
   const SyncTriggersScope({super.key, required this.child});
 
@@ -85,7 +88,11 @@ class _SyncTriggersScopeState extends ConsumerState<SyncTriggersScope> {
       _triggers.updateRequiredChanged(required: true, why: why);
       _socket.updateRequiredChanged(required: true, why: why);
     }
-    _background?.start(signedIn: signedIn, foreground: foreground);
+    _background?.start(
+      signedIn: signedIn,
+      foreground: foreground,
+      offScreen: () => offScreenState(WidgetsBinding.instance.lifecycleState),
+    );
     _triggers.start(signedIn: signedIn, foreground: foreground);
     _socket.start(signedIn: signedIn, foreground: foreground);
     unawaited(_watchNetwork());

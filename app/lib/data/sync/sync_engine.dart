@@ -53,7 +53,9 @@ typedef BudgetRemovedListener = void Function(
 
 typedef AfterPull = Future<void> Function(PullResult pull);
 
-typedef SyncRunGate = Future<void> Function(String what);
+typedef SyncRunGate = Future<void Function()> Function(String what);
+
+void _noRelease() {}
 
 Timer _realTimer(Duration delay, void Function() callback) =>
     Timer(delay, callback);
@@ -388,7 +390,7 @@ class SyncEngine implements SyncService {
       'until the engine is idle',
     );
     await _tail;
-    await _passGate('hold by $why');
+    (await _passGate('hold by $why'))();
     _setState(_state.copyWith(retryAt: null));
     _log.info(
       'sync held by $why: engine idle after ${sw.elapsedMilliseconds}ms, '
@@ -444,23 +446,24 @@ class SyncEngine implements SyncService {
 
   Future<T> _exclusive<T>(String what, Future<T> Function() body) {
     final run = _tail.then((_) async {
-      await _passGate(what);
+      final release = await _passGate(what);
       _running = what;
       try {
         return await body();
       } finally {
         _running = null;
+        release();
       }
     });
     _tail = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return run;
   }
 
-  Future<void> _passGate(String what) async {
+  Future<void Function()> _passGate(String what) async {
     final gate = _beforeRun;
-    if (gate == null) return;
+    if (gate == null) return _noRelease;
     try {
-      await gate(what);
+      return await gate(what);
     } catch (e, st) {
       _log.warning(
         'sync $what: background job check failed → running without '
@@ -468,6 +471,7 @@ class SyncEngine implements SyncService {
         e,
         st,
       );
+      return _noRelease;
     }
   }
 

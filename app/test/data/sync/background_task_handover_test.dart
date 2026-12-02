@@ -46,8 +46,9 @@ final class _Rig {
       );
 
   AppIsolateHost host(
-    Future<BackgroundJobResult> Function(String task, String reason) job,
-  ) => AppIsolateHost(name: appName)..start(job);
+    Future<BackgroundJobResult> Function(String task, String reason) job, {
+    String? Function()? offScreen,
+  }) => AppIsolateHost(name: appName)..start(job, offScreen: offScreen);
 }
 
 void main() {
@@ -56,14 +57,22 @@ void main() {
   setUp(() => logs = LogCapture());
   tearDown(() => logs.dispose());
 
-  test('приложение открыто в процессе: задача передана ему, своей копии '
-      'движка фон не запускает, замок задачи отпущен до работы', () async {
+  test('приложение открыто в процессе и на экране: задача передана ему, '
+      'своей копии движка фон не запускает, замок задачи отпущен до '
+      'работы', () async {
     final rig = _Rig();
-    final host = rig.host((task, reason) async {
-      rig.appRuns.add('$task: $reason');
-      rig.holderDuringApp.add(await rig.jobLock.holder());
-      return _result(task, BackgroundJobOutcome.success);
-    });
+    final screenChecks = <String?>[];
+    final host = rig.host(
+      (task, reason) async {
+        rig.appRuns.add('$task: $reason');
+        rig.holderDuringApp.add(await rig.jobLock.holder());
+        return _result(task, BackgroundJobOutcome.success);
+      },
+      offScreen: () {
+        screenChecks.add(null);
+        return null;
+      },
+    );
 
     final outcome = await rig.runner().run(
       pendingSyncTask,
@@ -77,6 +86,7 @@ void main() {
     ]);
     expect(rig.holderDuringApp, [null]);
     expect(rig.standaloneRuns, isEmpty);
+    expect(screenChecks, [null]);
     expect(await rig.jobLock.holder(), isNull);
     expect(
       logs.linesOf('bg', Level.INFO),

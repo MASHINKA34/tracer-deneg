@@ -132,22 +132,53 @@ final class WorkmanagerTaskScheduler implements BackgroundTaskScheduler {
       Workmanager().cancelByUniqueName(uniqueName);
 }
 
-Future<void> Function(String what) backgroundJobGate(
+void _announceDatabase(AppDatabase db) => db.notifyUpdates({
+  for (final table in db.allTables)
+    TableUpdate(table.actualTableName, kind: UpdateKind.update),
+});
+
+Future<void Function()> Function(String what) backgroundJobGate(
   IsolateLock lock,
   AppDatabase Function() database,
 ) => (what) async {
   final lease = await lock.acquire('app sync engine ($what)');
+  final other = lease.waitedFor;
+  if (other != null) {
+    try {
+      _announceDatabase(database());
+    } catch (e) {
+      lease.release();
+      rethrow;
+    }
+    _log.info(
+      'sync $what waited ${lease.waited.inMilliseconds}ms for $other → '
+      'its database changes announced to the open screens',
+    );
+  }
+  return lease.release;
+};
+
+Future<void> Function(String task) backgroundJobDeclined(
+  IsolateLock lock,
+  AppDatabase Function() database,
+) => (task) async {
+  final lease = await lock.acquire(
+    'app (background task $task declined off screen)',
+  );
   lease.release();
   final other = lease.waitedFor;
-  if (other == null) return;
-  final db = database();
-  db.notifyUpdates({
-    for (final table in db.allTables)
-      TableUpdate(table.actualTableName, kind: UpdateKind.update),
-  });
+  if (other == null) {
+    _log.fine(
+      'background task $task declined off screen: the job lock was already '
+      'free → nothing to announce',
+    );
+    return;
+  }
+  _announceDatabase(database());
   _log.info(
-    'sync $what waited ${lease.waited.inMilliseconds}ms for $other → '
-    'its database changes announced to the open screens',
+    'background task $task declined off screen: the app waited '
+    '${lease.waited.inMilliseconds}ms for $other → its database changes '
+    'announced to the open screens',
   );
 };
 
@@ -158,15 +189,20 @@ class BackgroundSync {
     required this._job,
     this._host,
     this._androidSdk,
+    this._afterDeclined,
   });
 
   factory BackgroundSync.forApp(Ref ref) {
+    final jobLock = ref.read(isolateCoordinationProvider)?.backgroundJob;
     final sync = BackgroundSync(
       scheduler: const WorkmanagerTaskScheduler(),
       queueSize: () => ref.read(outboxQueueProvider).count(),
       job: () => BackgroundJob.from(ref.read),
       host: AppIsolateHost(),
       androidSdk: DeviceInfo.read().sdkInt,
+      afterDeclined: jobLock == null
+          ? null
+          : backgroundJobDeclined(jobLock, () => ref.read(appDatabaseProvider)),
     );
     ref.onDispose(() => sync.stop('app scope disposed'));
     return sync;
@@ -177,6 +213,7 @@ class BackgroundSync {
   final BackgroundJob Function() _job;
   final AppIsolateHost? _host;
   final int? _androidSdk;
+  final Future<void> Function(String task)? _afterDeclined;
 
   Future<void> _tail = Future<void>.value();
   bool _started = false;
@@ -187,12 +224,16 @@ class BackgroundSync {
 
   Future<void> get idle => _tail;
 
-  void start({required bool signedIn, required bool foreground}) {
+  void start({
+    required bool signedIn,
+    required bool foreground,
+    OffScreenState? offScreen,
+  }) {
     if (_started) return;
     _started = true;
     _signedIn = signedIn;
     _foreground = foreground;
-    _host?.start(_runHandedOver);
+    _host?.start(_runHandedOver, offScreen: offScreen, onDeclined: _declined);
     _log.info(
       'background sync on: periodic task every '
       '${backgroundEvery(backgroundSyncFrequency)} with network and battery '
@@ -249,6 +290,30 @@ class BackgroundSync {
   void outboxWritten() {
     if (!_started || _foreground) return;
     _scheduleIfPending('change queued while the app is in background');
+  }
+
+  void _declined(String task) {
+    final wait = _afterDeclined;
+    if (wait == null) return;
+    unawaited(_waitDeclined(task, wait));
+  }
+
+  Future<void> _waitDeclined(
+    String task,
+    Future<void> Function(String task) wait,
+  ) async {
+    try {
+      await wait(task);
+    } catch (e, st) {
+      final error = redactDbError(e);
+      _log.warning(
+        'background task $task declined off screen: waiting for it in the '
+        'app failed: ${describeError(error)} → the next app sync rereads the '
+        'data',
+        error,
+        st,
+      );
+    }
   }
 
   Future<BackgroundJobResult> _runHandedOver(String task, String reason) =>

@@ -18,11 +18,16 @@ const String _jobMessage = 'job';
 const String _acceptedMessage = 'accepted';
 const String _doneMessage = 'done';
 const String _failedMessage = 'failed';
+const String _declinedMessage = 'declined';
 
 typedef DelegatedJob = Future<BackgroundJobResult> Function(
   String task,
   String reason,
 );
+
+typedef OffScreenState = String? Function();
+
+typedef DeclinedJob = void Function(String task);
 
 final class AppIsolateHost {
   AppIsolateHost({this.name = appIsolatePortName});
@@ -30,11 +35,20 @@ final class AppIsolateHost {
   final String name;
   ReceivePort? _port;
   int _jobs = 0;
+  int _declined = 0;
+  OffScreenState? _offScreen;
+  DeclinedJob? _onDeclined;
 
   bool get registered => _port != null;
 
-  void start(DelegatedJob onJob) {
+  void start(
+    DelegatedJob onJob, {
+    OffScreenState? offScreen,
+    DeclinedJob? onDeclined,
+  }) {
     if (_port != null) return;
+    _offScreen = offScreen;
+    _onDeclined = onDeclined;
     final port = ReceivePort('app isolate');
     var replaced = false;
     if (!IsolateNameServer.registerPortWithName(port.sendPort, name)) {
@@ -55,7 +69,8 @@ final class AppIsolateHost {
     _log.info(
       'app isolate registered as $name${replaced ? ' (replaced an earlier '
                 'registration of a gone app isolate)' : ''} → background '
-      'tasks hand their work to this app while it runs',
+      'tasks hand their work to this app while it is on screen'
+      '${offScreen == null ? '' : ', off screen they run on their own'}',
     );
   }
 
@@ -68,7 +83,8 @@ final class AppIsolateHost {
     }
     port.close();
     _log.info(
-      'app isolate unregistered ($why) after $_jobs background job(s) → '
+      'app isolate unregistered ($why) after $_jobs background job(s), '
+      '$_declined declined off screen → '
       'background tasks run on their own',
     );
   }
@@ -87,6 +103,33 @@ final class AppIsolateHost {
       _log.warning('app isolate got job task=$task without reply port');
       return;
     }
+    final away = _away(task);
+    if (away != null) {
+      _declined++;
+      reply.send([
+        _declinedMessage,
+        'app is registered but not on screen (state=$away)',
+      ]);
+      _log.info(
+        'background task $task not taken by the app reason=$reason: it is '
+        'not on screen (state=$away) → the background isolate sends the '
+        'queue itself under the job lock',
+      );
+      final declined = _onDeclined;
+      if (declined != null) {
+        try {
+          declined(task);
+        } catch (e, st) {
+          _log.warning(
+            'background task $task declined off screen: follow-up in the app '
+            'failed: ${describeError(e)}',
+            e,
+            st,
+          );
+        }
+      }
+      return;
+    }
     _jobs++;
     reply.send(const [_acceptedMessage]);
     _log.info(
@@ -94,6 +137,22 @@ final class AppIsolateHost {
       '→ running it here',
     );
     unawaited(_run(task, reason, reply, onJob));
+  }
+
+  String? _away(String task) {
+    final read = _offScreen;
+    if (read == null) return null;
+    try {
+      return read();
+    } catch (e, st) {
+      _log.warning(
+        'background task $task: app screen state not read → treated as on '
+        'screen, the job is handed over: ${describeError(e)}',
+        e,
+        st,
+      );
+      return null;
+    }
   }
 
   Future<void> _run(
@@ -122,6 +181,12 @@ sealed class Delegation {
 
 final class DelegationNoApp extends Delegation {
   const DelegationNoApp(this.why);
+
+  final String why;
+}
+
+final class DelegationDeclined extends Delegation {
+  const DelegationDeclined(this.why);
 
   final String why;
 }
@@ -174,6 +239,14 @@ final class AppIsolateClient {
         return DelegationNoApp(
           'app isolate registration is stale: no answer in '
           '${ackTimeout.inMilliseconds}ms, registration removed',
+        );
+      }
+      final first = messages.current;
+      if (first is List<Object?> &&
+          first.isNotEmpty &&
+          first[0] == _declinedMessage) {
+        return DelegationDeclined(
+          first.length > 1 ? '${first[1]}' : 'app declined the job',
         );
       }
       onAccepted?.call();

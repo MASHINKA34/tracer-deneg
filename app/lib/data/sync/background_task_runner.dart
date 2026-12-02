@@ -56,6 +56,16 @@ final class BackgroundTaskRunner {
             '${sw.elapsedMilliseconds}ms → result=${outcome.name}',
           );
           return BackgroundTaskOutcome(outcome, handledBy: 'open app');
+        case DelegationDeclined(:final why):
+          _log.info(
+            'background task $task runs in the background isolate: $why; the '
+            'app syncs again only after it, through the job lock',
+          );
+          final result = await _standalone(task, reason);
+          return BackgroundTaskOutcome(
+            result.outcome,
+            handledBy: 'background isolate',
+          );
         case DelegationNoApp(:final why):
           _log.info(
             'background task $task runs in the background isolate: $why; '
