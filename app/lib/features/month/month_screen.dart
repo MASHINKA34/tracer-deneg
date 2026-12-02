@@ -360,6 +360,7 @@ class _MonthPage extends ConsumerWidget {
       holidayMarks: monthMarkEmojis(
         month,
         birthday: moodToday.settings.birthday,
+        memberBirthdays: ref.watch(memberBirthdayMarksProvider(month)),
       ),
       selectedDay: sheetDay != null && month.contains(sheetDay)
           ? sheetDay.day

@@ -138,6 +138,70 @@ final memberBirthdayBannersProvider =
       );
     }, name: 'memberBirthdayBanners');
 
+final memberBirthdayMarksProvider = Provider.autoDispose
+    .family<List<MonthDay>, YearMonth>((ref, month) {
+      final budgetId = ref.watch(selectedBudgetIdProvider).value;
+      if (budgetId == null) {
+        _log.fine(
+          'member birthday marks month=$month none: budget not selected yet',
+        );
+        return const [];
+      }
+      final budget = ref.watch(budgetProvider(budgetId)).value;
+      if (budget == null) {
+        _log.fine(
+          'member birthday marks budgetId=$budgetId month=$month none: '
+          'budget not loaded yet',
+        );
+        return const [];
+      }
+      if (budget.kind != BudgetKind.shared) {
+        _log.fine(
+          'member birthday marks budgetId=$budgetId month=$month none: '
+          'not a shared budget kind=${budget.kind.name}',
+        );
+        return const [];
+      }
+      final members = ref.watch(budgetMembersProvider(budgetId)).value;
+      final profiles = ref.watch(memberProfilesProvider).value;
+      if (members == null || profiles == null) {
+        _log.fine(
+          'member birthday marks budgetId=$budgetId month=$month none: '
+          'profiles not loaded yet members=${members == null ? '-' : 'ok'} '
+          'profiles=${profiles == null ? '-' : 'ok'}',
+        );
+        return const [];
+      }
+      final self = ref.watch(sessionProvider.select((s) => s.userId));
+      final others = [
+        for (final m in members)
+          if (m.userId != self) m.userId,
+      ];
+      final birthdays = [
+        for (final userId in others) ?profiles[userId]?.birthday,
+      ];
+      if (birthdays.isEmpty) {
+        _log.fine(
+          'member birthday marks budgetId=$budgetId month=$month '
+          'members=${others.length} marked=0: no member birthdays set',
+        );
+        return const [];
+      }
+      final marked = [
+        for (final birthday in birthdays)
+          if (month.contains(birthday.inYear(month.year))) birthday,
+      ];
+      final days = {
+        for (final birthday in marked) birthday.inYear(month.year).day,
+      }.toList()..sort();
+      _log.fine(
+        'member birthday marks budgetId=$budgetId month=$month '
+        'members=${others.length} withBirthday=${birthdays.length} '
+        'marked=${marked.length} days=$days',
+      );
+      return List.unmodifiable(marked);
+    }, name: 'memberBirthdayMarks');
+
 String memberBirthdayDate(LocalDate date) => DateFormat(
   'd MMMM',
   'ru',
