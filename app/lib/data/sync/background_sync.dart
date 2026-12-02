@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../core/isolate_lock.dart';
+import '../../core/logging/device_info.dart';
 import '../db/app_database.dart';
 import '../db/redact_db_error.dart';
 import '../providers.dart';
@@ -15,6 +16,29 @@ import 'background_job.dart';
 
 final _log = Logger('bg');
 final _syncLog = Logger('sync');
+
+const int expeditedWorkMinSdk = 31;
+
+({bool expedited, String why}) pendingTaskExpedited(int? androidSdk) {
+  if (androidSdk == null) {
+    return (expedited: false, why: 'Android API level unknown → regular task');
+  }
+  if (androidSdk < expeditedWorkMinSdk) {
+    return (
+      expedited: false,
+      why:
+          'Android API $androidSdk below $expeditedWorkMinSdk: WorkManager '
+          'runs expedited work there as a foreground service with a '
+          'notification → regular task',
+    );
+  }
+  return (
+    expedited: true,
+    why:
+        'Android API $androidSdk: expedited job without a notification, a '
+        'regular task when the expedited quota is used up',
+  );
+}
 
 String backgroundEvery(Duration every) =>
     every.inMinutes % 60 == 0 ? '${every.inHours}h' : '${every.inMinutes}min';
@@ -28,6 +52,8 @@ final class BackgroundTaskRequest {
     this.requiresNetwork = true,
     this.requiresBatteryNotLow = false,
     this.backoff = backgroundRetryBackoff,
+    this.expedited = false,
+    this.expeditedWhy = 'not requested',
   });
 
   final String uniqueName;
@@ -37,6 +63,8 @@ final class BackgroundTaskRequest {
   final bool requiresNetwork;
   final bool requiresBatteryNotLow;
   final Duration backoff;
+  final bool expedited;
+  final String expeditedWhy;
 
   bool get periodic => frequency != null;
 
@@ -56,6 +84,9 @@ Constraints workmanagerConstraints(BackgroundTaskRequest request) =>
           : NetworkType.notRequired,
       requiresBatteryNotLow: request.requiresBatteryNotLow,
     );
+
+OutOfQuotaPolicy? workmanagerOutOfQuotaPolicy(BackgroundTaskRequest request) =>
+    request.expedited ? OutOfQuotaPolicy.runAsNonExpeditedWorkRequest : null;
 
 abstract interface class BackgroundTaskScheduler {
   Future<void> schedule(BackgroundTaskRequest request);
@@ -91,6 +122,8 @@ final class WorkmanagerTaskScheduler implements BackgroundTaskScheduler {
       backoffPolicy: BackoffPolicy.exponential,
       backoffPolicyDelay: request.backoff,
       inputData: input,
+      outOfQuotaPolicy: workmanagerOutOfQuotaPolicy(request),
+      expedited: request.expedited,
     );
   }
 
@@ -124,6 +157,7 @@ class BackgroundSync {
     required this._queueSize,
     required this._job,
     this._host,
+    this._androidSdk,
   });
 
   factory BackgroundSync.forApp(Ref ref) {
@@ -132,6 +166,7 @@ class BackgroundSync {
       queueSize: () => ref.read(outboxQueueProvider).count(),
       job: () => BackgroundJob.from(ref.read),
       host: AppIsolateHost(),
+      androidSdk: DeviceInfo.read().sdkInt,
     );
     ref.onDispose(() => sync.stop('app scope disposed'));
     return sync;
@@ -141,6 +176,7 @@ class BackgroundSync {
   final Future<int> Function() _queueSize;
   final BackgroundJob Function() _job;
   final AppIsolateHost? _host;
+  final int? _androidSdk;
 
   Future<void> _tail = Future<void>.value();
   bool _started = false;
@@ -163,7 +199,8 @@ class BackgroundSync {
       'not low, one-off task with network when the app goes to background '
       'with unsent changes, retries by WorkManager exponential backoff from '
       '${backgroundRetryBackoff.inSeconds}s; '
-      'session=${signedIn ? 'active' : 'none'} foreground=$foreground',
+      'session=${signedIn ? 'active' : 'none'} foreground=$foreground '
+      'oneOffExpedited=${pendingTaskExpedited(_androidSdk).expedited}',
     );
     if (signedIn) {
       _schedulePeriodic('app started with a session');
@@ -250,16 +287,20 @@ class BackgroundSync {
         _log.fine('background sync: $why, queue empty → no one-off task');
         return;
       }
+      final urgency = pendingTaskExpedited(_androidSdk);
       final request = BackgroundTaskRequest(
         uniqueName: pendingSyncUniqueName,
         task: pendingSyncTask,
         reason: '$why with $queue unsent change(s)',
+        expedited: urgency.expedited,
+        expeditedWhy: urgency.why,
       );
       final sw = Stopwatch()..start();
       await _scheduler.schedule(request);
       _log.info(
         'background task scheduled $request: $why with queue=$queue → runs '
-        'when network is available, in ${sw.elapsedMilliseconds}ms',
+        'when network is available, expedited=${request.expedited} '
+        '(${request.expeditedWhy}), in ${sw.elapsedMilliseconds}ms',
       );
     });
   }
