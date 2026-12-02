@@ -82,13 +82,27 @@ class _RefreshOutcome {
     this.sessionId, {
     this.failure,
     this.alreadyRevoked = false,
+    this.retried = false,
   });
 
   final String? userId;
   final String? sessionId;
   final AuthFailureReason? failure;
   final bool alreadyRevoked;
+  final bool retried;
 }
+
+AuthFailureReason? _sessionFailure(
+  Object? revoked,
+  Object? expired,
+  Object? userDeleted,
+) => revoked == true
+    ? AuthFailureReason.sessionRevoked
+    : expired == true
+    ? AuthFailureReason.sessionExpired
+    : userDeleted == true
+    ? AuthFailureReason.userDeleted
+    : null;
 
 class SessionCheck {
   const SessionCheck.ok(
@@ -425,13 +439,10 @@ class AuthService {
         final row = current.first;
         final sessionId = row[0]! as String;
         final userId = row[1]! as String;
-        final failure = row[2] == true
-            ? AuthFailureReason.sessionRevoked
-            : row[3] == true
-            ? AuthFailureReason.sessionExpired
-            : row[4] == true
-            ? AuthFailureReason.userDeleted
-            : null;
+        _log.fine(
+          'refresh token branch=current userId=$userId sessionId=$sessionId',
+        );
+        final failure = _sessionFailure(row[2], row[3], row[4]);
         if (failure != null) {
           return _RefreshOutcome(userId, sessionId, failure: failure);
         }
@@ -443,13 +454,15 @@ class AuthService {
           logParams: {'sessionId': sessionId},
         );
         await tx.execute(
-          r'UPDATE sessions SET refresh_hash = $1, last_used_at = now(), '
+          r'UPDATE sessions SET refresh_hash = $1, previous_refresh_hash = $4, '
+          r'last_used_at = now(), '
           r'expires_at = now() + make_interval(days => $2::int) '
           r'WHERE id = $3::uuid',
           parameters: [
             hashRefreshToken(nextToken),
             refreshTokenTtl.inDays,
             sessionId,
+            presentedHash,
           ],
           what: 'rotate refresh token',
           logParams: {
@@ -461,13 +474,17 @@ class AuthService {
       }
 
       final used = await tx.execute(
-        r'SELECT s.id, s.user_id, s.revoked_at IS NOT NULL '
+        r'SELECT s.id, s.user_id, s.revoked_at IS NOT NULL, '
+        r'(s.expires_at <= now()), (u.deleted_at IS NOT NULL), '
+        r'(s.previous_refresh_hash = t.refresh_hash) IS TRUE '
         r'FROM used_refresh_tokens t JOIN sessions s ON s.id = t.session_id '
+        r'JOIN users u ON u.id = s.user_id '
         r'WHERE t.refresh_hash = $1 FOR UPDATE OF s',
         parameters: [presentedHash],
         what: 'find session by rotated refresh token',
       );
       if (used.isEmpty) {
+        _log.fine('refresh token branch=unknown → no session has it');
         return const _RefreshOutcome(
           null,
           null,
@@ -477,6 +494,41 @@ class AuthService {
       final row = used.first;
       final sessionId = row[0]! as String;
       final userId = row[1]! as String;
+      if (row[5] == true) {
+        _log.fine(
+          'refresh token branch=previous userId=$userId sessionId=$sessionId',
+        );
+        final failure = _sessionFailure(row[2], row[3], row[4]);
+        if (failure != null) {
+          return _RefreshOutcome(userId, sessionId, failure: failure);
+        }
+        await tx.execute(
+          r'INSERT INTO used_refresh_tokens (refresh_hash, session_id) '
+          r'SELECT refresh_hash, id FROM sessions WHERE id = $1::uuid',
+          parameters: [sessionId],
+          what: 'remember never used refresh token replaced on retry',
+          logParams: {'sessionId': sessionId},
+        );
+        await tx.execute(
+          r'UPDATE sessions SET refresh_hash = $1, last_used_at = now(), '
+          r'expires_at = now() + make_interval(days => $2::int) '
+          r'WHERE id = $3::uuid',
+          parameters: [
+            hashRefreshToken(nextToken),
+            refreshTokenTtl.inDays,
+            sessionId,
+          ],
+          what: 'rotate refresh token on retry after a lost answer',
+          logParams: {
+            'sessionId': sessionId,
+            'ttlDays': refreshTokenTtl.inDays,
+          },
+        );
+        return _RefreshOutcome(userId, sessionId, retried: true);
+      }
+      _log.fine(
+        'refresh token branch=used userId=$userId sessionId=$sessionId',
+      );
       final alreadyRevoked = row[2] == true;
       if (!alreadyRevoked) {
         await tx.execute(
@@ -514,10 +566,19 @@ class AuthService {
 
     final userId = outcome.userId!;
     final sessionId = outcome.sessionId!;
-    _log.info(
-      'refresh ok userId=$userId sessionId=$sessionId '
-      'in ${sw.elapsedMilliseconds}ms',
-    );
+    if (outcome.retried) {
+      _log.info(
+        'refresh retried after a lost answer userId=$userId '
+        'sessionId=$sessionId (previous token presented, current was never '
+        'used → current marked used, new pair issued) '
+        'in ${sw.elapsedMilliseconds}ms',
+      );
+    } else {
+      _log.info(
+        'refresh ok userId=$userId sessionId=$sessionId '
+        'in ${sw.elapsedMilliseconds}ms',
+      );
+    }
     return RefreshedTokens(
       userId: userId,
       sessionId: sessionId,
@@ -752,7 +813,8 @@ class AuthService {
         logParams: {'sessionId': sessionId},
       );
       await tx.execute(
-        r'UPDATE sessions SET refresh_hash = $1, last_used_at = now(), '
+        r'UPDATE sessions SET refresh_hash = $1, previous_refresh_hash = NULL, '
+        r'last_used_at = now(), '
         r'expires_at = now() + make_interval(days => $2::int) '
         r'WHERE id = $3::uuid',
         parameters: [

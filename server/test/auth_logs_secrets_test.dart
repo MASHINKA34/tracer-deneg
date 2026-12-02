@@ -77,9 +77,14 @@ void main() {
       body: {'refreshToken': firstRefresh},
     );
     expect(rotated.status, 200);
-    final replay = await api.post(
+    final retried = await api.post(
       '/auth/refresh',
       body: {'refreshToken': firstRefresh},
+    );
+    expect(retried.status, 200);
+    final replay = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': rotated.json['refreshToken']},
     );
     expect(replay.status, 401);
     final loginAccess = login.json['accessToken']! as String;
@@ -88,6 +93,8 @@ void main() {
 
     expect(logs.text, contains('login=ta***'));
     expect(logs.text, contains('register ok userId='));
+    expect(logs.text, contains('refresh retried after a lost answer'));
+    expect(logs.text, contains('branch=previous'));
     expect(logs.text, contains('reason=token_reused'));
     expectNoSecrets([
       recoveryCode,
@@ -100,6 +107,9 @@ void main() {
       rotated.json['accessToken']! as String,
       rotated.json['refreshToken']! as String,
       hashRefreshToken(rotated.json['refreshToken']! as String),
+      retried.json['accessToken']! as String,
+      retried.json['refreshToken']! as String,
+      hashRefreshToken(retried.json['refreshToken']! as String),
       ...await storedHashes(),
     ]);
   });
@@ -154,4 +164,50 @@ void main() {
       expect(session.single.single, hashRefreshToken(refresh));
     },
   );
+
+  test('ошибка Postgres при повторе после потерянного ответа: в логе нет ни '
+      'токенов, ни их хешей, сессия не меняется', () async {
+    final registered = await api.register(
+      login: _login,
+      displayName: _displayName,
+      password: _password,
+    );
+    final first = registered.json['refreshToken']! as String;
+    final rotated = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': first},
+    );
+    expect(rotated.status, 200);
+    final lost = rotated.json['refreshToken']! as String;
+    await api.db.execute(
+      'ALTER TABLE used_refresh_tokens ADD CONSTRAINT test_reject_used '
+      'CHECK (session_id IS NULL) NOT VALID',
+    );
+    logs.clear();
+
+    final response = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': first},
+    );
+
+    expect(response.status, 500);
+    expect(logs.text, contains('branch=previous'));
+    expect(logs.text, contains('sqlState=23514'));
+    expect(logs.text, contains('constraint test_reject_used'));
+    expect(logs.text, contains('transaction refresh rolled back'));
+    expect(logs.text, isNot(contains('refresh retried')));
+    expectNoSecrets([
+      first,
+      hashRefreshToken(first),
+      lost,
+      hashRefreshToken(lost),
+    ]);
+    final session = await api.db.execute(
+      'SELECT refresh_hash, previous_refresh_hash FROM sessions',
+    );
+    expect(session.single.toList(), [
+      hashRefreshToken(lost),
+      hashRefreshToken(first),
+    ]);
+  });
 }

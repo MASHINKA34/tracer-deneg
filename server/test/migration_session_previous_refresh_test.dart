@@ -149,7 +149,8 @@ void main() {
   });
 
   test('$_migration при старте сервера: refresh старой сессии работает, '
-      'токен повёрнут, сессия жива', () async {
+      'токен повёрнут, сессия жива; после первой ротации повтор после '
+      'потерянного ответа уже работает', () async {
     final api = await AuthHarness.start(databaseUrl: url);
     expect(logs.text, contains('migration $_migration applied'));
 
@@ -161,11 +162,59 @@ void main() {
     expect(response.status, 200, reason: '$response');
     final next = response.json['refreshToken']! as String;
     final row = (await db.execute(
-      r'SELECT refresh_hash, revoked_at FROM sessions WHERE id = $1::uuid',
+      r'SELECT refresh_hash, previous_refresh_hash, revoked_at FROM sessions '
+      r'WHERE id = $1::uuid',
       parameters: [liveSession],
     )).single;
-    expect(row.toList(), [hashRefreshToken(next), null]);
-    final again = await api.post('/auth/refresh', body: {'refreshToken': next});
+    expect(row.toList(), [
+      hashRefreshToken(next),
+      hashRefreshToken(currentBeforeDeploy),
+      null,
+    ]);
+
+    final retry = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': currentBeforeDeploy},
+    );
+    expect(retry.status, 200, reason: '$retry');
+    expect(logs.text, contains('refresh retried after a lost answer'));
+    final again = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': retry.json['refreshToken']},
+    );
     expect(again.status, 200, reason: '$again');
+  });
+
+  test('старая сессия без поля до первой ротации ведёт себя по-старому: '
+      'токен, повёрнутый ещё до выкладки, → 401 token_reused, сессия '
+      'отозвана', () async {
+    final api = await AuthHarness.start(databaseUrl: url);
+    logs.clear();
+
+    final replay = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': rotatedBeforeDeploy},
+    );
+
+    expect(replay.status, 401);
+    expect(replay.errorCode, 'session_expired');
+    expect(
+      logs.text,
+      contains(
+        'WARN  [auth] refresh rejected reason=token_reused userId=$anna '
+        'sessionId=$liveSession → session revoked',
+      ),
+    );
+    expect(logs.text, contains('branch=used'));
+    final revoked = await db.execute(
+      r'SELECT revoked_at IS NOT NULL FROM sessions WHERE id = $1::uuid',
+      parameters: [liveSession],
+    );
+    expect(revoked.single.single, isTrue);
+    final current = await api.post(
+      '/auth/refresh',
+      body: {'refreshToken': currentBeforeDeploy},
+    );
+    expect(current.status, 401);
   });
 }

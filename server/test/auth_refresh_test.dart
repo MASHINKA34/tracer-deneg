@@ -97,9 +97,51 @@ void main() {
       expect((await session())[0], hashRefreshToken(token));
     });
 
-    test('повтор старого refresh → 401, сессия отозвана, новый refresh тоже не работает', () async {
+    test('повтор предыдущего refresh, пока новый не предъявлялся → 200 и новая пара; потом вытесненный новый → 401, сессия отозвана, последний тоже не работает', () async {
       final rotated = await refresh(firstRefresh);
-      final current = rotated.json['refreshToken']! as String;
+      final lost = rotated.json['refreshToken']! as String;
+
+      final retry = await refresh(firstRefresh);
+      expect(retry.status, 200);
+      final current = retry.json['refreshToken']! as String;
+      expect(current, isNot(lost));
+      expect(await session(), [hashRefreshToken(current), false]);
+
+      final replay = await refresh(lost);
+      expect(replay.status, 401);
+      expect(replay.json, {
+        'error': {
+          'code': 'session_expired',
+          'message': 'Сессия закончилась, войди снова',
+        },
+      });
+      expect((await session())[1], isTrue);
+      expect(
+        logs.text,
+        contains(
+          RegExp(
+            'WARN  \\[auth\\] refresh rejected reason=token_reused userId=$userId '
+            'sessionId=$sessionId → session revoked in \\d+ms',
+          ),
+        ),
+      );
+
+      final afterReuse = await refresh(current);
+      expect(afterReuse.status, 401);
+      expect(afterReuse.errorCode, 'session_expired');
+      expect(
+        logs.text,
+        contains(
+          'refresh rejected reason=session_revoked userId=$userId sessionId=$sessionId',
+        ),
+      );
+    });
+
+    test('повтор refresh на ротацию старше предыдущего (A → B, B → C, снова A) → 401, сессия отозвана, новый refresh тоже не работает', () async {
+      final second = await refresh(firstRefresh);
+      final third = await refresh(second.json['refreshToken']! as String);
+      expect(third.status, 200);
+      final current = third.json['refreshToken']! as String;
 
       final replay = await refresh(firstRefresh);
       expect(replay.status, 401);
@@ -145,8 +187,10 @@ void main() {
     test('другие сессии пользователя при повторе не трогаются', () async {
       final other = await api.login(deviceName: 'Tablet');
       final otherRefresh = other.json['refreshToken']! as String;
+      final rotated = await refresh(firstRefresh);
+      await refresh(rotated.json['refreshToken']! as String);
       await refresh(firstRefresh);
-      await refresh(firstRefresh);
+      expect((await session())[1], isTrue);
       final response = await refresh(otherRefresh);
       expect(response.status, 200);
     });
