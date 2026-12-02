@@ -64,52 +64,45 @@ void main() {
     await pumpEventQueue();
   }
 
-  test('пять записей с паузой 1 с: задержка 1,5 с сбрасывается каждой новой, '
-      'один push с пятью изменениями через 1,5 с после последней', () async {
+  test('пять записей с паузой 1 с: каждая уходит своим push сразу после '
+      'записи, без ожидания 1,5 с, очередь пуста после каждой', () async {
     for (var i = 0; i < 5; i++) {
       await write(100 + i);
-      if (i < 4) {
-        await time.elapse(const Duration(seconds: 1));
-        expect(server.order, isEmpty, reason: 'запись ${i + 1}');
-      }
+      expect(triggers.outboxDelayScheduled, isTrue, reason: 'запись ${i + 1}');
+      await time.elapse(Duration.zero);
+      expect(server.pushBatchIds, hasLength(i + 1), reason: 'запись ${i + 1}');
+      expect(await phone.outbox.count(), 0, reason: 'запись ${i + 1}');
+      expect(time.now, Duration(seconds: i), reason: 'запись ${i + 1}');
+      if (i < 4) await time.elapse(const Duration(seconds: 1));
     }
-    expect(await phone.outbox.count(), 5);
-    expect(triggers.outboxWritesWaiting, 5);
 
-    await time.elapse(const Duration(milliseconds: 1499));
-    expect(server.order, isEmpty);
-
-    await time.elapse(const Duration(milliseconds: 1));
-
-    expect(server.order, ['POST /api/v1/sync/push', 'GET /api/v1/sync/pull']);
-    expect(server.pushBatchIds, hasLength(1));
-    expect(server.batches.values.single.applied, hasLength(5));
-    expect(await phone.outbox.count(), 0);
+    expect(server.order, [
+      for (var i = 0; i < 5; i++) ...[
+        'POST /api/v1/sync/push',
+        'GET /api/v1/sync/pull',
+      ],
+    ]);
+    expect(server.pushBatchIds.toSet(), hasLength(5));
+    for (final id in server.pushBatchIds) {
+      expect(server.batches[id]!.applied, hasLength(1));
+    }
     expect(triggers.outboxDelayScheduled, isFalse);
-    expect(time.now, const Duration(milliseconds: 5500));
+    expect(triggers.outboxWritesWaiting, 0);
+    expect(time.fired.where((d) => d == outboxSyncDelay), hasLength(5));
+    expect(outboxSyncDelay, Duration.zero);
     expect(
-      logs.linesOf('sync', Level.FINE),
-      containsAllInOrder([
-        endsWith(
-          'sync triggers: outbox write → sync reason=outbox in 1500ms unless '
-          'more writes come',
-        ),
-        endsWith(
-          'sync triggers: outbox write #5 before the delay elapsed → delay '
-          'restarted, sync in 1500ms',
-        ),
-        endsWith(
-          'sync triggers: outbox delay elapsed, 5 writes merged into one cycle',
-        ),
-        endsWith(
-          'sync trigger reason=outbox: 5 outbox write(s), none in the last '
-          '1500ms',
-        ),
-      ]),
+      logs
+          .linesOf('sync', Level.FINE)
+          .where((l) => l.endsWith('outbox write → sync now (no delay)')),
+      hasLength(5),
     );
     expect(
-      logs.linesOf('sync', Level.INFO),
-      contains(endsWith('sync cycle start reason=outbox attempt=1 queue=5')),
+      logs
+          .linesOf('sync', Level.INFO)
+          .where(
+            (l) => l.endsWith('sync cycle start reason=outbox attempt=1 queue=1'),
+          ),
+      hasLength(5),
     );
   });
 

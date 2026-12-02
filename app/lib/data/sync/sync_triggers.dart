@@ -14,7 +14,7 @@ import 'sync_websocket.dart';
 
 final _log = Logger('sync');
 
-const Duration outboxSyncDelay = Duration(milliseconds: 1500);
+const Duration outboxSyncDelay = Duration.zero;
 
 const Duration periodicSyncInterval = Duration(seconds: 60);
 
@@ -84,7 +84,7 @@ final class SyncTriggers {
     if (!foreground) _foregroundChanged(false);
     _log.info(
       'sync triggers on: startup, resume, network, outbox writes '
-      '(delay ${outboxSyncDelay.inMilliseconds}ms), periodic every '
+      '(right away, no delay), periodic every '
       '${periodicSyncInterval.inSeconds}s in foreground without a connected '
       'websocket, pull down, '
       'websocket; session=${signedIn ? 'active' : 'none'} '
@@ -266,22 +266,16 @@ final class SyncTriggers {
       );
       return;
     }
-    final previous = _outboxDelay;
-    previous?.cancel();
     _outboxWrites++;
-    _outboxDelay = _timer(outboxSyncDelay, _outboxDelayElapsed);
-    if (previous == null) {
+    if (_outboxDelay != null) {
       _log.fine(
-        'sync triggers: outbox write → sync reason=outbox in '
-        '${outboxSyncDelay.inMilliseconds}ms unless more writes come',
+        'sync triggers: outbox write #$_outboxWrites before the sync started '
+        '→ joins it, no extra cycle',
       );
-    } else {
-      _log.fine(
-        'sync triggers: outbox write #$_outboxWrites before the delay '
-        'elapsed → delay restarted, sync in '
-        '${outboxSyncDelay.inMilliseconds}ms',
-      );
+      return;
     }
+    _outboxDelay = _timer(outboxSyncDelay, _outboxDelayElapsed);
+    _log.fine('sync triggers: outbox write → sync now (no delay)');
   }
 
   void updateRequiredChanged({required bool required, required String why}) {
@@ -343,14 +337,14 @@ final class SyncTriggers {
     if (_disposed || !_started || !_signedIn || _updateRequired) return;
     if (writes > 1) {
       _log.fine(
-        'sync triggers: outbox delay elapsed, $writes writes merged into one '
-        'cycle',
+        'sync triggers: $writes outbox writes before the sync started merged '
+        'into one cycle',
       );
     }
     _fire(
       SyncReason.outbox,
-      '$writes outbox write(s), none in the last '
-      '${outboxSyncDelay.inMilliseconds}ms',
+      '$writes outbox write(s), sent right away; writes during the cycle go '
+      'in one more cycle right after it',
     );
   }
 

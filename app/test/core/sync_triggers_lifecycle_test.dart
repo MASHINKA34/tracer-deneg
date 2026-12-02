@@ -257,29 +257,30 @@ void main() {
     await rig.unmount();
   });
 
-  testWidgets('пять записей в очередь подряд (по 300 мс) - один запуск '
-      'reason=outbox через 1,5 с после последней', (tester) async {
+  testWidgets('пять записей в очередь подряд (по 300 мс) - пять запусков '
+      'reason=outbox, каждый сразу после своей записи', (tester) async {
     final rig = _Rig(tester);
     await rig.mount();
 
     for (var i = 0; i < 5; i++) {
       await rig.write();
+      await tester.pump(Duration.zero);
+      expect(rig.reasons, [
+        SyncReason.startup,
+        for (var j = 0; j <= i; j++) SyncReason.outbox,
+      ]);
       await tester.pump(const Duration(milliseconds: 300));
     }
-    await tester.pump(const Duration(milliseconds: 1100));
-    expect(rig.reasons, [SyncReason.startup]);
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(rig.reasons, [SyncReason.startup, SyncReason.outbox]);
     await tester.pump(const Duration(seconds: 5));
-    expect(rig.reasons, [SyncReason.startup, SyncReason.outbox]);
+    expect(rig.reasons, [
+      SyncReason.startup,
+      for (var j = 0; j < 5; j++) SyncReason.outbox,
+    ]);
     expect(
-      logs.linesOf('sync', Level.FINE),
-      contains(
-        endsWith(
-          'sync triggers: outbox delay elapsed, 5 writes merged into one cycle',
-        ),
-      ),
+      logs
+          .linesOf('sync', Level.FINE)
+          .where((l) => l.endsWith('outbox write → sync now (no delay)')),
+      hasLength(5),
     );
     await rig.unmount();
   });
