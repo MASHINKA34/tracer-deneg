@@ -68,6 +68,7 @@ enum SyncReason {
   periodic,
   websocket,
   background,
+  leave,
 }
 
 enum SyncPhase { idle, sending, waitingNetwork, error, upgradeRequired }
@@ -1052,6 +1053,7 @@ PullReason _pullReasonOf(SyncReason reason) => switch (reason) {
   SyncReason.periodic => PullReason.periodic,
   SyncReason.websocket => PullReason.websocket,
   SyncReason.background => PullReason.background,
+  SyncReason.leave => PullReason.leave,
 };
 
 String _resumedBy(SyncReason reason) => switch (reason) {

@@ -36,6 +36,7 @@ enum PullReason {
   budgetDeleted,
   memberRemoved,
   budgetDenied,
+  leave,
 }
 
 final class PullCounts {

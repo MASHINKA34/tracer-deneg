@@ -29,6 +29,8 @@ bool _noRetry() => false;
 
 bool _noWebSocket() => false;
 
+bool _noCycle() => false;
+
 void _noEngine(bool foreground) {}
 
 final class SyncTriggers {
@@ -38,11 +40,14 @@ final class SyncTriggers {
     bool Function()? retryPaused,
     void Function(bool foreground)? foregroundChanged,
     bool Function()? websocketConnected,
+    this._queueSize,
+    bool Function()? cycleRunning,
     SyncTriggerTimer? timer,
   }) : _retryScheduled = retryScheduled ?? _noRetry,
        _retryPaused = retryPaused ?? _noRetry,
        _foregroundChanged = foregroundChanged ?? _noEngine,
        _websocketConnected = websocketConnected ?? _noWebSocket,
+       _cycleRunning = cycleRunning ?? _noCycle,
        _timer = timer ?? Timer.new;
 
   final SyncRequest _sync;
@@ -50,6 +55,8 @@ final class SyncTriggers {
   final bool Function() _retryPaused;
   final void Function(bool foreground) _foregroundChanged;
   final bool Function() _websocketConnected;
+  final Future<int> Function()? _queueSize;
+  final bool Function() _cycleRunning;
   final SyncTriggerTimer _timer;
 
   bool _started = false;
@@ -84,7 +91,8 @@ final class SyncTriggers {
     if (!foreground) _foregroundChanged(false);
     _log.info(
       'sync triggers on: startup, resume, network, outbox writes '
-      '(right away, no delay), periodic every '
+      '(right away, no delay), leaving the screen with unsent changes'
+      '${_queueSize == null ? ' (off: no queue reader)' : ''}, periodic every '
       '${periodicSyncInterval.inSeconds}s in foreground without a connected '
       'websocket, pull down, '
       'websocket; session=${signedIn ? 'active' : 'none'} '
@@ -194,6 +202,80 @@ final class SyncTriggers {
       'sync triggers: app in background → periodic timer '
       '${periodic ? 'stopped' : 'not running'}, resume syncs again',
     );
+    _leave();
+  }
+
+  void _leave() {
+    final read = _queueSize;
+    if (read == null) return;
+    if (!_signedIn) {
+      _log.fine(
+        'sync triggers: app left the screen, no active session → no sync',
+      );
+      return;
+    }
+    if (_updateRequired) {
+      _log.fine(
+        'sync triggers: app left the screen while an update is required → no '
+        'sync, the changes stay in the queue',
+      );
+      return;
+    }
+    unawaited(_leaveWithQueue(read, runningAtLeave: _cycleRunning()));
+  }
+
+  Future<void> _leaveWithQueue(
+    Future<int> Function() read, {
+    required bool runningAtLeave,
+  }) async {
+    final sw = Stopwatch()..start();
+    final int queue;
+    try {
+      queue = await read();
+    } catch (e, st) {
+      _log.warning(
+        'sync triggers: app left the screen, queue size not read after '
+        '${sw.elapsedMilliseconds}ms → no sync now, the one-off background '
+        'task sends the queue: ${describeError(e)}',
+        e,
+        st,
+      );
+      return;
+    }
+    if (_disposed || !_started || _foreground || !_signedIn || _updateRequired) {
+      _log.fine(
+        'sync triggers: app left the screen with queue=$queue, but by the time '
+        'the queue was read (${sw.elapsedMilliseconds}ms) it is '
+        '${_foreground ? 'back on screen' : 'signed out, stopped or waiting for an update'} '
+        '→ no leave sync',
+      );
+      return;
+    }
+    if (queue == 0) {
+      _log.fine(
+        'sync triggers: app left the screen with queue=0 → nothing to send',
+      );
+      return;
+    }
+    if (runningAtLeave || _cycleRunning()) {
+      _log.info(
+        'app left the screen with queue=$queue → cycle already running → not '
+        'started again, it sends the queue',
+      );
+      return;
+    }
+    if (_online == false) {
+      _log.info(
+        'app left the screen with queue=$queue while offline → no sync now, '
+        'the one-off background task waits for network',
+      );
+      return;
+    }
+    _log.info(
+      'app left the screen with queue=$queue → sync now reason=leave '
+      '(queue read in ${sw.elapsedMilliseconds}ms)',
+    );
+    _fire(SyncReason.leave, 'app left the screen with queue=$queue');
   }
 
   void networkChanged(List<ConnectivityResult> results) {
@@ -458,6 +540,8 @@ final Provider<SyncTriggers> syncTriggersProvider = Provider<SyncTriggers>((
     foregroundChanged: engine.foregroundChanged,
     websocketConnected: () =>
         ref.read(syncWebSocketProvider).phase == WsPhase.open,
+    queueSize: () => ref.read(outboxQueueProvider).count(),
+    cycleRunning: () => engine.isRunning,
   );
   ref.onDispose(triggers.dispose);
   return triggers;
