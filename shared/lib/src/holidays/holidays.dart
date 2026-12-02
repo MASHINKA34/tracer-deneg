@@ -227,13 +227,23 @@ List<HolidayOccurrence> holidaysOn(LocalDate date, {MonthDay? birthday}) {
 /// Отметки месяца [month]: число → праздники с отметкой в этот день — все
 /// праздники независимо от настроек и свой день рождения [birthday].
 /// Порядок в списке — приоритет: день рождения, затем порядок таблицы.
-Map<int, List<HolidayKey>> monthMarks(YearMonth month, {MonthDay? birthday}) {
+Map<int, List<HolidayKey>> monthMarks(
+  YearMonth month, {
+  MonthDay? birthday,
+  Iterable<MonthDay> memberBirthdays = const [],
+}) {
   final marks = <int, List<HolidayKey>>{};
   void add(LocalDate date, HolidayKey key) {
     if (month.contains(date)) (marks[date.day] ??= []).add(key);
   }
 
-  if (birthday != null) add(birthday.inYear(month.year), HolidayKey.birthday);
+  final birthdays = <LocalDate>{
+    if (birthday != null) birthday.inYear(month.year),
+    for (final member in memberBirthdays) member.inYear(month.year),
+  };
+  for (final date in birthdays) {
+    add(date, HolidayKey.birthday);
+  }
   for (final key in HolidayKey.values) {
     if (key == HolidayKey.birthday) continue;
     // Отметка 31 декабря принадлежит Новому году следующего года.
@@ -248,7 +258,15 @@ Map<int, List<HolidayKey>> monthMarks(YearMonth month, {MonthDay? birthday}) {
 }
 
 /// Эмодзи для ячеек месяца: число → одна отметка с наибольшим приоритетом.
-Map<int, String> monthMarkEmojis(YearMonth month, {MonthDay? birthday}) => {
-  for (final entry in monthMarks(month, birthday: birthday).entries)
+Map<int, String> monthMarkEmojis(
+  YearMonth month, {
+  MonthDay? birthday,
+  Iterable<MonthDay> memberBirthdays = const [],
+}) => {
+  for (final entry in monthMarks(
+    month,
+    birthday: birthday,
+    memberBirthdays: memberBirthdays,
+  ).entries)
     entry.key: entry.value.first.emoji,
 };
