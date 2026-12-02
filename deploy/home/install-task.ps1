@@ -3,6 +3,7 @@ param(
   [string]$TaskName = 'Milionchik host',
   [string]$InstallDir = (Join-Path $env:ProgramData 'milionchik'),
   [int]$DelaySec = 60,
+  [int]$TimePollSec = 3600,
   [switch]$Uninstall
 )
 
@@ -41,6 +42,35 @@ function Invoke-W32tm([string[]]$Arguments) {
   [pscustomobject]@{ Code = $code; Out = $flat; Ms = $sw.ElapsedMilliseconds }
 }
 
+function Set-TimePollInterval {
+  $clientKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpClient'
+  $configKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
+  $current = (Get-ItemProperty -Path $clientKey -Name 'SpecialPollInterval' -ErrorAction SilentlyContinue).SpecialPollInterval
+  $config = Get-ItemProperty -Path $configKey
+  $minSec = [Math]::Pow(2, [int]$config.MinPollInterval)
+  $maxSec = [Math]::Pow(2, [int]$config.MaxPollInterval)
+  $servers = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -Name 'NtpServer').NtpServer
+  Write-InstallLog 'info' "time sync poll interval before specialPollInterval=${current}s wanted=${TimePollSec}s allowed=${minSec}-${maxSec}s (Config MinPollInterval/MaxPollInterval) ntpServer=$servers"
+  foreach ($peer in ($servers -split '\s+' | Where-Object { $_ })) {
+    $flags = 0
+    if ($peer -match ',0x([0-9a-fA-F]+)$') { $flags = [Convert]::ToInt32($Matches[1], 16) }
+    if (($flags -band 1) -eq 0) {
+      Write-InstallLog 'warn' "ntp peer $peer has no 0x1 (SpecialInterval) flag: Windows picks its own interval for it and SpecialPollInterval does not apply (NtpServer is left as is)"
+    }
+  }
+  if ($TimePollSec -lt $minSec -or $TimePollSec -gt $maxSec) {
+    Write-InstallLog 'warn' "poll interval ${TimePollSec}s is outside ${minSec}-${maxSec}s: Windows would clamp it, keeping ${current}s"
+    return $false
+  }
+  if ($current -eq $TimePollSec) {
+    Write-InstallLog 'info' "time sync poll interval already ${TimePollSec}s"
+    return $false
+  }
+  Set-ItemProperty -Path $clientKey -Name 'SpecialPollInterval' -Value $TimePollSec -Type DWord -ErrorAction Stop
+  Write-InstallLog 'info' "time sync poll interval set to ${TimePollSec}s (was ${current}s): between syncs the Windows clock of this PC lost about 130ms per hour (01-02.12.2026), so syncing every 9 hours left the server clock up to 1.8s behind"
+  return $true
+}
+
 function Enable-TimeService {
   $service = Get-Service -Name 'W32Time'
   $before = "$($service.Status)/$($service.StartType)"
@@ -51,12 +81,20 @@ function Enable-TimeService {
   } else {
     Write-InstallLog 'info' 'windows time service startup type already Automatic'
   }
+  $pollChanged = Set-TimePollInterval
   $service.Refresh()
   if ($service.Status -ne 'Running') {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     Start-Service -Name 'W32Time'
     $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     Write-InstallLog 'info' "windows time service started in $($sw.ElapsedMilliseconds)ms"
+  } elseif ($pollChanged) {
+    $update = Invoke-W32tm @('/config', '/update')
+    Write-InstallLog 'info' "w32tm /config /update code=$($update.Code) in $($update.Ms)ms output=$($update.Out)"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    Restart-Service -Name 'W32Time'
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    Write-InstallLog 'info' "windows time service restarted to apply the poll interval in $($sw.ElapsedMilliseconds)ms"
   } else {
     Write-InstallLog 'info' 'windows time service already running'
   }
@@ -68,6 +106,8 @@ function Enable-TimeService {
   }
   $status = Invoke-W32tm @('/query', '/status')
   Write-InstallLog 'info' "w32tm /query /status code=$($status.Code) output=$($status.Out)"
+  $peers = Invoke-W32tm @('/query', '/peers')
+  Write-InstallLog 'info' "w32tm /query /peers code=$($peers.Code) output=$($peers.Out) (time left to the next sync must be at most ${TimePollSec}s)"
   $service.Refresh()
   Write-InstallLog 'info' "windows time service ready before=$before after=$($service.Status)/$($service.StartType)"
 }
@@ -110,7 +150,8 @@ try {
       Write-InstallLog 'warn' "task not found, nothing to remove task=`"$TaskName`""
     }
     $time = Get-Service -Name 'W32Time'
-    Write-InstallLog 'info' "windows time service not changed status=$($time.Status) startType=$($time.StartType) (back to manual start if needed: Set-Service W32Time -StartupType Manual)"
+    $poll = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpClient' -Name 'SpecialPollInterval' -ErrorAction SilentlyContinue).SpecialPollInterval
+    Write-InstallLog 'info' "windows time service not changed status=$($time.Status) startType=$($time.StartType) specialPollInterval=${poll}s (back to manual start if needed: Set-Service W32Time -StartupType Manual; poll interval before install was 32768s)"
     exit 0
   }
 
