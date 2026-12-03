@@ -19,6 +19,7 @@ RUN addgroup -S -g 10001 milionchik \
 WORKDIR /app
 COPY --from=build /out/server /app/server
 COPY server/migrations/ /app/migrations/
+COPY server/whats_new.json /app/whats_new.json
 
 USER 10001:10001
 EXPOSE 8080

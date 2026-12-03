@@ -4,5 +4,6 @@
 !server/bin/
 !server/lib/
 !server/migrations/
+!server/whats_new.json
 !shared/pubspec.yaml
 !shared/lib/

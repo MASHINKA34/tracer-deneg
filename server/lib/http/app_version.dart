@@ -25,12 +25,41 @@ void logAppVersionConfig(AppVersionSettings settings) {
     );
     return;
   }
+  final latest = settings.latestVersionCode!;
+  final entry = settings.latestWhatsNew;
+  final items = settings.whatsNewItems;
+  final String whatsNew;
+  if (!settings.whatsNewRead) {
+    whatsNew = 'none (whats new file not read)';
+  } else if (entry != null) {
+    whatsNew = '${_items(entry.items.length)} (file entry ${entry.date})';
+  } else if (items != null) {
+    whatsNew =
+        '${_items(items.length)} (APP_RELEASE_NOTES: '
+        '${settings.whatsNewFileMissing ? 'no whats new file' : 'no file entry for latest=$latest'})';
+  } else {
+    whatsNew = 'none';
+  }
   _log.info(
     'app version config latest=${settings.latestVersionCode}/'
     '${settings.latestVersionName} min=$min url=${settings.downloadHost} '
-    'notes=${settings.releaseNotes == null ? 'empty' : '${settings.releaseNotes!.runes.length} chars'}',
+    'notes=${settings.releaseNotes == null ? 'empty' : '${settings.releaseNotes!.runes.length} chars'} '
+    'whatsNew=$whatsNew',
   );
-  if (min > settings.latestVersionCode!) {
+  if (settings.whatsNewRead && !settings.whatsNewFileMissing && entry == null) {
+    _log.warning(
+      'no whats new entry for latest=$latest in ${settings.whatsNewFile} → '
+      '${items == null ? 'apps get no whats new items, the banner shows only the update button' : 'apps get APP_RELEASE_NOTES as the only item'}',
+    );
+  }
+  if (entry != null && entry.versionName != settings.latestVersionName) {
+    _log.warning(
+      'whats new entry $latest is named ${entry.versionName} but '
+      'APP_LATEST_VERSION_NAME=${settings.latestVersionName} → items served '
+      'as is, fix the file',
+    );
+  }
+  if (min > latest) {
     _log.warning(
       'APP_MIN_VERSION_CODE=$min is above APP_LATEST_VERSION_CODE='
       '${settings.latestVersionCode} → apps below $min get 426 and the '
@@ -44,13 +73,16 @@ Handler appVersionHandler(AppVersionSettings settings) => (Request request) {
   _log.fine(
     'app version served latest=${info.latestVersionCode ?? 'none'} '
     'min=${info.minVersionCode} '
-    'app=${appVersionForLog(request.headers) ?? 'none'}',
+    'app=${appVersionForLog(request.headers) ?? 'none'} '
+    'whatsNew=${info.whatsNew?.length ?? 0}',
   );
   return jsonResponse(
     200,
     info.toJson(),
   ).change(headers: {'cache-control': appVersionCacheControl});
 };
+
+String _items(int count) => count == 1 ? '1 item' : '$count items';
 
 Middleware upgradeRequiredMiddleware(AppVersionSettings settings) =>
     (inner) => (request) {

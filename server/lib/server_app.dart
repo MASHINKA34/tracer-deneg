@@ -13,6 +13,7 @@ import 'auth/tokens.dart';
 import 'budgets/budget_service.dart';
 import 'config/config.dart';
 import 'config/dotenv.dart';
+import 'config/whats_new_file.dart';
 import 'db/database.dart';
 import 'db/migrator.dart';
 import 'http/app_version.dart';
@@ -267,13 +268,13 @@ Future<int> runServerProcess({
   );
 
   // Шаг 1: конфиг.
-  final ServerConfig config;
+  final ServerConfig loaded;
   try {
     final dotEnv = _readEnvFile(envFile);
-    config = ServerConfig.load(environment: environment, dotEnv: dotEnv);
+    loaded = ServerConfig.load(environment: environment, dotEnv: dotEnv);
     final fromEnv = dotEnv.keys.where(environment.containsKey).toList();
     _log.info(
-      'config loaded ${formatContext(config.toLogContext())}'
+      'config loaded ${formatContext(loaded.toLogContext())}'
       '${fromEnv.isEmpty ? '' : ' overriddenByEnv=${fromEnv.join(',')}'}',
     );
   } on ConfigException catch (e) {
@@ -283,7 +284,25 @@ Future<int> runServerProcess({
     _log.severe('config load failed: ${describeError(e)}', e, st);
     return 1;
   }
-  setLogLevel(config.logLevel);
+  setLogLevel(loaded.logLevel);
+
+  final ServerConfig config;
+  try {
+    config = loaded.withAppVersion(loadWhatsNewFile(loaded.appVersion));
+  } on WhatsNewFileException catch (e) {
+    _log.severe(
+      'config invalid: APP_WHATS_NEW_FILE ${e.path}: ${e.problems.join('; ')}',
+    );
+    return 1;
+  } catch (e, st) {
+    _log.severe(
+      'whats new file load failed '
+      'path=${loaded.appVersion.whatsNewFile}: ${describeError(e)}',
+      e,
+      st,
+    );
+    return 1;
+  }
 
   // Шаг 2–3: база и HTTP.
   final RunningServer server;

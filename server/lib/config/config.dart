@@ -265,6 +265,25 @@ class ServerConfig {
     );
   }
 
+  ServerConfig withAppVersion(AppVersionSettings appVersion) => ServerConfig(
+    host: host,
+    port: port,
+    database: database,
+    logLevel: logLevel,
+    jwtSecret: jwtSecret,
+    inviteCodeSecret: inviteCodeSecret,
+    migrationsDir: migrationsDir,
+    trustedProxies: trustedProxies,
+    privacyContact: privacyContact,
+    privacyOperator: privacyOperator,
+    privacyStorageLocation: privacyStorageLocation,
+    privacyLogsRetention: privacyLogsRetention,
+    privacyBackupRetention: privacyBackupRetention,
+    privacyTransport: privacyTransport,
+    appVersion: appVersion,
+    admin: admin,
+  );
+
   /// Настройки для лога старта — секреты замаскированы.
   Map<String, Object?> toLogContext() => {
     'host': host,
