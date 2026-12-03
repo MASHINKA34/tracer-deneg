@@ -13,6 +13,7 @@ import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/features/holidays/holiday_banner_slot.dart';
 import 'package:milionchik/features/profile/theme_mode.dart';
 import 'package:milionchik/features/update/app_update.dart';
+import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/components/holiday_banner.dart';
 import 'package:milionchik/ui/components/month_card.dart';
 import 'package:milionchik/ui/components/update_banner.dart';
@@ -26,6 +27,11 @@ import '../holidays/holiday_banner_fixture.dart';
 import 'app_update_fixture.dart';
 
 Finder get _update => find.byType(UpdateBanner);
+
+Finder _button(String label) => find.descendant(
+  of: _update,
+  matching: find.widgetWithText(AppButton, label),
+);
 
 Finder get _close => find.descendant(
   of: _update,
@@ -99,9 +105,8 @@ void main() {
   }
 
   testUnmounting('новая версия: плашка над карточкой месяца и над '
-      'праздничной, первая строка заметок, тап — ссылка в браузере', (
-    tester,
-  ) async {
+      'праздничной, кнопки вместо строки заметок, тап по телу плашки ничего '
+      'не открывает, «Обновить» - ссылка в браузере', (tester) async {
     final now = DateTime(2026, 10, 28, 12);
     await startApp(
       tester,
@@ -115,7 +120,10 @@ void main() {
     expect(_update, findsOneWidget);
     expect(find.byType(HolidayBanner), findsOneWidget);
     expect(find.text('Вышла версия 1.1.0'), findsOneWidget);
-    expect(find.text('Плашка обновления'), findsOneWidget);
+    expect(find.text('Плашка обновления'), findsNothing);
+    expect(find.text('Нажми, чтобы скачать'), findsNothing);
+    expect(_button('Что нового'), findsOneWidget);
+    expect(_button('Обновить'), findsOneWidget);
     final update = tester.getRect(_update);
     final holiday = tester.getRect(find.byType(HolidayBanner));
     final card = tester.getRect(find.byType(MonthCard));
@@ -126,6 +134,10 @@ void main() {
 
     await tapAndWait(tester, find.text('Вышла версия 1.1.0'));
 
+    expect(launcher.opened, isEmpty);
+
+    await tapAndWait(tester, _button('Обновить'));
+
     expect(launcher.opened, [Uri.parse(testDownloadUrl)]);
     expect(
       logs.linesOf('update', Level.INFO),
@@ -133,8 +145,8 @@ void main() {
     );
   });
 
-  testUnmounting('без заметок — «Нажми, чтобы скачать»; ссылка не открылась '
-      '— снекбар', (tester) async {
+  testUnmounting('без заметок - только «Обновить» во всю ширину; ссылка не '
+      'открылась - снекбар', (tester) async {
     final now = DateTime(2026, 10, 19, 12);
     launcher.result = false;
     await startApp(
@@ -143,7 +155,10 @@ void main() {
       stored: StoredAppUpdate(info: versionInfo(), checkedAt: now),
     );
 
-    expect(find.text('Нажми, чтобы скачать'), findsOneWidget);
+    expect(find.text('Нажми, чтобы скачать'), findsNothing);
+    expect(_button('Что нового'), findsNothing);
+    expect(_button('Обновить'), findsOneWidget);
+    expect(tester.getSize(_button('Обновить')).width, 336 - 13 * 2);
     expect(find.byType(HolidayBanner), findsNothing);
     expect(
       tester.getRect(find.byType(MonthCard)).top -
@@ -151,7 +166,7 @@ void main() {
       14,
     );
 
-    await tapAndWait(tester, _update);
+    await tapAndWait(tester, _button('Обновить'));
 
     expect(launcher.opened, hasLength(1));
     expect(find.text('Не удалось открыть ссылку'), findsOneWidget);

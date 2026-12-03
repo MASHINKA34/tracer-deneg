@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 
+import '../../core/router.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/snackbar.dart';
 import '../../ui/components/update_banner.dart';
 import '../expense/expense_snackbar_layer.dart';
 import 'app_update.dart';
+import 'whats_new_screen.dart' show WhatsNewFrom;
 
 final _log = Logger('update');
 
@@ -24,10 +27,18 @@ class _UpdateBannerSlotState extends ConsumerState<UpdateBannerSlot> {
   void initState() {
     super.initState();
     final s = ref.read(appUpdateProvider);
+    final items = whatsNewItems(s.info);
     _log.fine(
       'update banner shown version=${s.info?.latestVersionCode ?? '-'} '
-      'name=${s.info?.latestVersionName ?? '-'} current=${s.current}',
+      'name=${s.info?.latestVersionName ?? '-'} '
+      'whatsNew=${items.length} items current=${s.current}',
     );
+    if (whatsNewFromNotes(s.info)) {
+      _log.fine(
+        'whats new items taken from notes lines=${items.length} '
+        '(server without whatsNew)',
+      );
+    }
   }
 
   Future<void> _open() async {
@@ -56,6 +67,11 @@ class _UpdateBannerSlotState extends ConsumerState<UpdateBannerSlot> {
     }
   }
 
+  void _openWhatsNew() {
+    _log.fine('update banner whats new tap → ${AppRoutes.whatsNew}');
+    context.push(AppRoutes.whatsNew, extra: WhatsNewFrom.banner);
+  }
+
   void _close() {
     _log.fine('update banner close tap');
     ref.read(appUpdateProvider.notifier).dismissBanner();
@@ -65,10 +81,11 @@ class _UpdateBannerSlotState extends ConsumerState<UpdateBannerSlot> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final info = ref.watch(appUpdateProvider.select((s) => s.info));
+    final items = whatsNewItems(info);
     return UpdateBanner(
       title: l10n.updateBannerTitle(info?.latestVersionName ?? ''),
-      subtitle: firstNotesLine(info?.notes) ?? l10n.updateBannerSubtitle,
-      onTap: _open,
+      onWhatsNew: items.isEmpty ? null : _openWhatsNew,
+      onUpdate: _open,
       onClose: _close,
     );
   }
