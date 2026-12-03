@@ -28,12 +28,16 @@ AppVersionInfo versionInfo({
   int min = 1,
   String? url = testDownloadUrl,
   String? notes,
+  List<String>? whatsNew,
+  LocalDate? releaseDate,
 }) => AppVersionInfo(
   latestVersionCode: latest,
   latestVersionName: name,
   minVersionCode: min,
   downloadUrl: url,
   notes: notes,
+  whatsNew: whatsNew,
+  releaseDate: releaseDate,
 );
 
 final class UpdateServer {

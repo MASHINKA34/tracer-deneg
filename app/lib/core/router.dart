@@ -33,6 +33,7 @@ import '../features/search/search_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/stats/stats_screen.dart';
 import '../features/update/update_required_screen.dart';
+import '../features/update/whats_new_screen.dart';
 import '../ui/catalog/catalog_screen.dart';
 import 'app_frame.dart';
 import 'auth_gate.dart';
@@ -74,6 +75,7 @@ abstract final class AppRoutes {
   static const String joinBudget = '/budgets/join';
   static const String budget = '/budgets/:id';
   static const String updateRequired = '/update';
+  static const String whatsNew = '/whats-new';
 
   static const String newExpenseName = 'newExpense';
   static const String searchName = 'search';
@@ -101,6 +103,7 @@ abstract final class AppRoutes {
   static const String joinBudgetName = 'joinBudget';
   static const String budgetName = 'budget';
   static const String updateRequiredName = 'updateRequired';
+  static const String whatsNewName = 'whatsNew';
 
   static const String authStack = '/auth';
 
@@ -482,6 +485,14 @@ GoRouter buildRouter({
         parentNavigatorKey: rootKey,
         builder: (context, state) =>
             const AppFrame(child: UpdateRequiredScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.whatsNew,
+        name: AppRoutes.whatsNewName,
+        parentNavigatorKey: rootKey,
+        builder: (context, state) => AppFrame(
+          child: WhatsNewScreen(from: WhatsNewFrom.ofExtra(state.extra)),
+        ),
       ),
       GoRoute(
         path: AppRoutes.login,

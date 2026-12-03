@@ -165,6 +165,19 @@ String? firstNotesLine(String? notes) {
   return null;
 }
 
+List<String> whatsNewItems(AppVersionInfo? info) {
+  if (info == null) return const [];
+  final source = info.whatsNew ?? info.notes?.split('\n');
+  if (source == null) return const [];
+  return [
+    for (final item in source)
+      if (item.trim().isNotEmpty) item.trim(),
+  ];
+}
+
+bool whatsNewFromNotes(AppVersionInfo? info) =>
+    info != null && info.whatsNew == null && info.notes != null;
+
 final class AppUpdateState {
   const AppUpdateState({
     required this.current,
