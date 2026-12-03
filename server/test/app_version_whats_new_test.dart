@@ -15,6 +15,8 @@ import 'support/test_support.dart';
 
 const _url = 'https://example.org/releases/latest/download/milionchik.apk';
 
+final _sha = 'a' * 64;
+
 final _entry5 = WhatsNewEntry(
   versionCode: 5,
   versionName: '1.1.2',
@@ -36,6 +38,7 @@ AppVersionSettings _settings({
   List<WhatsNewEntry>? entries,
   bool missing = false,
   String file = 'whats_new.json',
+  String? sha256,
 }) => AppVersionSettings(
   latestVersionCode: latest,
   latestVersionName: latest == null ? null : name,
@@ -44,6 +47,7 @@ AppVersionSettings _settings({
   whatsNewFile: file,
   whatsNew: missing ? const [] : entries,
   whatsNewFileMissing: missing,
+  downloadSha256: sha256,
 );
 
 Future<(Response, Map<String, Object?>)> _get(
@@ -191,7 +195,7 @@ void main() {
         'downloadUrl': _url,
         'notes': 'Заметки из env',
       });
-      logAppVersionConfig(_settings(notes: 'Заметки из env'));
+      logAppVersionConfig(_settings(notes: 'Заметки из env', sha256: _sha));
       expect(logs.text, contains('whatsNew=none (whats new file not read)'));
       expect(logs.text, isNot(contains('WARN')));
     });
@@ -248,7 +252,7 @@ void main() {
 
   group('лог старта: строка версии и предупреждения', () {
     test('запись есть - число пунктов и дата записи', () {
-      logAppVersionConfig(_settings(entries: [_entry5, _entry4]));
+      logAppVersionConfig(_settings(entries: [_entry5, _entry4], sha256: _sha));
 
       expect(
         logs.text,

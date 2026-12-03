@@ -44,8 +44,16 @@ void logAppVersionConfig(AppVersionSettings settings) {
     'app version config latest=${settings.latestVersionCode}/'
     '${settings.latestVersionName} min=$min url=${settings.downloadHost} '
     'notes=${settings.releaseNotes == null ? 'empty' : '${settings.releaseNotes!.runes.length} chars'} '
-    'whatsNew=$whatsNew',
+    'whatsNew=$whatsNew size=${settings.downloadSizeForLog} '
+    'sha256=${settings.downloadSha256ForLog}',
   );
+  if (settings.downloadSha256 == null) {
+    _log.warning(
+      'APP_DOWNLOAD_SHA256 is empty while latest=$latest is set → apps '
+      'install without a hash check (Android still checks the signature); '
+      'set it from Get-FileHash <apk> -Algorithm SHA256',
+    );
+  }
   if (settings.whatsNewRead && !settings.whatsNewFileMissing && entry == null) {
     _log.warning(
       'no whats new entry for latest=$latest in ${settings.whatsNewFile} → '

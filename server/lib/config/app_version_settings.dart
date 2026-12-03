@@ -12,6 +12,8 @@ final class AppVersionSettings {
     this.whatsNewFile = defaultWhatsNewFile,
     this.whatsNew,
     this.whatsNewFileMissing = false,
+    this.downloadSize,
+    this.downloadSha256,
   });
 
   static const AppVersionSettings disabled = AppVersionSettings();
@@ -24,6 +26,8 @@ final class AppVersionSettings {
   final String whatsNewFile;
   final List<WhatsNewEntry>? whatsNew;
   final bool whatsNewFileMissing;
+  final int? downloadSize;
+  final String? downloadSha256;
 
   bool get whatsNewRead => whatsNew != null;
 
@@ -59,6 +63,8 @@ final class AppVersionSettings {
     whatsNewFile: file,
     whatsNew: entries,
     whatsNewFileMissing: missing,
+    downloadSize: downloadSize,
+    downloadSha256: downloadSha256,
   );
 
   String? get downloadHost =>
@@ -76,8 +82,15 @@ final class AppVersionSettings {
           : null,
       whatsNew: whatsNewItems,
       releaseDate: entry?.date,
+      downloadSize: checkEnabled ? downloadSize : null,
+      downloadSha256: checkEnabled ? downloadSha256 : null,
     );
   }
+
+  String get downloadSizeForLog => downloadSize?.toString() ?? 'empty';
+
+  String get downloadSha256ForLog =>
+      downloadSha256 == null ? 'empty' : sha256Prefix(downloadSha256!);
 
   Map<String, Object?> toLogContext() => {
     'appLatest': checkEnabled
@@ -89,6 +102,8 @@ final class AppVersionSettings {
         ? 'empty'
         : '${releaseNotes!.runes.length} chars',
     'appWhatsNewFile': whatsNewFile,
+    'appDownloadSize': downloadSizeForLog,
+    'appDownloadSha256': downloadSha256ForLog,
   };
 
   static AppVersionSettings parse(
@@ -148,6 +163,18 @@ final class AppVersionSettings {
       );
     }
 
+    final size = whole('APP_DOWNLOAD_SIZE');
+
+    final rawSha = value('APP_DOWNLOAD_SHA256');
+    final sha = normalizeSha256Hex(rawSha);
+    if (rawSha != null && sha == null) {
+      problems.add(
+        'APP_DOWNLOAD_SHA256 must be $sha256HexLength hex characters '
+        '(SHA-256 of the APK, like Get-FileHash -Algorithm SHA256 prints), '
+        'got ${rawSha.length} chars "$rawSha"',
+      );
+    }
+
     return AppVersionSettings(
       latestVersionCode: latest,
       latestVersionName: name,
@@ -155,6 +182,8 @@ final class AppVersionSettings {
       downloadUrl: url,
       releaseNotes: notes,
       whatsNewFile: value('APP_WHATS_NEW_FILE') ?? defaultWhatsNewFile,
+      downloadSize: size,
+      downloadSha256: sha,
     );
   }
 }
