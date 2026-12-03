@@ -1,3 +1,4 @@
+import '../time/local_date.dart';
 import 'json.dart';
 
 const String appVersionHeader = 'X-App-Version';
@@ -7,6 +8,10 @@ const String appVersionNameHeader = 'X-App-Version-Name';
 const int appVersionCodeWithoutHeader = 1;
 
 const int maxReleaseNotesLength = 500;
+
+const int maxWhatsNewItems = 10;
+
+const int maxWhatsNewItemLength = 200;
 
 const int maxAppVersionNameLength = 32;
 
@@ -34,6 +39,8 @@ final class AppVersionInfo {
     this.minVersionCode = appVersionCodeWithoutHeader,
     this.downloadUrl,
     this.notes,
+    this.whatsNew,
+    this.releaseDate,
   });
 
   factory AppVersionInfo.fromJson(Object? json) {
@@ -44,6 +51,12 @@ final class AppVersionInfo {
       minVersionCode: r.integer('minVersionCode'),
       downloadUrl: r.optString('downloadUrl'),
       notes: r.optString('notes'),
+      whatsNew: r.json['whatsNew'] == null
+          ? null
+          : List.unmodifiable(r.strings('whatsNew')),
+      releaseDate: r.json['releaseDate'] == null
+          ? null
+          : r.date('releaseDate'),
     );
   }
 
@@ -52,6 +65,8 @@ final class AppVersionInfo {
   final int minVersionCode;
   final String? downloadUrl;
   final String? notes;
+  final List<String>? whatsNew;
+  final LocalDate? releaseDate;
 
   bool get checkEnabled => latestVersionCode != null;
 
@@ -61,6 +76,8 @@ final class AppVersionInfo {
     'minVersionCode': minVersionCode,
     'downloadUrl': downloadUrl,
     'notes': notes,
+    if (whatsNew != null) 'whatsNew': [...?whatsNew],
+    if (releaseDate != null) 'releaseDate': releaseDate.toString(),
   };
 
   @override
@@ -70,7 +87,9 @@ final class AppVersionInfo {
       other.latestVersionName == latestVersionName &&
       other.minVersionCode == minVersionCode &&
       other.downloadUrl == downloadUrl &&
-      other.notes == notes;
+      other.notes == notes &&
+      _sameItems(other.whatsNew, whatsNew) &&
+      other.releaseDate == releaseDate;
 
   @override
   int get hashCode => Object.hash(
@@ -79,6 +98,8 @@ final class AppVersionInfo {
     minVersionCode,
     downloadUrl,
     notes,
+    whatsNew == null ? null : Object.hashAll(whatsNew!),
+    releaseDate,
   );
 
   @override
@@ -86,5 +107,16 @@ final class AppVersionInfo {
       'AppVersionInfo(latest=${latestVersionCode ?? '-'}/'
       '${latestVersionName ?? '-'} min=$minVersionCode '
       'url=${downloadUrl == null ? '-' : 'set'} '
-      'notes=${notes == null ? '-' : '${notes!.length} chars'})';
+      'notes=${notes == null ? '-' : '${notes!.length} chars'}'
+      '${whatsNew == null ? '' : ' whatsNew=${whatsNew!.length} items'}'
+      '${releaseDate == null ? '' : ' released=$releaseDate'})';
+}
+
+bool _sameItems(List<String>? a, List<String>? b) {
+  if (a == null || b == null) return a == b;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
