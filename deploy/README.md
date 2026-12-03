@@ -636,18 +636,29 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 
 ## Версия приложения
 
-Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при каждом запуске и при возврате на экран, если с прошлой проверки прошло больше 6 часов, показывает плашку «Вышла версия …» с кнопками «Что нового» (страница с пунктами о версии) и «Обновить» (ссылка на APK) над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
+Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при каждом запуске и при возврате на экран, если с прошлой проверки прошло больше 6 часов, показывает плашку «Вышла версия …» с кнопками «Что нового» (страница с пунктами о версии) и «Обновить» (скачивание и установка APK внутри приложения, см. «Обновление внутри приложения» ниже) над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
 
 | Переменная | Что это |
 |---|---|
 | `APP_LATEST_VERSION_CODE` | versionCode последнего APK - число после `+` в `version` из `app/pubspec.yaml` (у `1.1.0+2` это `2`). Пусто - проверка выключена: плашки нет, при старте `WARN app version check disabled: APP_LATEST_VERSION_CODE is empty` |
 | `APP_LATEST_VERSION_NAME` | Имя этой версии, как `1.1.0`; обязательно, если задан код |
-| `APP_DOWNLOAD_URL` | Ссылка на APK, обязательна, если задан код. Для GitHub Releases - `https://github.com/MASHINKA34/tracer-deneg/releases/latest/download/milionchik.apk` (всегда последний релиз) |
+| `APP_DOWNLOAD_URL` | Ссылка на APK, обязательна, если задан код. Рекомендуется адрес файла именно этой версии - `https://github.com/MASHINKA34/tracer-deneg/releases/download/v<версия>/milionchik.apk` (например `.../download/v1.1.3/milionchik.apk`): тогда `APP_DOWNLOAD_SIZE` и `APP_DOWNLOAD_SHA256` всегда описывают тот же файл. Ссылка `.../releases/latest/download/milionchik.apk` (всегда последний релиз) остаётся для людей; старые сборки работают с любой |
+| `APP_DOWNLOAD_SIZE` | Размер APK в байтах, необязательно, целое от 1. Приложение пишет его на кнопке («Обновить · 85 МБ») и сверяет со скачанным файлом. Пусто - на кнопке просто «Обновить», размер не сверяется |
+| `APP_DOWNLOAD_SHA256` | SHA-256 этого APK, необязательно, ровно 64 шестнадцатеричных символа (регистр любой, хранится в нижнем). Приложение сверяет его со скачанным файлом и не ставит файл, если хеш другой. Пусто - установка без проверки хеша (Android всё равно проверяет подпись), при старте `WARN  [app] no APP_DOWNLOAD_SHA256 for latest=… → apps install without a hash check …` |
 | `APP_MIN_VERSION_CODE` | Минимальная сборка, пусто - 1. Сборки ниже получают `426 upgrade_required` на `/api/v1/sync/*` и `/api/v1/me` и экран обязательного обновления |
 | `APP_RELEASE_NOTES` | Запасной текст «Что нового», до 500 символов, необязательно: если в `server/whats_new.json` нет записи для `APP_LATEST_VERSION_CODE`, приложения получают его одним пунктом; сборки 1.1.0 и 1.1.1 показывают его первую строку на плашке. Кириллица и пробелы без кавычек допустимы, `$` - нет |
 | `APP_WHATS_NEW_FILE` | Путь к файлу «Что нового», необязательно; пусто - `whats_new.json` в рабочей папке сервера (локально `server/whats_new.json`, в образе `/app/whats_new.json`). В compose не передаётся и не нужен: файл лежит в образе |
 
-Неверное значение (не число, нет имени или ссылки при заданном коде, заметки длиннее 500 символов) - сервер не стартует и пишет `config invalid: …` с названием переменной.
+Неверное значение (не число, нет имени или ссылки при заданном коде, заметки длиннее 500 символов, `APP_DOWNLOAD_SIZE` не целое от 1, `APP_DOWNLOAD_SHA256` не 64 hex-символа) - сервер не стартует и пишет `config invalid: …` с названием переменной.
+
+Размер и хеш APK в PowerShell (файл, который уходит в GitHub Releases):
+
+```powershell
+(Get-Item .\app\build\app\outputs\flutter-apk\app-release.apk).Length
+(Get-FileHash .\app\build\app\outputs\flutter-apk\app-release.apk -Algorithm SHA256).Hash.ToLower()
+```
+
+Размер и хеш отдаются ключами `downloadSize` и `downloadSha256` только вместе с `APP_LATEST_VERSION_CODE`; без значения ключа в ответе нет. В строке лога старта - `INFO  [app] app version config latest=6/1.1.3 … size=84860417 sha256=1dae39b9…` (первые 8 символов хеша) или `size=empty sha256=empty`.
 
 ### Файл «Что нового»
 
@@ -681,7 +692,7 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 
 В ответ `/api/v1/app/version` к старым ключам добавляются, только когда есть значение: `whatsNew` - пункты записи последней версии (другие версии не отдаются; записи нет - `APP_RELEASE_NOTES` одним пунктом; нет ничего - ключа нет) и `releaseDate` - дата этой записи. `notes` - как раньше `APP_RELEASE_NOTES`; если он пуст, а запись есть - пункты через перевод строки, целыми пунктами до 500 символов (так у 1.1.0 и 1.1.1 на плашке первый пункт). Проверка выключена - новых ключей нет. В debug-строке `app version served …` - `whatsNew=<число пунктов>`, текст пунктов в лог не пишется.
 
-`deploy/docker-compose.yml` передаёт серверу только перечисленные в нём переменные, `APP_*` среди них нет. Один раз добавить в `environment` сервиса `server` (в `docker-compose.yml` или в свой override-файл compose) пять строк:
+`deploy/docker-compose.yml` передаёт серверу только перечисленные в нём переменные, `APP_*` среди них нет. Один раз добавить в `environment` сервиса `server` (в `docker-compose.yml` или в свой override-файл compose) семь строк (в `deploy/docker-compose.home.yml` они уже есть):
 
 ```yaml
       APP_LATEST_VERSION_CODE: ${APP_LATEST_VERSION_CODE:-}
@@ -689,9 +700,13 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
       APP_MIN_VERSION_CODE: ${APP_MIN_VERSION_CODE:-}
       APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-}
       APP_RELEASE_NOTES: ${APP_RELEASE_NOTES:-}
+      APP_DOWNLOAD_SIZE: ${APP_DOWNLOAD_SIZE:-}
+      APP_DOWNLOAD_SHA256: ${APP_DOWNLOAD_SHA256:-}
 ```
 
-Порядок выпуска новой версии: запись в `server/whats_new.json` в коммите с новой версией; сначала сервер с `--build` (обновление 13.1 или Д.8, новые миграции применятся сами, образ пересобирается вместе с `whats_new.json`) - файл читается только при старте, поэтому выкладка сервера идёт до правки `APP_LATEST_*`; потом APK в GitHub Releases, потом в `deploy/.env` новые `APP_LATEST_*` и перезапуск сервера:
+Сервер с этими строками в compose, но старым `.env` работает как раньше: пустые переменные - ключей в ответе нет.
+
+Порядок выпуска новой версии: запись в `server/whats_new.json` в коммите с новой версией; сначала сервер с `--build` (обновление 13.1 или Д.8, новые миграции применятся сами, образ пересобирается вместе с `whats_new.json`) - файл читается только при старте, поэтому выкладка сервера идёт до правки `APP_LATEST_*`; потом APK в GitHub Releases, потом в `deploy/.env` новые `APP_LATEST_*`, `APP_DOWNLOAD_URL` этой версии, `APP_DOWNLOAD_SIZE` и `APP_DOWNLOAD_SHA256` этого файла и перезапуск сервера:
 
 ```bash
 cd /opt/milionchik/deploy
@@ -701,7 +716,25 @@ docker compose logs --no-color server | grep 'app version'
 curl -fsS https://<домен>/api/v1/app/version
 ```
 
-В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com … whatsNew=2 items (file entry …)`, в ответе - новые `latestVersionCode`, `latestVersionName`, `whatsNew` и `releaseDate`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.
+В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com … whatsNew=2 items (file entry …) size=… sha256=…`, в ответе - новые `latestVersionCode`, `latestVersionName`, `whatsNew`, `releaseDate`, `downloadSize` и `downloadSha256`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.
+
+### Обновление внутри приложения
+
+С версии после 1.1.1 «Обновить» на плашке и на странице «Что нового» и «Скачать обновление» на экране «Обнови, чтобы продолжить» не открывают браузер, а обновляют приложение сами:
+
+1. Приложение проверяет разрешение «Установка неизвестных приложений» для Милиончика (`REQUEST_INSTALL_PACKAGES`) до скачивания. Нет его - шторка «Разреши обновление», «Открыть настройки» открывает переключатель «Разрешить установку из этого источника» для Милиончика; после возврата (на Android 11 - и после холодного старта не позже 15 минут) обновление продолжается само. Вернулся без переключателя - «Без разрешения обновить внутри приложения не получится» и кнопки «Открыть настройки» / «Скачать через браузер».
+2. Скачивание APK по `APP_DOWNLOAD_URL` своим клиентом (без токена и заголовков API, редиректы GitHub разрешены, соединение 15 с, тишина в приёме 30 с) в кэш приложения `cache/update/milionchik-<versionCode>.apk.part`, с прогрессом «Скачиваем… 34 из 85 МБ» и «Отмена»; без докачки - «Попробовать ещё» качает заново, недокачанный файл удаляется.
+3. Проверка файла: размер = `APP_DOWNLOAD_SIZE`, SHA-256 = `APP_DOWNLOAD_SHA256` (если заданы), пакет `ru.milionchik.app`, versionCode выше установленного. Не совпало - файл удаляется, «Файл скачался с ошибкой» и «Попробовать ещё» / «Скачать через браузер».
+4. Установка через `PackageInstaller` и системное окно Android «Обновить приложение?» - без него Android не даёт. «Отмена» в окне - снова «Обновить», проверенный файл ставится повторно без скачивания до перезапуска приложения; ошибка Android - «Android не установил обновление» и «Скачать через браузер». После установки Android закрывает старую версию, человек открывает приложение снова.
+5. При следующем запуске папка `cache/update` удаляется целиком, незавершённые сессии установки бросаются, в логе - `in-app update finished: now 6/1.1.3, leftovers removed files=1 bytes=84860417`.
+
+Ограничение: работает у тех, кто уже поставил версию с этой функцией; у кого 1.1.0 или 1.1.1 - ещё один раз через браузер, как раньше.
+
+Строки лога приложения (`adb logcat -s milionchik`, модуль `[update]`): `in-app update start version=6/1.1.3 size=… sha256=1dae39b9… from=banner`, `download started host=github.com …`, `download done bytes=… in …ms (… MB/s)`, `apk verified size=ok sha256=ok package=ok versionCode=6 in …ms`, `install session 1234 committed → waiting for the Android confirmation`, `install confirmation shown session=1234`; ошибки - `download failed at …/… MB after …ms: … → retry or browser`, `apk rejected: sha256 mismatch expected=… got=… → file deleted`, `install failed session=… status=STATUS_FAILURE_CONFLICT message=… → browser offered`. Сторона Android пишет туда же: `session 1234 created size=…`, `session 1234 written … bytes in …ms`, `install status session=1234 status=STATUS_PENDING_USER_ACTION …`, `inspectApk size=… sha256=… package=… versionCode=… in …ms`.
+
+Выключатель сборки: `flutter build apk --release --dart-define=IN_APP_UPDATE=false …` - «Обновить» снова открывает ссылку во внешнем браузере, канал установки не вызывается ни разу; по умолчанию (без флага) обновление внутри приложения включено.
+
+Сборки для магазинов (Google Play, RuStore) - отдельной задачей, сейчас их нет. Google Play запрещает приложению обновлять себя в обход Play, поэтому такая сборка собирается с `--dart-define=IN_APP_UPDATE=false` и без разрешения `REQUEST_INSTALL_PACKAGES`: в манифесте этой сборки (отдельный flavor или `src/<flavor>/AndroidManifest.xml`) строка `<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>` с `xmlns:tools="http://schemas.android.com/tools"` в корне манифеста.
 
 ## Админ-панель
 
