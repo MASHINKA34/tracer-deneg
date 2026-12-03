@@ -200,9 +200,8 @@ void main() {
       expect(
         logs.text,
         contains(
-          'WARN  [app] APP_DOWNLOAD_SHA256 is empty while latest=6 is set → '
-          'apps install without a hash check (Android still checks the '
-          'signature)',
+          'WARN  [app] no APP_DOWNLOAD_SHA256 for latest=6 → apps install '
+          'without a hash check (Android still checks the signature)',
         ),
       );
     });

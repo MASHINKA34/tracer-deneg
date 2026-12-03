@@ -49,9 +49,9 @@ void logAppVersionConfig(AppVersionSettings settings) {
   );
   if (settings.downloadSha256 == null) {
     _log.warning(
-      'APP_DOWNLOAD_SHA256 is empty while latest=$latest is set → apps '
-      'install without a hash check (Android still checks the signature); '
-      'set it from Get-FileHash <apk> -Algorithm SHA256',
+      'no APP_DOWNLOAD_SHA256 for latest=$latest → apps install without a '
+      'hash check (Android still checks the signature); set it from '
+      'Get-FileHash <apk> -Algorithm SHA256',
     );
   }
   if (settings.whatsNewRead && !settings.whatsNewFileMissing && entry == null) {
