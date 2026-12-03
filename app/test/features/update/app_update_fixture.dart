@@ -16,6 +16,7 @@ import 'package:milionchik/features/update/app_update.dart';
 import 'package:shared/shared.dart';
 
 import '../../data/api/fake_api_adapter.dart';
+import 'in_app_update_fixture.dart';
 
 const AppVersion appV1 = AppVersion(code: 1, name: '1.0.0');
 
@@ -30,6 +31,8 @@ AppVersionInfo versionInfo({
   String? notes,
   List<String>? whatsNew,
   LocalDate? releaseDate,
+  int? downloadSize,
+  String? downloadSha256,
 }) => AppVersionInfo(
   latestVersionCode: latest,
   latestVersionName: name,
@@ -38,6 +41,8 @@ AppVersionInfo versionInfo({
   notes: notes,
   whatsNew: whatsNew,
   releaseDate: releaseDate,
+  downloadSize: downloadSize,
+  downloadSha256: downloadSha256,
 );
 
 final class UpdateServer {
@@ -84,6 +89,7 @@ List<Override> updateOverrides({
   FakeLauncher? launcher,
   AppVersion version = appV1,
   StoredAppUpdate stored = StoredAppUpdate.empty,
+  InAppRig? inApp,
 }) => [
   appDatabaseProvider.overrideWithValue(db),
   clockProvider.overrideWithValue(Clock(now: now)),
@@ -92,6 +98,7 @@ List<Override> updateOverrides({
     launcher: launcher,
     version: version,
     stored: stored,
+    inApp: inApp,
   ),
 ];
 
@@ -100,6 +107,7 @@ List<Override> updateAppOverrides({
   FakeLauncher? launcher,
   AppVersion version = appV1,
   StoredAppUpdate stored = StoredAppUpdate.empty,
+  InAppRig? inApp,
 }) => [
   appVersionProvider.overrideWithValue(version),
   startupAppUpdateProvider.overrideWithValue(stored),
@@ -115,6 +123,7 @@ List<Override> updateAppOverrides({
     return client;
   }),
   if (launcher != null) urlLauncherProvider.overrideWithValue(launcher.call),
+  ...(inApp ?? InAppRig()).overrides,
 ];
 
 ProviderContainer updateContainer({
@@ -124,6 +133,7 @@ ProviderContainer updateContainer({
   FakeLauncher? launcher,
   AppVersion version = appV1,
   StoredAppUpdate stored = StoredAppUpdate.empty,
+  InAppRig? inApp,
 }) {
   final container = ProviderContainer(
     overrides: updateOverrides(
@@ -133,6 +143,7 @@ ProviderContainer updateContainer({
       launcher: launcher,
       version: version,
       stored: stored,
+      inApp: inApp,
     ),
   );
   addTearDown(container.dispose);

@@ -418,6 +418,16 @@ final class AppUpdateController extends Notifier<AppUpdateState> {
     await _save(PrefKeys.appUpdateBannerHidden, jsonEncode(hidden.toJson()));
   }
 
+  Future<AppVersionInfo?> infoForDownload({required String from}) async {
+    if (state.info?.downloadUrl != null) return state.info;
+    _log.info(
+      'download tap from=$from without a link yet → asking the server first',
+    );
+    await _check('download tap without a link');
+    if (!ref.mounted) return null;
+    return state.info;
+  }
+
   Future<bool> openDownload({required String from}) async {
     final sw = Stopwatch()..start();
     var url = state.info?.downloadUrl;

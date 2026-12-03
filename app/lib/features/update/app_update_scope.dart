@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 
 import 'app_update.dart';
+import 'in_app_update.dart';
 
 final _log = Logger('update');
 
@@ -19,19 +20,30 @@ class AppUpdateScope extends ConsumerStatefulWidget {
 
 class _AppUpdateScopeState extends ConsumerState<AppUpdateScope> {
   late final AppUpdateController _update = ref.read(appUpdateProvider.notifier);
+  late final InAppUpdateController _inApp = ref.read(
+    inAppUpdateProvider.notifier,
+  );
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _resumed);
-    _log.fine('update scope mounted → check on start and on resume');
+    _log.fine(
+      'update scope mounted → check and in-app update cleanup on start, '
+      'both on resume',
+    );
     Future.microtask(() {
-      if (mounted) unawaited(_update.started());
+      if (!mounted) return;
+      unawaited(_update.started());
+      unawaited(_inApp.started());
     });
   }
 
-  void _resumed() => unawaited(_update.resumed());
+  void _resumed() {
+    unawaited(_update.resumed());
+    unawaited(_inApp.resumed());
+  }
 
   @override
   void dispose() {

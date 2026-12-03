@@ -21,6 +21,7 @@ abstract final class PrefKeys {
   static const String appUpdateInfo = 'appUpdateInfo';
   static const String appUpdateCheckedAt = 'appUpdateCheckedAt';
   static const String appUpdateBannerHidden = 'appUpdateBannerHidden';
+  static const String appUpdateInstallRequested = 'appUpdateInstallRequested';
   static const String avatar = 'avatar';
   static const String passwordChangeRequired = 'passwordChangeRequired';
   static const String consent = 'consent';
@@ -34,6 +35,7 @@ abstract final class PrefKeys {
     appUpdateInfo,
     appUpdateCheckedAt,
     appUpdateBannerHidden,
+    appUpdateInstallRequested,
   };
 }
 
