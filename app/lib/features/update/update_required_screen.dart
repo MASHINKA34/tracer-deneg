@@ -6,10 +6,12 @@ import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/components/logo.dart';
-import '../../ui/components/snackbar.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
+import 'apk_size.dart';
 import 'app_update.dart';
+import 'in_app_update.dart';
+import 'update_actions.dart';
 
 final _log = Logger('update');
 
@@ -47,14 +49,7 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
     if (_opening) return;
     setState(() => _opening = true);
     try {
-      final opened = await ref
-          .read(appUpdateProvider.notifier)
-          .openDownload(from: 'update screen');
-      if (!mounted || opened) return;
-      showAppSnackbar(
-        context,
-        text: AppLocalizations.of(context).linkOpenFailed,
-      );
+      await startInAppUpdate(context, ref, from: 'update screen');
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -65,6 +60,7 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final s = ref.watch(appUpdateProvider);
+    final phase = ref.watch(inAppUpdateProvider.select((s) => s.phase));
     final needed = s.neededVersionName;
     final versions = needed == null
         ? l10n.updateRequiredCurrentVersion(s.current.name)
@@ -106,11 +102,20 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
                         ),
                       ),
                       const SizedBox(height: 28),
-                      AppButton(
-                        label: l10n.updateRequiredDownload,
-                        expand: true,
-                        onPressed: _opening ? null : _download,
-                      ),
+                      if (phase.shownInPlaceOfButtons)
+                        const InAppUpdateStatus(
+                          from: 'update screen',
+                          buttonSize: AppButtonSize.l,
+                        )
+                      else
+                        AppButton(
+                          label: updateRequiredButtonLabel(
+                            l10n,
+                            s.info?.downloadSize,
+                          ),
+                          expand: true,
+                          onPressed: _opening ? null : _download,
+                        ),
                       const SizedBox(height: 12),
                       Text(
                         versions,

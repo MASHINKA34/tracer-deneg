@@ -8,13 +8,15 @@ import 'package:shared/shared.dart';
 import '../../core/router.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
-import '../../ui/components/snackbar.dart';
 import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../categories/categories_top_bar.dart';
 import '../profile/profile_budgets.dart' show ProfileCard;
+import 'apk_size.dart';
 import 'app_update.dart';
+import 'in_app_update.dart';
+import 'update_actions.dart';
 
 final _log = Logger('update');
 
@@ -92,19 +94,12 @@ class _WhatsNewScreenState extends ConsumerState<WhatsNewScreen> {
 
   Future<void> _update() async {
     if (_opening) {
-      _log.fine('whats new update tap ignored: link is already opening');
+      _log.fine('whats new update tap ignored: the update is already starting');
       return;
     }
     setState(() => _opening = true);
     try {
-      final opened = await ref
-          .read(appUpdateProvider.notifier)
-          .openDownload(from: 'whats new');
-      if (!mounted || opened) return;
-      showAppSnackbar(
-        context,
-        text: AppLocalizations.of(context).linkOpenFailed,
-      );
+      await startInAppUpdate(context, ref, from: 'whats new');
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -115,6 +110,7 @@ class _WhatsNewScreenState extends ConsumerState<WhatsNewScreen> {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final info = ref.watch(appUpdateProvider.select((s) => s.info));
+    final phase = ref.watch(inAppUpdateProvider.select((s) => s.phase));
     final items = whatsNewItems(info);
     if (items.isEmpty) {
       _leaveEmpty(info);
@@ -149,11 +145,16 @@ class _WhatsNewScreenState extends ConsumerState<WhatsNewScreen> {
       ),
       bottomNavigationBar: Padding(
         padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + bottom),
-        child: AppButton(
-          label: l10n.updateBannerUpdate,
-          expand: true,
-          onPressed: _opening ? null : _update,
-        ),
+        child: phase.shownInPlaceOfButtons
+            ? const InAppUpdateStatus(
+                from: 'whats new',
+                buttonSize: AppButtonSize.l,
+              )
+            : AppButton(
+                label: updateButtonLabel(l10n, info?.downloadSize),
+                expand: true,
+                onPressed: _opening ? null : _update,
+              ),
       ),
     );
   }

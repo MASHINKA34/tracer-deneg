@@ -26,6 +26,7 @@ import '../../support/test_fonts.dart';
 import '../auth/session_expired_fixture.dart' show testUnmounting;
 import '../holidays/holiday_banner_fixture.dart';
 import 'app_update_fixture.dart';
+import 'in_app_update_fixture.dart';
 
 Finder get _update => find.byType(UpdateBanner);
 
@@ -63,6 +64,7 @@ void main() {
     required DateTime Function() now,
     required StoredAppUpdate stored,
     AppDatabase? database,
+    InAppRig? inApp,
   }) async {
     await loadTestFonts();
     tester.view
@@ -83,6 +85,7 @@ void main() {
             server: server,
             launcher: launcher,
             stored: stored,
+            inApp: inApp,
           ),
         ],
         child: const MilionchikApp(),
@@ -112,10 +115,14 @@ void main() {
 
   testUnmounting('новая версия: плашка над карточкой месяца и над '
       'праздничной, кнопки вместо строки заметок, тап по телу плашки ничего '
-      'не открывает, «Обновить» - ссылка в браузере', (tester) async {
+      'не открывает, «Обновить» - обновление внутри приложения', (
+    tester,
+  ) async {
     final now = DateTime(2026, 10, 28, 12);
+    final rig = InAppRig();
     await startApp(
       tester,
+      inApp: rig,
       now: () => now,
       stored: StoredAppUpdate(
         info: versionInfo(notes: '\nПлашка обновления\nи экран'),
@@ -148,21 +155,34 @@ void main() {
 
     expect(launcher.opened, isEmpty);
 
-    await tapAndWait(tester, _button('Обновить'));
+    await tapAndWaitFor(
+      tester,
+      _button('Обновить'),
+      () => rig.installer.calls.contains('confirmInstall:1234'),
+    );
 
-    expect(launcher.opened, [Uri.parse(testDownloadUrl)]);
+    expect(launcher.opened, isEmpty);
+    expect(rig.installer.calls, [
+      'canRequestInstalls',
+      'inspectApk',
+      'install',
+      'confirmInstall:1234',
+    ]);
+    expect(find.text('Подтверди установку в окне Android'), findsOneWidget);
+    expect(_close, findsNothing);
     expect(
       logs.linesOf('update', Level.INFO),
-      contains(contains('download opened url=github.com from=banner in ')),
+      contains(endsWith('size=unknown sha256=none from=banner')),
     );
   });
 
-  testUnmounting('без заметок - только «Обновить» во всю ширину; ссылка не '
-      'открылась - снекбар', (tester) async {
+  testUnmounting('без заметок - только «Обновить» во всю ширину; сборка с '
+      'IN_APP_UPDATE=false: ссылка не открылась - снекбар', (tester) async {
     final now = DateTime(2026, 10, 19, 12);
     launcher.result = false;
     await startApp(
       tester,
+      inApp: InAppRig(enabled: false),
       now: () => now,
       stored: StoredAppUpdate(info: versionInfo(), checkedAt: now),
     );

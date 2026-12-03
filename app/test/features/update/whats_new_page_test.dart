@@ -11,6 +11,7 @@ import 'package:milionchik/core/router.dart';
 import 'package:milionchik/features/month/month_screen.dart';
 import 'package:milionchik/features/update/app_update.dart';
 import 'package:milionchik/features/update/app_update_scope.dart';
+import 'package:milionchik/features/update/in_app_update.dart';
 import 'package:milionchik/features/update/update_required_screen.dart';
 import 'package:milionchik/features/update/whats_new_screen.dart';
 import 'package:milionchik/ui/components/button.dart';
@@ -21,6 +22,7 @@ import '../../data/api/fake_api_adapter.dart';
 import '../../support/app_scope.dart';
 import '../auth/session_expired_fixture.dart' show testUnmounting;
 import 'app_update_fixture.dart';
+import 'in_app_update_fixture.dart';
 
 const List<String> _items = [
   'Трата уходит на сервер сразу после сохранения',
@@ -78,7 +80,7 @@ void main() {
   });
   tearDown(() => logs.dispose());
 
-  Future<_Rig> start(WidgetTester tester) async {
+  Future<_Rig> start(WidgetTester tester, {InAppRig? inApp}) async {
     final rig = _Rig(tester);
     tester.view
       ..devicePixelRatio = 1
@@ -91,7 +93,11 @@ void main() {
         AppUpdateScope(
           child: MilionchikApp(today: LocalDate.fromDateTime(testNow)),
         ),
-        overrides: updateAppOverrides(server: server, launcher: launcher),
+        overrides: updateAppOverrides(
+          server: server,
+          launcher: launcher,
+          inApp: inApp,
+        ),
       ),
     );
     await rig.settle();
@@ -157,10 +163,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testUnmounting('«Обновить» открывает ссылку; не открылась - снекбар над '
-      'кнопкой', (tester) async {
+  testUnmounting('«Обновить · 1 МБ» внизу страницы - обновление внутри '
+      'приложения: прогресс на месте кнопки, затем «Подтверди установку»', (
+    tester,
+  ) async {
+    server.info = versionInfo(
+      whatsNew: _items,
+      downloadSize: testApkSize,
+      downloadSha256: testApkSha,
+    );
+    final inApp = InAppRig();
+    final hold = Completer<void>();
+    inApp.host.holdAfterFirstChunk = hold;
+    final rig = await start(tester, inApp: inApp);
+    await rig.openFromBanner();
+    InAppUpdateState state() => rig.container.read(inAppUpdateProvider);
+
+    await tapAndWaitFor(
+      tester,
+      find.widgetWithText(AppButton, 'Обновить · 1 МБ'),
+      () => state().phase == InAppUpdatePhase.downloading,
+    );
+
+    expect(_page, findsOneWidget);
+    expect(find.text('Скачиваем… 0 из 1 МБ'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Отмена'), findsOneWidget);
+    expect(find.textContaining('Обновить'), findsNothing);
+
+    await tester.runAsync(() async {
+      hold.complete();
+      await waitFor(
+        () => inApp.installer.calls.contains('confirmInstall:1234'),
+      );
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Подтверди установку в окне Android'), findsOneWidget);
+    expect(launcher.opened, isEmpty);
+    expect(
+      logs.linesOf('update', Level.INFO),
+      contains(endsWith('from=whats new')),
+    );
+  });
+
+  testUnmounting('сборка с IN_APP_UPDATE=false: «Обновить» открывает ссылку; '
+      'не открылась - снекбар над кнопкой', (tester) async {
     server.info = versionInfo(whatsNew: _items);
-    final rig = await start(tester);
+    final rig = await start(tester, inApp: InAppRig(enabled: false));
     await rig.openFromBanner();
 
     await rig.tap(_update);

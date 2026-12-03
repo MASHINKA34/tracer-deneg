@@ -2228,7 +2228,7 @@
   "updateBannerWhatsNew": "Что нового",
   "@updateBannerWhatsNew": { "description": "Плашка новой версии: кнопка, открывает страницу «Что нового» с пунктами о новой версии" },
   "updateBannerUpdate": "Обновить",
-  "@updateBannerUpdate": { "description": "Кнопка на плашке новой версии и внизу страницы «Что нового»: открывает ссылку на APK во внешнем браузере" },
+  "@updateBannerUpdate": { "description": "Кнопка на плашке новой версии и внизу страницы «Что нового», когда сервер не сообщил размер файла: скачивает и ставит APK внутри приложения (в сборке с IN_APP_UPDATE=false открывает ссылку во внешнем браузере)" },
   "updateWhatsNewTitle": "Что нового в {version}",
   "@updateWhatsNewTitle": {
     "description": "Страница «Что нового»: заголовок, version - название новой версии с сервера",
@@ -2248,7 +2248,7 @@
   "updateRequiredText": "Обнови приложение, чтобы продолжить вести траты. Данные останутся на месте",
   "@updateRequiredText": { "description": "Экран «Обнови, чтобы продолжить»: текст под заголовком" },
   "updateRequiredDownload": "Скачать обновление",
-  "@updateRequiredDownload": { "description": "Экран «Обнови, чтобы продолжить»: кнопка, открывает ссылку на APK во внешнем браузере" },
+  "@updateRequiredDownload": { "description": "Экран «Обнови, чтобы продолжить»: кнопка, когда сервер не сообщил размер файла; скачивает и ставит APK внутри приложения (в сборке с IN_APP_UPDATE=false открывает ссылку во внешнем браузере)" },
   "updateRequiredVersions": "Твоя версия {current} · нужна {needed}",
   "@updateRequiredVersions": {
     "description": "Экран «Обнови, чтобы продолжить»: строка под кнопкой — установленная версия и версия, которую надо поставить",
@@ -2264,6 +2264,63 @@
       "current": { "type": "String", "example": "1.0.0" }
     }
   },
+  "updateButtonWithSize": "Обновить · {megabytes}\u00a0МБ",
+  "@updateButtonWithSize": {
+    "description": "Кнопка «Обновить» на плашке новой версии и внизу страницы «Что нового» с размером файла с сервера; megabytes - размер в МБ по 10^6 байт, округлён до целого, не меньше 1; перед «МБ» неразрывный пробел",
+    "placeholders": {
+      "megabytes": { "type": "int", "example": "85" }
+    }
+  },
+  "updateRequiredDownloadWithSize": "Скачать обновление · {megabytes}\u00a0МБ",
+  "@updateRequiredDownloadWithSize": {
+    "description": "Экран «Обнови, чтобы продолжить»: кнопка с размером файла с сервера; megabytes - размер в МБ по 10^6 байт, округлён до целого, не меньше 1",
+    "placeholders": {
+      "megabytes": { "type": "int", "example": "85" }
+    }
+  },
+  "updateDownloadingOf": "Скачиваем… {received} из {total}\u00a0МБ",
+  "@updateDownloadingOf": {
+    "description": "Подпись под полосой прогресса скачивания обновления: сколько МБ скачано из скольких",
+    "placeholders": {
+      "received": { "type": "int", "example": "34" },
+      "total": { "type": "int", "example": "85" }
+    }
+  },
+  "updateDownloading": "Скачиваем… {received}\u00a0МБ",
+  "@updateDownloading": {
+    "description": "Подпись под полосой прогресса, когда размер файла неизвестен: сколько МБ скачано",
+    "placeholders": {
+      "received": { "type": "int", "example": "34" }
+    }
+  },
+  "updateCancel": "Отмена",
+  "@updateCancel": { "description": "Кнопка рядом с прогрессом скачивания обновления: останавливает скачивание, недокачанный файл удаляется" },
+  "updateVerifying": "Проверяем файл…",
+  "@updateVerifying": { "description": "Подпись после скачивания обновления: приложение сверяет размер, SHA-256, пакет и версию файла" },
+  "updateConfirmInAndroid": "Подтверди установку в окне Android",
+  "@updateConfirmInAndroid": { "description": "Подпись, пока открыто системное окно установки Android: человек нажимает там «Обновить» или «Отмена»" },
+  "updateDownloadFailed": "Не получилось скачать обновление",
+  "@updateDownloadFailed": { "description": "Ошибка скачивания обновления: нет сети, таймаут, сервер ответил ошибкой; ниже кнопки «Попробовать ещё» и «Скачать через браузер»" },
+  "updateIntegrityFailed": "Файл скачался с ошибкой",
+  "@updateIntegrityFailed": { "description": "Скачанный APK не совпал по размеру, SHA-256, пакету или версии и удалён" },
+  "updateNoSpace": "На телефоне не хватает места",
+  "@updateNoSpace": { "description": "Скачать или установить обновление не дала нехватка места на телефоне" },
+  "updateInstallFailed": "Android не установил обновление",
+  "@updateInstallFailed": { "description": "Системная установка Android закончилась ошибкой (конфликт подписи, файл не подошёл, установка заблокирована); файл удалён" },
+  "updatePermissionDenied": "Без разрешения обновить внутри приложения не получится",
+  "@updatePermissionDenied": { "description": "Человек вернулся из настроек, не включив «Разрешить установку из этого источника»" },
+  "updateRetry": "Попробовать ещё",
+  "@updateRetry": { "description": "Кнопка после ошибки обновления: скачать файл заново" },
+  "updateViaBrowser": "Скачать через браузер",
+  "@updateViaBrowser": { "description": "Запасной путь обновления: открывает ссылку на APK во внешнем браузере, как до обновления внутри приложения" },
+  "updateOpenSettings": "Открыть настройки",
+  "@updateOpenSettings": { "description": "Кнопка: открывает системный переключатель «Разрешить установку из этого источника» для Милиончика" },
+  "updatePermissionTitle": "Разреши обновление",
+  "@updatePermissionTitle": { "description": "Шторка перед первым обновлением внутри приложения: заголовок" },
+  "updatePermissionText": "Android один раз попросит разрешить установку из Милиончика. Включи «Разрешить установку из этого источника» и вернись - обновление продолжится",
+  "@updatePermissionText": { "description": "Шторка «Разреши обновление»: объяснение, зачем открываются настройки" },
+  "updateNotNow": "Не сейчас",
+  "@updateNotNow": { "description": "Шторка «Разреши обновление»: закрыть без перехода в настройки" },
   "apiErrorUpgradeRequired": "Эта версия Милиончика больше не поддерживается. Обнови приложение",
   "@apiErrorUpgradeRequired": { "description": "Ошибка API upgrade_required (426): сервер не принимает эту версию приложения" },
   "syncUpgradeRequired": "Нужно обновление",

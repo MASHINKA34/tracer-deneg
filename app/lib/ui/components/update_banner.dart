@@ -15,12 +15,16 @@ class UpdateBanner extends StatelessWidget {
     required this.onUpdate,
     required this.onClose,
     this.onWhatsNew,
+    this.updateLabel,
+    this.status,
   });
 
   final String title;
   final VoidCallback? onUpdate;
   final VoidCallback? onClose;
   final VoidCallback? onWhatsNew;
+  final String? updateLabel;
+  final Widget? status;
 
   static const double buttonGap = 8;
 
@@ -103,12 +107,14 @@ class UpdateBanner extends StatelessWidget {
             SizedBox(height: close == null ? 8 : 4),
             Padding(
               padding: EdgeInsets.only(right: close == null ? 0 : 13),
-              child: _UpdateBannerButtons(
-                whatsNewLabel: l10n.updateBannerWhatsNew,
-                updateLabel: l10n.updateBannerUpdate,
-                onWhatsNew: onWhatsNew,
-                onUpdate: onUpdate,
-              ),
+              child:
+                  status ??
+                  _UpdateBannerButtons(
+                    whatsNewLabel: l10n.updateBannerWhatsNew,
+                    updateLabel: updateLabel ?? l10n.updateBannerUpdate,
+                    onWhatsNew: onWhatsNew,
+                    onUpdate: onUpdate,
+                  ),
             ),
           ],
         ),

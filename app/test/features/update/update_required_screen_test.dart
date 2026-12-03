@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,13 +12,16 @@ import 'package:milionchik/data/api/api_providers.dart';
 import 'package:milionchik/features/month/month_screen.dart';
 import 'package:milionchik/features/update/app_update.dart';
 import 'package:milionchik/features/update/app_update_scope.dart';
+import 'package:milionchik/features/update/in_app_update.dart';
 import 'package:milionchik/features/update/update_required_screen.dart';
+import 'package:milionchik/ui/components/button.dart';
 import 'package:shared/shared.dart';
 
 import '../../data/api/fake_api_adapter.dart';
 import '../../support/app_scope.dart';
 import '../auth/session_expired_fixture.dart' show testUnmounting;
 import 'app_update_fixture.dart';
+import 'in_app_update_fixture.dart';
 
 const String _title = 'Эта версия Милиончика больше не поддерживается';
 
@@ -85,6 +90,7 @@ void main() {
     WidgetTester tester, {
     StoredAppUpdate stored = StoredAppUpdate.empty,
     DateTime Function()? clock,
+    InAppRig? inApp,
   }) async {
     final rig = _Rig(tester);
     tester.view
@@ -118,6 +124,7 @@ void main() {
           server: server,
           launcher: launcher,
           stored: stored,
+          inApp: inApp,
         ),
       ),
     );
@@ -126,9 +133,15 @@ void main() {
   }
 
   testUnmounting('сборка ниже минимума: экран «Обнови» вместо главной, '
-      '«назад» не закрывает, кнопка открывает ссылку', (tester) async {
-    server.info = versionInfo(min: 2);
-    final rig = await start(tester);
+      '«назад» не закрывает, кнопка - тот же поток обновления внутри '
+      'приложения', (tester) async {
+    server.info = versionInfo(
+      min: 2,
+      downloadSize: testApkSize,
+      downloadSha256: testApkSha,
+    );
+    final inApp = InAppRig();
+    final rig = await start(tester, inApp: inApp);
 
     expect(_screen, findsOneWidget);
     expect(find.text(_title), findsOneWidget);
@@ -157,11 +170,83 @@ void main() {
     expect(_screen, findsOneWidget);
     expect(rig.systemPops, 0);
 
+    await tapAndWaitFor(
+      tester,
+      find.text('Скачать обновление · 1 МБ'),
+      () => inApp.installer.calls.contains('confirmInstall:1234'),
+    );
+
+    expect(_screen, findsOneWidget);
+    expect(launcher.opened, isEmpty);
+    expect(inApp.installer.installed.single, inApp.apk().path);
+    expect(find.text('Подтверди установку в окне Android'), findsOneWidget);
+    expect(find.textContaining('Скачать обновление'), findsNothing);
+    expect(
+      logs.linesOf('update', Level.INFO),
+      contains(
+        endsWith(
+          'in-app update start version=2/1.1.0 size=300000 '
+          'sha256=1dae39b9… from=update screen',
+        ),
+      ),
+    );
+  });
+
+  testUnmounting('экран «Обнови»: во время скачивания вместо кнопки прогресс '
+      'и «Отмена»; ошибка - «Попробовать ещё» и «Скачать через браузер»', (
+    tester,
+  ) async {
+    server.info = versionInfo(min: 2, downloadSize: testApkSize);
+    final inApp = InAppRig();
+    final hold = Completer<void>();
+    inApp.host
+      ..holdAfterFirstChunk = hold
+      ..failAfter = 40000;
+    final rig = await start(tester, inApp: inApp);
+    InAppUpdateState state() => rig.container.read(inAppUpdateProvider);
+
+    await tapAndWaitFor(
+      tester,
+      find.text('Скачать обновление · 1 МБ'),
+      () => state().phase == InAppUpdatePhase.downloading,
+    );
+
+    expect(find.text('Скачиваем… 0 из 1 МБ'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Отмена'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      hold.complete();
+      await waitFor(() => state().phase == InAppUpdatePhase.downloadFailed);
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Не получилось скачать обновление'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Попробовать ещё'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(AppButton, 'Скачать через браузер'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(launcher.opened, [Uri.parse(testDownloadUrl)]);
+    expect(
+      logs.linesOf('update', Level.INFO),
+      contains(contains('download opened url=github.com from=update screen')),
+    );
+  });
+
+  testUnmounting('сборка с IN_APP_UPDATE=false: «Скачать обновление» '
+      'открывает ссылку, как раньше', (tester) async {
+    server.info = versionInfo(min: 2);
+    await start(tester, inApp: InAppRig(enabled: false));
+
     await tester.runAsync(() async {
       await tester.tap(find.text('Скачать обновление'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
+
     expect(launcher.opened, [Uri.parse(testDownloadUrl)]);
     expect(
       logs.linesOf('update', Level.INFO),
