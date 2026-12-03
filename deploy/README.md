@@ -636,7 +636,7 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 
 ## Версия приложения
 
-Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при каждом запуске и при возврате на экран, если с прошлой проверки прошло больше 6 часов, показывает плашку «Вышла версия …» над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
+Сервер сообщает приложению, какая версия последняя и какая минимальная: `GET /api/v1/app/version` без авторизации, ответ кэшируется 10 минут (`Cache-Control: max-age=600`). Приложение проверяет при каждом запуске и при возврате на экран, если с прошлой проверки прошло больше 6 часов, показывает плашку «Вышла версия …» с кнопками «Что нового» (страница с пунктами о версии) и «Обновить» (ссылка на APK) над карточкой месяца, а если его сборка ниже минимальной - экран «Обнови, чтобы продолжить». Каждый запрос приложения несёт `X-App-Version` (versionCode) и `X-App-Version-Name`, в логе сервера они видны полем `app=2/1.1.0`; старые сборки без заголовка считаются сборкой 1.
 
 | Переменная | Что это |
 |---|---|
@@ -644,9 +644,42 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 | `APP_LATEST_VERSION_NAME` | Имя этой версии, как `1.1.0`; обязательно, если задан код |
 | `APP_DOWNLOAD_URL` | Ссылка на APK, обязательна, если задан код. Для GitHub Releases - `https://github.com/MASHINKA34/tracer-deneg/releases/latest/download/milionchik.apk` (всегда последний релиз) |
 | `APP_MIN_VERSION_CODE` | Минимальная сборка, пусто - 1. Сборки ниже получают `426 upgrade_required` на `/api/v1/sync/*` и `/api/v1/me` и экран обязательного обновления |
-| `APP_RELEASE_NOTES` | Что нового, до 500 символов, необязательно; первая строка видна на плашке. Кириллица и пробелы без кавычек допустимы, `$` - нет |
+| `APP_RELEASE_NOTES` | Запасной текст «Что нового», до 500 символов, необязательно: если в `server/whats_new.json` нет записи для `APP_LATEST_VERSION_CODE`, приложения получают его одним пунктом; сборки 1.1.0 и 1.1.1 показывают его первую строку на плашке. Кириллица и пробелы без кавычек допустимы, `$` - нет |
+| `APP_WHATS_NEW_FILE` | Путь к файлу «Что нового», необязательно; пусто - `whats_new.json` в рабочей папке сервера (локально `server/whats_new.json`, в образе `/app/whats_new.json`). В compose не передаётся и не нужен: файл лежит в образе |
 
 Неверное значение (не число, нет имени или ссылки при заданном коде, заметки длиннее 500 символов) - сервер не стартует и пишет `config invalid: …` с названием переменной.
+
+### Файл «Что нового»
+
+Пункты для страницы «Что нового» лежат в репозитории, в `server/whats_new.json` (UTF-8, история - в git), свежие записи сверху:
+
+```json
+{
+  "versions": [
+    {
+      "versionCode": 4,
+      "versionName": "1.1.1",
+      "date": "2026-12-03",
+      "items": [
+        "Трата уходит на сервер сразу после сохранения, даже если тут же свернуть приложение",
+        "В календаре общего бюджета видны дни рождения участников"
+      ]
+    }
+  ]
+}
+```
+
+Правила: в корне только `versions` (список, может быть пустым); в записи ровно ключи `versionCode` (целое от 1, без повторов), `versionName` (как `1.1.1`), `date` (`ГГГГ-ММ-ДД`), `items` (от 1 до 10 строк, каждая после обрезки пробелов от 1 до 200 символов, без перевода строки). Незнакомый ключ (опечатка `itmes`) - тоже ошибка. Новая запись добавляется сверху в том же коммите, что поднимает версию приложения в `app/pubspec.yaml`.
+
+Сервер читает файл один раз при старте, после конфига и до HTTP:
+
+- файл верный - `INFO  [app] whats new file loaded path=/app/whats_new.json versions=1 newest=4/1.1.1 in 3ms`;
+- файла нет - `WARN  [app] whats new file not found path=… → apps get APP_RELEASE_NOTES as the only item`, сервер работает дальше;
+- файл не читается или нарушает правила - сервер не стартует: `ERROR [server] config invalid: APP_WHATS_NEW_FILE /app/whats_new.json: versions[0].items[1] is empty; …` и код выхода 1, все ошибки сразу, с путём до места;
+- в строке версии видно, откуда пункты: `INFO  [app] app version config latest=4/1.1.1 … whatsNew=2 items (file entry 2026-12-03)`, `whatsNew=1 item (APP_RELEASE_NOTES: no file entry for latest=5)` или `whatsNew=none`;
+- записи для `APP_LATEST_VERSION_CODE` нет - `WARN  [app] no whats new entry for latest=5 in /app/whats_new.json → …`; имя в записи не совпадает с `APP_LATEST_VERSION_NAME` - `WARN  [app] whats new entry 5 is named 1.1.2 but APP_LATEST_VERSION_NAME=1.1.3 → items served as is, fix the file`.
+
+В ответ `/api/v1/app/version` к старым ключам добавляются, только когда есть значение: `whatsNew` - пункты записи последней версии (другие версии не отдаются; записи нет - `APP_RELEASE_NOTES` одним пунктом; нет ничего - ключа нет) и `releaseDate` - дата этой записи. `notes` - как раньше `APP_RELEASE_NOTES`; если он пуст, а запись есть - пункты через перевод строки, целыми пунктами до 500 символов (так у 1.1.0 и 1.1.1 на плашке первый пункт). Проверка выключена - новых ключей нет. В debug-строке `app version served …` - `whatsNew=<число пунктов>`, текст пунктов в лог не пишется.
 
 `deploy/docker-compose.yml` передаёт серверу только перечисленные в нём переменные, `APP_*` среди них нет. Один раз добавить в `environment` сервиса `server` (в `docker-compose.yml` или в свой override-файл compose) пять строк:
 
@@ -658,7 +691,7 @@ flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
       APP_RELEASE_NOTES: ${APP_RELEASE_NOTES:-}
 ```
 
-Порядок выпуска новой версии: сначала сервер (обновление 13.1, новые миграции применятся сами), потом APK в GitHub Releases, потом в `deploy/.env` новые `APP_LATEST_*` и перезапуск сервера:
+Порядок выпуска новой версии: запись в `server/whats_new.json` в коммите с новой версией; сначала сервер с `--build` (обновление 13.1 или Д.8, новые миграции применятся сами, образ пересобирается вместе с `whats_new.json`) - файл читается только при старте, поэтому выкладка сервера идёт до правки `APP_LATEST_*`; потом APK в GitHub Releases, потом в `deploy/.env` новые `APP_LATEST_*` и перезапуск сервера:
 
 ```bash
 cd /opt/milionchik/deploy
@@ -668,7 +701,7 @@ docker compose logs --no-color server | grep 'app version'
 curl -fsS https://<домен>/api/v1/app/version
 ```
 
-В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com …`, в ответе - новые `latestVersionCode` и `latestVersionName`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.
+В логе - `INFO  [app] app version config latest=2/1.1.0 min=1 url=github.com … whatsNew=2 items (file entry …)`, в ответе - новые `latestVersionCode`, `latestVersionName`, `whatsNew` и `releaseDate`. `APP_MIN_VERSION_CODE` поднимать, только когда новый APK уже опубликован: иначе приложение покажет экран обновления, а скачать будет нечего.
 
 ## Админ-панель
 
