@@ -17,6 +17,7 @@ import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/components/holiday_banner.dart';
 import 'package:milionchik/ui/components/month_card.dart';
 import 'package:milionchik/ui/components/update_banner.dart';
+import 'package:milionchik/ui/icons/app_icon.dart';
 import 'package:shared/shared.dart';
 
 import '../../data/api/fake_api_adapter.dart';
@@ -36,6 +37,11 @@ Finder _button(String label) => find.descendant(
 Finder get _close => find.descendant(
   of: _update,
   matching: find.byWidgetPredicate((w) => w is InkResponse && w is! InkWell),
+);
+
+Finder _closeIcon(Finder banner) => find.descendant(
+  of: banner,
+  matching: find.byWidgetPredicate((w) => w is AppIcon && w.icon == AppIcons.x),
 );
 
 void main() {
@@ -131,6 +137,12 @@ void main() {
     expect(update.width, 336);
     expect(holiday.top - update.bottom, 14);
     expect(card.top - holiday.bottom, 14);
+    expect(
+      tester.getCenter(_closeIcon(_update)).dx,
+      tester.getCenter(_closeIcon(find.byType(HolidayBanner))).dx,
+    );
+    expect(tester.getSize(_close), const Size(48, 48));
+    expect(tester.getRect(_close).right, lessThanOrEqualTo(update.right));
 
     await tapAndWait(tester, find.text('Вышла версия 1.1.0'));
 

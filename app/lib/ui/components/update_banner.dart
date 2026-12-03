@@ -83,11 +83,15 @@ class UpdateBanner extends StatelessWidget {
                       onTap: close,
                       child: SizedBox.square(
                         dimension: kMinTapTarget,
-                        child: Center(
-                          child: AppIcon(
-                            AppIcons.x,
-                            size: 18,
-                            color: colors.textTertiary,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 13),
+                            child: AppIcon(
+                              AppIcons.x,
+                              size: 18,
+                              color: colors.textTertiary,
+                            ),
                           ),
                         ),
                       ),
@@ -179,7 +183,11 @@ class _UpdateBannerButtons extends StatelessWidget {
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [details, update],
+          children: [
+            details,
+            const SizedBox(height: UpdateBanner.buttonGap),
+            update,
+          ],
         );
       },
     );

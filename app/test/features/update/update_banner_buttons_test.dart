@@ -35,6 +35,9 @@ Finder _button(String label) => find.descendant(
   matching: find.widgetWithText(AppButton, label),
 );
 
+Finder _visible(String label) =>
+    find.descendant(of: _button(label), matching: find.byType(Material));
+
 Finder get _close => find.descendant(
   of: _banner,
   matching: find.byWidgetPredicate((w) => w is InkResponse && w is! InkWell),
@@ -131,8 +134,8 @@ void main() {
     expect(logs.text, isNot(contains('taken from notes')));
   });
 
-  testUnmounting('320 dp и шрифт 2.0: кнопки одна под другой во всю ширину, '
-      'ничего не обрезано', (tester) async {
+  testUnmounting('320 dp и шрифт 2.0: кнопки одна под другой во всю ширину '
+      'с видимым зазором 8, ничего не обрезано', (tester) async {
     await startApp(
       tester,
       info: versionInfo(whatsNew: _items),
@@ -143,7 +146,10 @@ void main() {
     final banner = tester.getRect(_banner);
     final details = tester.getRect(_button('Что нового'));
     final update = tester.getRect(_button('Обновить'));
+    final detailsBox = tester.getRect(_visible('Что нового'));
+    final updateBox = tester.getRect(_visible('Обновить'));
     expect(update.top, greaterThanOrEqualTo(details.bottom));
+    expect(updateBox.top - detailsBox.bottom, 8);
     expect(details.left, update.left);
     expect(details.width, update.width);
     expect(details.width, banner.width - 26);
