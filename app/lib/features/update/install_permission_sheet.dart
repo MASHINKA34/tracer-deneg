@@ -12,8 +12,9 @@ final _log = Logger('update');
 Future<bool?> showInstallPermissionSheet(BuildContext context) async {
   final sw = Stopwatch()..start();
   _log.fine('install permission sheet shown');
+  final root = Navigator.of(context, rootNavigator: true);
   final choice = await showAppSheet<bool>(
-    context,
+    root.context,
     builder: (context) => const [InstallPermissionSheet()],
   );
   _log.fine(
