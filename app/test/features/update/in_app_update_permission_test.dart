@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -292,6 +293,120 @@ void main() {
     await waitFor(() => stateOf(c).phase == InAppUpdatePhase.idle);
 
     expect(await savedRequest(), isNull);
+  });
+
+  bool settled(ProviderContainer c) =>
+      rig.installer.calls.contains('confirmInstall:1234') ||
+      !stateOf(c).phase.working;
+
+  test(
+    'возврат из настроек с разрешением и «Обновить» до конца проверки '
+    'разрешения - одно скачивание без ошибки, тап игнорируется (debug)',
+    () async {
+      rig.installer.canRequest = false;
+      final c = start();
+      final controller = c.read(inAppUpdateProvider.notifier);
+      await controller.start(from: 'banner');
+      await controller.openSettings();
+      final check = rig.installer.holdPermissionCheck = Completer<void>();
+      rig.installer.canRequest = true;
+
+      final back = controller.resumed();
+      final tap = controller.start(from: 'whats new');
+      check.complete();
+      await back;
+      final result = await tap;
+      await waitFor(() => settled(c));
+
+      expect(rig.host.requests, hasLength(1));
+      expect(result, InAppStartResult.ignored);
+      expect(rig.installer.calls.where((c) => c == 'install'), hasLength(1));
+      expect(stateOf(c).phase, InAppUpdatePhase.installing);
+      expect(rig.files, ['milionchik-2.apk']);
+      expect(lines(Level.WARNING), isEmpty);
+      expect(
+        lines(Level.FINE),
+        contains(
+          endsWith(
+            'update tap from=whats new ignored: return from settings already '
+            'running',
+          ),
+        ),
+      );
+    },
+  );
+
+  test('холодный старт с ключом и «Обновить» до конца проверки разрешения - '
+      'одно скачивание без ошибки, тап игнорируется (debug)', () async {
+    await saveRequest(2, now.subtract(const Duration(minutes: 1)));
+    final check = rig.installer.holdPermissionCheck = Completer<void>();
+    final c = start();
+    final controller = c.read(inAppUpdateProvider.notifier);
+
+    final cold = controller.started();
+    await waitFor(() => rig.installer.calls.contains('canRequestInstalls'));
+    final tap = controller.start(from: 'banner');
+    check.complete();
+    await cold;
+    final result = await tap;
+    await waitFor(() => settled(c));
+
+    expect(rig.host.requests, hasLength(1));
+    expect(result, InAppStartResult.ignored);
+    expect(
+      rig.installer.calls.where((c) => c == 'canRequestInstalls'),
+      hasLength(1),
+    );
+    expect(stateOf(c).phase, InAppUpdatePhase.installing);
+    expect(lines(Level.WARNING), isEmpty);
+    expect(
+      lines(Level.FINE),
+      contains(
+        endsWith(
+          'update tap from=banner ignored: continue after restart already '
+          'running',
+        ),
+      ),
+    );
+  });
+
+  test('«Обновить» в первые доли секунды холодного старта с ключом - '
+      'продолжение после перезапуска игнорируется (debug), ключ не тронут, '
+      'одно скачивание', () async {
+    await saveRequest(2, now.subtract(const Duration(minutes: 1)));
+    final check = rig.installer.holdPermissionCheck = Completer<void>();
+    final c = start();
+    final controller = c.read(inAppUpdateProvider.notifier);
+
+    final tap = controller.start(from: 'banner');
+    await waitFor(() => rig.installer.calls.contains('canRequestInstalls'));
+    var coldDone = false;
+    final cold = controller.started().whenComplete(() => coldDone = true);
+    await waitFor(
+      () =>
+          coldDone ||
+          rig.installer.calls.where((c) => c == 'canRequestInstalls').length ==
+              2,
+    );
+    check.complete();
+    await cold;
+    final result = await tap;
+    await waitFor(() => settled(c));
+
+    expect(rig.host.requests, hasLength(1));
+    expect(result, InAppStartResult.started);
+    expect(stateOf(c).phase, InAppUpdatePhase.installing);
+    expect(await savedRequest(), isNotNull);
+    expect(lines(Level.WARNING), isEmpty);
+    expect(
+      lines(Level.FINE),
+      contains(
+        endsWith(
+          'continue after restart ignored: update tap from=banner already '
+          'running',
+        ),
+      ),
+    );
   });
 
   test('сборка с выключателем - на старте ни уборки, ни канала', () async {

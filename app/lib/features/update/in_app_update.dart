@@ -170,7 +170,7 @@ final class InAppUpdateController extends Notifier<InAppUpdateState> {
   bool _confirmPending = false;
   bool _confirmShown = false;
   bool _settingsOpened = false;
-  bool _starting = false;
+  String? _starting;
   ({int versionCode, File file})? _verified;
   final Map<int, InstallStatus> _early = {};
   Stopwatch? _progressClock;
@@ -202,6 +202,13 @@ final class InAppUpdateController extends Notifier<InAppUpdateState> {
     _statuses ??= _installer.statuses.listen(
       (status) => unawaited(_onStatus(status)),
     );
+  }
+
+  bool _ignoredWhileRunning(String entry) {
+    final running = state.phase.working ? state.phase.name : _starting;
+    if (running == null) return false;
+    _log.fine('$entry ignored: $running already running');
+    return true;
   }
 
   Future<void> started() async {
@@ -264,41 +271,54 @@ final class InAppUpdateController extends Notifier<InAppUpdateState> {
       await _forgetRequest('request expired or another version');
       return;
     }
-    final granted = await _canRequestInstalls();
-    if (!ref.mounted) return;
-    if (granted == true) {
-      _log.info(
-        'in-app update continues after restart: version=${request.versionCode} '
-        'requested ${age.inMinutes}m ago, permission granted',
+    if (_ignoredWhileRunning('continue after restart')) return;
+    _starting = 'continue after restart';
+    try {
+      final granted = await _canRequestInstalls();
+      if (!ref.mounted) return;
+      if (granted == true) {
+        _log.info(
+          'in-app update continues after restart: '
+          'version=${request.versionCode} requested ${age.inMinutes}m ago, '
+          'permission granted',
+        );
+        unawaited(_begin());
+        return;
+      }
+      _log.warning(
+        'install permission still missing after settings (app restarted) → '
+        'browser offered',
       );
-      unawaited(_begin());
-      return;
+      await _forgetRequest('permission still missing');
+      _set(const InAppUpdateState(phase: InAppUpdatePhase.permissionDenied));
+    } finally {
+      _starting = null;
     }
-    _log.warning(
-      'install permission still missing after settings (app restarted) → '
-      'browser offered',
-    );
-    await _forgetRequest('permission still missing');
-    _set(const InAppUpdateState(phase: InAppUpdatePhase.permissionDenied));
   }
 
   Future<void> resumed() async {
     if (!enabled) return;
     if (_settingsOpened) {
       _settingsOpened = false;
-      final granted = await _canRequestInstalls();
-      if (!ref.mounted) return;
-      if (granted == true) {
-        _log.info('install permission granted on return → download');
-        unawaited(_begin());
+      if (_ignoredWhileRunning('return from settings')) return;
+      _starting = 'return from settings';
+      try {
+        final granted = await _canRequestInstalls();
+        if (!ref.mounted) return;
+        if (granted == true) {
+          _log.info('install permission granted on return → download');
+          unawaited(_begin());
+          return;
+        }
+        _log.warning(
+          'install permission still missing after settings → browser offered',
+        );
+        await _forgetRequest('permission still missing');
+        _set(const InAppUpdateState(phase: InAppUpdatePhase.permissionDenied));
         return;
+      } finally {
+        _starting = null;
       }
-      _log.warning(
-        'install permission still missing after settings → browser offered',
-      );
-      await _forgetRequest('permission still missing');
-      _set(const InAppUpdateState(phase: InAppUpdatePhase.permissionDenied));
-      return;
     }
     if (state.phase == InAppUpdatePhase.installing &&
         _confirmPending &&
@@ -323,13 +343,10 @@ final class InAppUpdateController extends Notifier<InAppUpdateState> {
           ? InAppStartResult.browserOpened
           : InAppStartResult.browserFailed;
     }
-    if (state.phase.working || _starting) {
-      _log.fine(
-        'update tap from=$from ignored: ${state.phase.name} already running',
-      );
+    if (_ignoredWhileRunning('update tap from=$from')) {
       return InAppStartResult.ignored;
     }
-    _starting = true;
+    _starting = 'update tap from=$from';
     try {
       final info = await ref
           .read(appUpdateProvider.notifier)
@@ -374,7 +391,7 @@ final class InAppUpdateController extends Notifier<InAppUpdateState> {
       unawaited(_begin());
       return InAppStartResult.started;
     } finally {
-      _starting = false;
+      _starting = null;
     }
   }
 

@@ -100,6 +100,7 @@ class FakeApkInstaller implements ApkInstaller {
   int nextSession = 1234;
   Object? installError;
   int staleSessions = 0;
+  Completer<void>? holdPermissionCheck;
 
   @override
   Stream<InstallStatus> get statuses => _statuses.stream;
@@ -117,6 +118,8 @@ class FakeApkInstaller implements ApkInstaller {
   @override
   Future<bool> canRequestInstalls() async {
     calls.add('canRequestInstalls');
+    final hold = holdPermissionCheck;
+    if (hold != null) await hold.future;
     return canRequest;
   }
 
