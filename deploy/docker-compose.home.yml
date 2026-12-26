@@ -51,6 +51,7 @@ services:
       PRIVACY_LOGS_RETENTION: ${PRIVACY_LOGS_RETENTION:-}
       PRIVACY_BACKUP_RETENTION: ${PRIVACY_BACKUP_RETENTION:-}
       PRIVACY_TRANSPORT: ${PRIVACY_TRANSPORT:-}
+      PRIVACY_POLICY_FILE: ${PRIVACY_POLICY_FILE:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
       ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-}
@@ -64,6 +65,8 @@ services:
       TRUSTED_PROXIES: 10.89.81.0/24
     ports:
       - "127.0.0.1:8095:8080"
+    volumes:
+      - /var/lib/milionchik/policies:/app/policies:ro
     networks:
       - backend
       - edge

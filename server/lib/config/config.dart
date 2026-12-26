@@ -108,6 +108,7 @@ class ServerConfig {
     this.privacyLogsRetention,
     this.privacyBackupRetention,
     this.privacyTransport,
+    this.privacyPolicyFile,
     this.appVersion = AppVersionSettings.disabled,
     this.admin = AdminSettings.disabled,
   });
@@ -133,6 +134,7 @@ class ServerConfig {
   final String? privacyLogsRetention;
   final String? privacyBackupRetention;
   final String? privacyTransport;
+  final String? privacyPolicyFile;
   final AppVersionSettings appVersion;
   final AdminSettings admin;
 
@@ -260,6 +262,7 @@ class ServerConfig {
       privacyLogsRetention: privacyLogsRetention,
       privacyBackupRetention: privacyBackupRetention,
       privacyTransport: privacyTransport,
+      privacyPolicyFile: value('PRIVACY_POLICY_FILE'),
       appVersion: appVersion,
       admin: admin,
     );
@@ -280,6 +283,7 @@ class ServerConfig {
     privacyLogsRetention: privacyLogsRetention,
     privacyBackupRetention: privacyBackupRetention,
     privacyTransport: privacyTransport,
+    privacyPolicyFile: privacyPolicyFile,
     appVersion: appVersion,
     admin: admin,
   );

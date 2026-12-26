@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
@@ -30,16 +31,73 @@ const List<(String, String)> privacySections = [
 
 const List<String> privacyTableColumns = ['Что', 'Зачем', 'Основание', 'Срок'];
 
+/// Утверждённая оператором редакция для конкретной установки сервера.
+final class PublishedPrivacyPolicy {
+  PublishedPrivacyPolicy._(this.version, this.date, this.html);
+
+  final int version;
+  final String date;
+  final String html;
+
+  static PublishedPrivacyPolicy load(String path) {
+    final timer = Stopwatch()..start();
+    _log.info('loading published privacy policy path=$path');
+    try {
+      final bytes = File(path).readAsBytesSync();
+      final data = jsonDecode(utf8.decode(bytes));
+      if (data
+          case {
+            'version': final int version,
+            'date': final String date,
+            'title': final String title,
+            'body': final String body,
+          }
+          when version > 0 &&
+              RegExp(r'^\d{2}\.\d{2}\.\d{4}$').hasMatch(date) &&
+              title.trim().isNotEmpty &&
+              body.trim().isNotEmpty) {
+        final html = renderPage(
+          title: title,
+          body:
+              '<h1>${escapeHtml(title)}</h1>\n'
+              '<p class="muted">Версия $version от $date.</p>\n'
+              '$body\n',
+        );
+        _log.info(
+          'published privacy policy loaded path=$path version=$version '
+          'date=$date bytes=${bytes.length} elapsedMs=${timer.elapsedMilliseconds}',
+        );
+        return PublishedPrivacyPolicy._(version, date, html);
+      }
+      throw const FormatException(
+        'Expected a positive version, a DD.MM.YYYY date, a title and an HTML body',
+      );
+    } catch (error, stack) {
+      _log.severe(
+        'published privacy policy load failed path=$path '
+        'elapsedMs=${timer.elapsedMilliseconds}: ${describeError(error)}',
+        error,
+        stack,
+      );
+      rethrow;
+    }
+  }
+}
+
 Handler privacyPageHandler(
   PrivacySettings settings, {
   String? appDownloadHost,
+  PublishedPrivacyPolicy? publication,
 }) {
-  final html = renderPrivacyPage(settings, appDownloadHost: appDownloadHost);
+  final html =
+      publication?.html ??
+      renderPrivacyPage(settings, appDownloadHost: appDownloadHost);
   final bytes = utf8.encode(html).length;
   return (Request request) {
     _log.fine(
       'page shown $privacyPath status=200 '
-      '${formatContext(settings.toLogContext())} bytes=$bytes',
+      '${formatContext(settings.toLogContext())} bytes=$bytes '
+      'version=${publication?.version ?? privacyVersion}',
     );
     return htmlResponse(200, html);
   };

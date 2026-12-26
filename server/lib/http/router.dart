@@ -44,6 +44,7 @@ Handler buildHandler({
   SyncNotifier notifier = const NoopSyncNotifier(),
   WsHub? ws,
   PrivacySettings privacy = const PrivacySettings(),
+  PublishedPrivacyPolicy? publishedPrivacyPolicy,
   AppVersionSettings appVersion = AppVersionSettings.disabled,
   AdminSettings admin = AdminSettings.disabled,
   DateTime Function() now = DateTime.now,
@@ -202,6 +203,7 @@ Handler buildHandler({
             privacyPageHandler(
               privacy,
               appDownloadHost: appVersion.downloadHost,
+              publication: publishedPrivacyPolicy,
             ),
           ),
     )

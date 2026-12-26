@@ -80,6 +80,10 @@ Future<RunningServer> startServer(
   int dbConnectAttempts = 5,
   List<Duration>? dbRetryDelays,
 }) async {
+  final policyFile = config.privacyPolicyFile;
+  final publication = policyFile == null
+      ? null
+      : PublishedPrivacyPolicy.load(policyFile);
   final db = dbRetryDelays == null
       ? await Database.connect(config.database, attempts: dbConnectAttempts)
       : await Database.connect(
@@ -151,7 +155,8 @@ Future<RunningServer> startServer(
   String presence(String? value) => value == null ? 'missing' : 'set';
   String fallback(String? value) => value == null ? 'default' : 'set';
   _log.info(
-    'privacy page version=$privacyVersion date=$privacyDate '
+    'privacy page version=${publication?.version ?? privacyVersion} '
+    'date=${publication?.date ?? privacyDate} '
     'operator=${presence(privacy.operator)} '
     'contact=${presence(privacy.contact)} '
     'storage=${presence(privacy.storageLocation)} '
@@ -224,6 +229,7 @@ Future<RunningServer> startServer(
         notifier: ws,
         ws: ws,
         privacy: privacy,
+        publishedPrivacyPolicy: publication,
         appVersion: config.appVersion,
         admin: config.admin,
       ),
