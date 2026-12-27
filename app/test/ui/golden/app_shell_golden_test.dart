@@ -41,6 +41,8 @@ void main() {
                 MilionchikApp(today: LocalDate(2026, 10, 19)),
               ),
             );
+            // Дать подписке на очередь стартовать после первого кадра.
+            await tester.pump(Duration.zero);
             await settleAssets(tester);
             if (label != null) {
               await tester.tap(
@@ -51,6 +53,11 @@ void main() {
               );
               await tester.pumpAndSettle();
               await settleAssets(tester);
+            } else {
+              expect(
+                find.bySemanticsLabel('Ещё не синхронизировано'),
+                findsOneWidget,
+              );
             }
 
             try {

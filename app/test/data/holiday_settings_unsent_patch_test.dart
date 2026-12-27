@@ -171,7 +171,16 @@ void main() {
       logs.linesOf('holidays', from);
 
   void expectNoBirthdayValues(int month, int day) {
-    final text = logs.text;
+    // Время самого логгера может содержать, например, 5.12 в 45.121.
+    // Проверяем всю остальную запись, включая причину ошибки и стек.
+    final text = logs.records
+        .map((record) {
+          final line = formatLogRecord(record);
+          final time = formatLogTime(record.time);
+          expect(line, startsWith('$time '));
+          return line.substring(time.length);
+        })
+        .join('\n');
     for (final leak in [
       '"birthdayMonth":$month',
       '"birthdayDay":$day',
