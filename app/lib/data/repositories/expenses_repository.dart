@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 
 import '../current_user.dart';
 import '../db/app_database.dart';
+import 'expense_receipts.dart';
 import 'outbox_queue.dart';
 import 'records.dart';
 import 'repository_errors.dart';
@@ -88,7 +89,11 @@ abstract interface class ExpensesRepository {
     PlannedRecurringExpense planned,
   );
 
-  Future<void> applyFromServer(Iterable<Expense> expenses);
+  /// [localDeletes] помечает живые серверные записи, скрытые на время отмены.
+  Future<void> applyFromServer(
+    Iterable<Expense> expenses, {
+    Set<String> localDeletes = const {},
+  });
 }
 
 final class DriftExpensesRepository implements ExpensesRepository {
@@ -334,6 +339,7 @@ final class DriftExpensesRepository implements ExpensesRepository {
         await _db
             .into(_db.expenses)
             .insertOnConflictUpdate(expenseToRow(restored));
+        await restoreExpenseReceipt(_db, restored);
         reason = 'in-window';
         return true;
       },
@@ -403,14 +409,40 @@ final class DriftExpensesRepository implements ExpensesRepository {
   }
 
   @override
-  Future<void> applyFromServer(Iterable<Expense> expenses) {
+  Future<void> applyFromServer(
+    Iterable<Expense> expenses, {
+    Set<String> localDeletes = const {},
+  }) {
     final list = expenses.toList();
+    var remoteDeletes = 0;
     return _writer.sync(
       _entity,
       'apply',
       target: 'count=${list.length}',
+      describe: (_) => 'remoteDeletes=$remoteDeletes',
       body: () async {
         await _db.batch((b) {
+          for (var start = 0; start < list.length; start += _idsPerQuery) {
+            final chunk = list.skip(start).take(_idsPerQuery);
+            final keys = chunk.map((e) => expenseReceiptKey(e.id));
+            b.deleteWhere(_db.localPrefs, (p) => p.key.isIn(keys));
+            // Настоящее серверное удаление уже завершено. Отменять его
+            // локально нельзя. Более ранние правки остаются в очереди.
+            final deleted = [
+              for (final e in chunk)
+                if (e.isDeleted && !localDeletes.contains(e.id)) e.id,
+            ];
+            if (deleted.isNotEmpty) {
+              remoteDeletes += deleted.length;
+              b.deleteWhere(
+                _db.outbox,
+                (o) =>
+                    o.entity.equalsValue(SyncEntity.expense) &
+                    o.op.equalsValue(SyncOp.delete) &
+                    o.entityId.isIn(deleted),
+              );
+            }
+          }
           b.insertAllOnConflictUpdate(_db.expenses, [
             for (final e in list) expenseToRow(e),
           ]);

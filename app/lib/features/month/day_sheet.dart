@@ -21,6 +21,7 @@ import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/expense_authors.dart';
 import '../expense/expense_swipe_to_delete.dart';
+import '../expense/expense_sync_badge.dart';
 
 final _log = Logger('month');
 
@@ -159,26 +160,32 @@ class DayExpenseRow extends StatelessWidget {
     final title = category?.name ?? other.name;
     final author = this.author;
     final label = expenseLabel(l10n, expense, title);
-    return Semantics(
-      button: onTap != null,
-      label: author == null
-          ? label
-          : '$label, ${l10n.expenseRowAddedBy(expenseAuthorName(l10n, author))}',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: withAuthorColors(
-        author,
-        ExpenseRow(
-          emoji: category?.emoji ?? other.emoji,
-          color: category == null ? other.color : category.color,
-          colorHex: category?.colorHex,
-          icon: category?.icon,
-          categoryId: category?.id,
-          title: title,
-          subtitle: expenseSubtitle(expense),
-          amount: expense.amount.format(),
-          author: author == null ? null : expenseRowAuthor(l10n, author),
-          onTap: onTap,
+    return expenseSyncRow(
+      context,
+      expense,
+      (badge, value) => Semantics(
+        button: onTap != null,
+        label: author == null
+            ? label
+            : '$label, ${l10n.expenseRowAddedBy(expenseAuthorName(l10n, author))}',
+        value: value,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: withAuthorColors(
+          author,
+          ExpenseRow(
+            emoji: category?.emoji ?? other.emoji,
+            color: category == null ? other.color : category.color,
+            colorHex: category?.colorHex,
+            icon: category?.icon,
+            categoryId: category?.id,
+            syncBadge: badge,
+            title: title,
+            subtitle: expenseSubtitle(expense),
+            amount: expense.amount.format(),
+            author: author == null ? null : expenseRowAuthor(l10n, author),
+            onTap: onTap,
+          ),
         ),
       ),
     );

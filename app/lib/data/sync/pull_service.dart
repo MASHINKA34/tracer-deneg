@@ -595,15 +595,22 @@ class PullService {
       }
     }
     if (page.expenses.isNotEmpty) {
+      final localDeletes = <String>{};
       final guarded = await _guard(
         SyncEntity.expense,
         page.expenses,
         _localExpenses,
-        (e, deletedAt) => e.copyWith(deletedAt: deletedAt),
+        (e, deletedAt) {
+          localDeletes.add(e.id);
+          return e.copyWith(deletedAt: deletedAt);
+        },
       );
       kept += guarded.kept;
       if (guarded.apply.isNotEmpty) {
-        await _expenses.applyFromServer(guarded.apply);
+        await _expenses.applyFromServer(
+          guarded.apply,
+          localDeletes: localDeletes,
+        );
       }
     }
     var removed = const <RemovedBudget>[];

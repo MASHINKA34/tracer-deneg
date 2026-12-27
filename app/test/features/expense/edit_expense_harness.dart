@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:milionchik/core/router.dart';
@@ -39,6 +40,7 @@ final class EditHarness {
     Size size = const Size(360, 800),
     double bottomInset = 0,
     double topInset = 0,
+    List<Override> overrides = const [],
   }) async {
     final db = openTestDatabase();
     final (budgetId, pyaterochka) = (await tester.runAsync(() async {
@@ -54,6 +56,7 @@ final class EditHarness {
       size: size,
       bottomInset: bottomInset,
       topInset: topInset,
+      overrides: overrides,
     );
     return EditHarness(shell, budgetId, pyaterochka);
   }

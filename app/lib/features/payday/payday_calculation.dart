@@ -78,8 +78,10 @@ final paydayEstimateProvider = StreamProvider.autoDispose
     );
 
 final paydayPreliminaryProvider = Provider.autoDispose<bool>((ref) {
-  final sync = ref.watch(syncStatusViewProvider);
+  final sync = ref.watch(syncOverviewProvider);
   return sync.shown != SyncShown.done ||
+      sync.queueUnavailable ||
+      sync.rejectedExpenses > 0 ||
       sync.queue > 0 ||
       sync.lastSyncAt == null;
 }, name: 'paydayPreliminary');

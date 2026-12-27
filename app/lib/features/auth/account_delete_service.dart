@@ -135,7 +135,7 @@ class AccountDeleteService {
     _log.info(
       'account delete done userId=$userId rid=$rid queue=$queue cleared: '
       '${removal.total} rows, tokens, account prefs '
-      '[${removal.prefs.join(',')}] in ${sw.elapsedMilliseconds}ms → '
+      '[${removal.prefsSummary}] in ${sw.elapsedMilliseconds}ms → '
       'sign-in screen with "account deleted" snackbar',
     );
     await clearLogsOnPhone(_ref, LogsClearReason.deleteAccount);

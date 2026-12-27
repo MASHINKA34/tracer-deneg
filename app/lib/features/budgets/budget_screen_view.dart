@@ -14,6 +14,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../expense/expense_sync_badge.dart';
 import '../month/day_sheet.dart' show expenseTime, spokenAmount;
 import '../month/month_header.dart' show avatarLetterOf;
 import 'budget_invite.dart';
@@ -311,21 +312,27 @@ class BudgetRecentRow extends StatelessWidget {
       spokenAmount(l10n, expense.amount),
       if (name != null) l10n.budgetScreenAddedBy(name),
     ].join(', ');
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: withAuthorColors(
-        author,
-        ExpenseRow(
-          emoji: category?.emoji ?? other.emoji,
-          color: category == null ? other.color : category.color,
-          colorHex: category?.colorHex,
-          icon: category?.icon,
-          categoryId: category?.id,
-          title: title,
-          subtitle: subtitle,
-          amount: expense.amount.format(),
-          author: author == null ? null : expenseRowAuthor(l10n, author),
+    return expenseSyncRow(
+      context,
+      expense,
+      (badge, value) => Semantics(
+        label: label,
+        value: value,
+        excludeSemantics: true,
+        child: withAuthorColors(
+          author,
+          ExpenseRow(
+            emoji: category?.emoji ?? other.emoji,
+            color: category == null ? other.color : category.color,
+            colorHex: category?.colorHex,
+            icon: category?.icon,
+            categoryId: category?.id,
+            syncBadge: badge,
+            title: title,
+            subtitle: subtitle,
+            amount: expense.amount.format(),
+            author: author == null ? null : expenseRowAuthor(l10n, author),
+          ),
         ),
       ),
     );

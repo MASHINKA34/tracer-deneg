@@ -90,6 +90,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getSize(button).height, greaterThanOrEqualTo(52));
 
+        final hint = _inExport(find.textContaining('CSV нужен для просмотра'));
+        expect(hint, findsOneWidget);
+        expect(
+          tester.widget<Text>(hint).data,
+          contains('отправленные на сервер'),
+        );
+        await tester.ensureVisible(hint);
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(hint);
+        expect(bounds.top, greaterThan(tester.getRect(button).bottom));
+        expect(bounds.right, lessThanOrEqualTo(width - 16));
+        expect(bounds.bottom, lessThanOrEqualTo(800));
+
         await tester.ensureVisible(find.byType(ExportBudgetRow));
         await tester.pumpAndSettle();
         final row = tester.getRect(find.byType(ExportBudgetRow));

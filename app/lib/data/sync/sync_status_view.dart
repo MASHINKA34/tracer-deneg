@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
+import 'expense_sync_status.dart';
 import 'pull_controller.dart';
 import 'sync_engine.dart';
 
@@ -12,27 +13,82 @@ final _log = Logger('sync');
 enum SyncShown { done, loading, sending, waiting, error, upgradeRequired }
 
 final class SyncStatusView {
-  const SyncStatusView({required this.shown, this.queue = 0, this.lastSyncAt});
+  const SyncStatusView({
+    required this.shown,
+    this.queue = 0,
+    this.lastSyncAt,
+    this.pendingExpenses = 0,
+    this.rejectedExpenses = 0,
+    this.queueUnavailable = false,
+  });
 
   final SyncShown shown;
   final int queue;
   final DateTime? lastSyncAt;
+  final int pendingExpenses;
+  final int rejectedExpenses;
+  final bool queueUnavailable;
 
   @override
   bool operator ==(Object other) =>
       other is SyncStatusView &&
       other.shown == shown &&
       other.queue == queue &&
+      other.pendingExpenses == pendingExpenses &&
+      other.rejectedExpenses == rejectedExpenses &&
+      other.queueUnavailable == queueUnavailable &&
       other.lastSyncAt == lastSyncAt;
 
   @override
-  int get hashCode => Object.hash(shown, queue, lastSyncAt);
+  int get hashCode => Object.hash(
+    shown,
+    queue,
+    lastSyncAt,
+    pendingExpenses,
+    rejectedExpenses,
+    queueUnavailable,
+  );
 
   @override
   String toString() =>
       'SyncStatusView(${shown.name} queue=$queue '
+      'pendingExpenses=$pendingExpenses rejectedExpenses=$rejectedExpenses '
+      'queueUnavailable=$queueUnavailable '
       'lastSyncAt=${lastSyncAt == null ? '-' : encodeInstant(lastSyncAt!)})';
 }
+
+// Статус транспорта и число отдельных трат меняются независимо. Несколько
+// правок одной траты могут занимать несколько мест в очереди.
+final syncOverviewProvider = Provider.autoDispose<SyncStatusView>((ref) {
+  final transport = ref.watch(syncStatusViewProvider);
+  final counts = ref.watch(
+    expenseSyncIndexProvider.select(
+      (state) => (
+        queued: state.value?.queueSize ?? 0,
+        pending: state.value?.pendingCount ?? 0,
+        rejected: state.value?.rejectedCount ?? 0,
+        failed: state.hasError,
+        checking: !state.hasValue && state.isLoading,
+      ),
+    ),
+  );
+  // Пока два потока догоняют друг друга, не показываем успех досрочно.
+  final view = SyncStatusView(
+    shown:
+        counts.checking &&
+            transport.shown == SyncShown.done &&
+            transport.queue == 0
+        ? SyncShown.loading
+        : transport.shown,
+    queue: counts.queued > transport.queue ? counts.queued : transport.queue,
+    lastSyncAt: transport.lastSyncAt,
+    pendingExpenses: counts.pending,
+    rejectedExpenses: counts.rejected,
+    queueUnavailable: counts.failed,
+  );
+  _log.fine('sync overview source=local result=$view');
+  return view;
+}, name: 'syncOverview');
 
 SyncShown shownSyncOf(
   SyncEngineState engine,

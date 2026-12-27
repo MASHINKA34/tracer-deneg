@@ -121,7 +121,7 @@ void main() {
             scale: scale,
           );
           expect(find.byType(AppDialog), findsOneWidget);
-          expect(find.text('3 траты ещё не на сервере'), findsOneWidget);
+          expect(find.text('3 изменения ещё не на сервере'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await expectGolden(tester, 'sign_out', 'unsynced_$name');
         });

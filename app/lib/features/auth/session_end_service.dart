@@ -160,7 +160,7 @@ class SessionEndService {
     _log.info(
       '$action: previous account userId=$previousId cleared queue='
       '${removal.outbox} rows=${removal.total} account prefs '
-      '[${removal.prefs.join(',')}] in ${sw.elapsedMilliseconds}ms → '
+      '[${removal.prefsSummary}] in ${sw.elapsedMilliseconds}ms → '
       'signing in userId=$userId, first load follows',
     );
     return removal;

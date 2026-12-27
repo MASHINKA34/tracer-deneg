@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/account_data_cleaner.dart';
+import 'package:milionchik/data/repositories/expense_receipts.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/data/sync/pull_service.dart';
 import 'package:shared/shared.dart';
@@ -91,6 +92,25 @@ void main() {
 
   setUp(() => logs = LogCapture());
   tearDown(() => logs.dispose());
+
+  test('при выходе удаляет метки трат, в логах только их число', () async {
+    final db = openTestDatabase();
+    final prefs = DriftPrefsRepository(db);
+    await prefs.setString(expenseReceiptKey('test-receipt-a'), 'A127');
+    await prefs.setString(expenseReceiptKey('test-receipt-b'), 'R128');
+    await prefs.setString(PrefKeys.themeMode, 'dark');
+    logs.records.clear();
+    final removal = await DriftAccountDataCleaner(db)
+        .clearAccountData('sign-out');
+    expect(removal.prefsSummary, 'expenseReceipts=2');
+    expect(removal.total, 2);
+    expect(
+      (await db.select(db.localPrefs).getSingle()).key,
+      PrefKeys.themeMode,
+    );
+    expect(logs.text, contains('expenseReceipts=2'));
+    expect(logs.text, isNot(contains('test-receipt-')));
+  });
 
   test('очищает все таблицы, курсор и время синхронизации; оставляет только '
       'настройки телефона', () async {

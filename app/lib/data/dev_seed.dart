@@ -234,6 +234,12 @@ final class _CountingOutbox implements OutboxQueue {
       _inner.pending(limit: limit);
 
   @override
+  Future<int> acknowledge(
+    List<PendingChange> answered,
+    Set<String> rejectedIds,
+  ) => _inner.acknowledge(answered, rejectedIds);
+
+  @override
   Future<int> remove(Iterable<int> outboxIds) => _inner.remove(outboxIds);
 
   @override

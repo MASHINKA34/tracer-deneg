@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 import '../db/app_database.dart';
 import '../db/redact_db_error.dart';
 import '../queries/query_runner.dart';
+import 'expense_receipts.dart';
 
 final _log = Logger('repo');
 
@@ -54,6 +55,11 @@ abstract interface class OutboxQueue {
   Future<List<PendingChange>> pending({int limit = maxPushBatchSize});
 
   Future<int> remove(Iterable<int> outboxIds);
+
+  Future<int> acknowledge(
+    List<PendingChange> answered,
+    Set<String> rejectedIds,
+  );
 
   Future<int> count();
 
@@ -197,6 +203,23 @@ final class DriftOutboxQueue implements OutboxQueue {
       );
       rethrow;
     }
+  }
+
+  @override
+  Future<int> acknowledge(
+    List<PendingChange> answered,
+    Set<String> rejectedIds,
+  ) {
+    final expenses = {
+      for (final p in answered)
+        if (p.change.entity == SyncEntity.expense) p.outboxId: p.change,
+    };
+    final ids = answered.map((p) => p.outboxId);
+    if (expenses.isEmpty) return remove(ids);
+    return _db.transaction(() async {
+      await recordExpenseAnswers(_db, expenses, rejectedIds);
+      return remove(ids);
+    });
   }
 
   @override

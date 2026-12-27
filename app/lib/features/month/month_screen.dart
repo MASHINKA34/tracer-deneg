@@ -8,6 +8,7 @@ import 'package:shared/shared.dart';
 import '../../core/clock.dart';
 import '../../data/api/api_exception.dart';
 import '../../data/sync/budget_removed_notice.dart';
+import '../../data/sync/expense_sync_status.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/pull_service.dart';
 import '../../l10n/app_localizations.dart';
@@ -129,6 +130,30 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     });
   }
 
+  // При конфликте сразу после отказа приходит актуальная версия траты.
+  // Уведомление остаётся видимым, даже когда значок уже сменился.
+  void _onRejectedExpenses(Set<String>? previous, Set<String>? next) {
+    if (previous == null || next == null || next.isEmpty) return;
+    final added = next.difference(previous);
+    if (added.isEmpty) return;
+    Future.microtask(() {
+      if (!mounted) return;
+      _log.info(
+        'expense sync source=push rejected=${added.length} action=snackbar',
+      );
+      showAppSnackbar(
+        context,
+        text: AppLocalizations.of(context).expenseSyncRejectionNotice,
+        margin: const EdgeInsets.fromLTRB(
+          expenseSnackbarSide,
+          0,
+          expenseSnackbarSide,
+          expenseSnackbarAboveAnchor,
+        ),
+      );
+    });
+  }
+
   void _showPullFailed() {
     final l10n = AppLocalizations.of(context);
     showAppSnackbar(
@@ -226,6 +251,10 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     final today = ref.watch(moodControllerProvider.select((mood) => mood.date));
     ref.listen(monthControllerProvider, _logTodayBlock);
     ref.listen(pullControllerProvider, _onPull);
+    ref.listen<Set<String>?>(
+      expenseSyncIndexProvider.select((state) => state.value?.rejectedIds),
+      _onRejectedExpenses,
+    );
     ref.listen<BudgetRemovedNotice?>(
       budgetRemovedNoticeProvider,
       _onBudgetRemoved,

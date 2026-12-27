@@ -61,13 +61,13 @@ void main() {
     await tester.runAsync(() => addUnsyncedExpenses(h.db, 450));
     await h.openProfile();
     await h.tap(h.row('Выйти'));
-    expect(find.text('450 трат ещё не на сервере'), findsOneWidget);
+    expect(find.text('450 изменений ещё не на сервере'), findsOneWidget);
 
     await h.tap(_dialogButton('Синхронизировать'));
 
     expect(server.batches, [200, 200]);
-    expect(find.text('250 трат ещё не на сервере'), findsOneWidget);
-    expect(find.text('450 трат ещё не на сервере'), findsNothing);
+    expect(find.text('250 изменений ещё не на сервере'), findsOneWidget);
+    expect(find.text('450 изменений ещё не на сервере'), findsNothing);
     final sending = tester.widget<AppButton>(_dialogButton('Отправляем…'));
     expect(sending.onPressed, isNull);
     expect(
@@ -84,11 +84,11 @@ void main() {
     await h.settle();
 
     expect(find.byType(AppDialog), findsOneWidget);
-    expect(find.text('250 трат ещё не на сервере'), findsOneWidget);
+    expect(find.text('250 изменений ещё не на сервере'), findsOneWidget);
     expect(
       find.text(
         'Нет связи с сервером. Проверь интернет и попробуй ещё раз. '
-        'Если выйти, эти траты пропадут с телефона.',
+        'Если выйти, эти изменения пропадут с телефона.',
       ),
       findsOneWidget,
     );

@@ -4,6 +4,7 @@ import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
 import '../db/redact_db_error.dart';
+import 'expense_receipts.dart';
 import 'prefs_repository.dart';
 
 final _log = Logger('repo');
@@ -33,6 +34,15 @@ final class AccountDataRemoval {
   final List<String> prefs;
   final List<String> keptPrefs;
 
+  String get prefsSummary {
+    final visible = prefs
+        .where((key) => !key.startsWith(expenseReceiptPrefix))
+        .toList();
+    final count = prefs.length - visible.length;
+    if (count > 0) visible.add('expenseReceipts=$count');
+    return visible.join(',');
+  }
+
   int get total =>
       budgets +
       members +
@@ -49,7 +59,7 @@ final class AccountDataRemoval {
       'budgets=$budgets members=$members profiles=$profiles '
       'categories=$categories expenses=$expenses recurring=$recurring '
       'paydayPlans=$paydayPlans outbox=$outbox syncState=reset '
-      'prefs=[${prefs.join(',')}] keptPrefs=[${keptPrefs.join(',')}]';
+      'prefs=[$prefsSummary] keptPrefs=[${keptPrefs.join(',')}]';
 }
 
 abstract interface class AccountDataCleaner {

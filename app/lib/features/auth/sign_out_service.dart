@@ -9,6 +9,7 @@ import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/account_data_cleaner.dart';
 import '../../data/session/session_providers.dart';
+import '../../data/sync/expense_sync_status.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_service.dart';
@@ -42,6 +43,13 @@ final class SignOutFailed extends SignOutOutcome {
   final Object error;
 }
 
+final class SignOutBlocked extends SignOutOutcome {
+  const SignOutBlocked(this.remaining, this.rejected);
+
+  final int remaining;
+  final int rejected;
+}
+
 class SignOutService {
   SignOutService(this._ref);
 
@@ -50,7 +58,8 @@ class SignOutService {
   Future<int?> queueSize() async {
     final sw = Stopwatch()..start();
     try {
-      final size = await _ref.read(outboxQueueProvider).count();
+      final index = await readExpenseSyncIndex(_ref.read(appDatabaseProvider));
+      final size = index.queueSize + index.rejectedCount;
       _log.info(
         'sign-out tap: queue=$size → '
         '${size == 0 ? 'confirm dialog' : 'unsynced changes dialog'} '
@@ -84,6 +93,11 @@ class SignOutService {
     );
     final result = await _ref.read(syncServiceProvider).syncNow();
     switch (result) {
+      case SyncNowDone(:final rejected) when rejected > 0:
+        _log.warning(
+          'sign-out sync rejected=$rejected after ${sw.elapsedMilliseconds}ms '
+          'action=keep-local-data',
+        );
       case SyncNowDone(:final applied, :final rejected):
         _log.info(
           'sign-out sync ok applied=$applied rejected=$rejected '
@@ -116,6 +130,22 @@ class SignOutService {
 
     final AccountDataRemoval removal;
     try {
+      // Пока диалог открыт, отправка может опустошить очередь с отказом.
+      // После остановки движка сверяем данные в БД ещё раз перед очисткой.
+      if (choice != SignOutChoice.discard) {
+        final index = await readExpenseSyncIndex(
+          _ref.read(appDatabaseProvider),
+        );
+        if (index.queueSize > 0 || index.rejectedCount > 0) {
+          _log.warning(
+            'sign-out blocked choice=${choice.name} queue=${index.queueSize} '
+            'rejected=${index.rejectedCount} after ${sw.elapsedMilliseconds}ms '
+            'action=keep-local-data',
+          );
+          _ref.read(syncEngineProvider).release('sign-out blocked, data kept');
+          return SignOutBlocked(index.queueSize, index.rejectedCount);
+        }
+      }
       removal = await _ref
           .read(accountDataCleanerProvider)
           .clearAccountData('sign-out');
@@ -158,7 +188,7 @@ class SignOutService {
     _log.info(
       'sign-out done choice=${choice.name} queue=$queueSize '
       'userId=${userId ?? '-'} cleared: ${removal.total} rows, tokens, '
-      'account prefs [${removal.prefs.join(',')}] '
+      'account prefs [${removal.prefsSummary}] '
       'serverSession=${serverRevoked ? 'revoked' : 'not revoked'} '
       'in ${sw.elapsedMilliseconds}ms → sign-in screen',
     );

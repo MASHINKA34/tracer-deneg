@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
+import '../../data/sync/expense_sync_status.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_status_view.dart';
 import '../../data/sync/sync_triggers.dart';
@@ -16,6 +17,7 @@ import '../../ui/components/sync_status.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../expense/expense_sync_badge.dart';
 import '../profile/profile_account_card.dart' show profileSyncTick, syncedAgo;
 
 final _log = Logger('sync');
@@ -37,6 +39,9 @@ SyncState syncStateOf(SyncShown shown) => switch (shown) {
 
 String syncPopoverMessage(AppLocalizations l10n, SyncStatusView view) {
   final queue = view.queue;
+  if (view.queueUnavailable && view.shown != SyncShown.upgradeRequired) {
+    return l10n.expenseSyncUnavailable;
+  }
   return switch (view.shown) {
     SyncShown.done when queue > 0 => l10n.syncPopoverDonePending(queue),
     SyncShown.done => l10n.syncPopoverDone,
@@ -57,7 +62,7 @@ String syncPopoverLastSync(
   DateTime now,
 ) => lastSyncAt == null
     ? l10n.syncPopoverNeverSynced
-    : l10n.syncPopoverLastSync(syncedAgo(l10n, lastSyncAt, now));
+    : l10n.syncPreviously(syncedAgo(l10n, lastSyncAt, now));
 
 Future<void> showSyncStatusPopover(
   BuildContext context, {
@@ -129,11 +134,12 @@ class LiveSyncStatusPopover extends ConsumerStatefulWidget {
 
 class _LiveSyncStatusPopoverState extends ConsumerState<LiveSyncStatusPopover> {
   Timer? _tick;
+  bool _retrying = false;
 
   @override
   void initState() {
     super.initState();
-    _log.fine('sync status popover opened ${ref.read(syncStatusViewProvider)}');
+    _log.fine('sync status popover opened ${ref.read(syncOverviewProvider)}');
     _tick = Timer.periodic(profileSyncTick, (_) {
       if (mounted) setState(() {});
     });
@@ -146,7 +152,9 @@ class _LiveSyncStatusPopoverState extends ConsumerState<LiveSyncStatusPopover> {
   }
 
   void _retry() {
-    final view = ref.read(syncStatusViewProvider);
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    final view = ref.read(syncOverviewProvider);
     final engine = ref.read(syncEngineProvider);
     _log.info(
       'sync status retry tap shown=${view.shown.name} queue=${view.queue} '
@@ -168,17 +176,20 @@ class _LiveSyncStatusPopoverState extends ConsumerState<LiveSyncStatusPopover> {
               e,
               st,
             ),
-          ),
+          )
+          .whenComplete(() {
+            if (mounted) setState(() => _retrying = false);
+          }),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final view = ref.watch(syncStatusViewProvider);
+    final view = ref.watch(syncOverviewProvider);
     return SyncStatusPopover(
       view: view,
       now: ref.watch(clockProvider).now(),
-      onRetry: _retry,
+      onRetry: _retrying ? null : _retry,
     );
   }
 }
@@ -200,6 +211,15 @@ class SyncStatusPopover extends StatelessWidget {
     final colors = context.colors;
     final l10n = AppLocalizations.of(context);
     final caption = AppText.caption;
+    final muted = caption.copyWith(color: colors.textSecondary);
+    final error = view.shown == SyncShown.error;
+    final canSync =
+        error ||
+        view.shown == SyncShown.waiting ||
+        view.shown == SyncShown.done;
+    final showWarning =
+        view.shown == SyncShown.done &&
+        (view.queueUnavailable || view.rejectedExpenses > 0);
     final wide = MediaQuery.textScalerOf(context).scale(1) > 1;
     return Material(
       type: MaterialType.transparency,
@@ -216,27 +236,75 @@ class SyncStatusPopover extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SyncStatus(state: syncStateOf(view.shown), pending: view.queue),
-              const SizedBox(height: 8),
-              Text(
-                syncPopoverMessage(l10n, view),
-                style: caption.copyWith(color: colors.textSecondary),
+              SyncStatus(
+                state: showWarning ? SyncState.error : syncStateOf(view.shown),
+                pending: view.queue,
+                hasSynced: view.lastSyncAt != null,
               ),
               const SizedBox(height: 8),
-              Text(
-                syncPopoverLastSync(l10n, view.lastSyncAt, now),
-                style: caption.copyWith(color: colors.textTertiary),
-              ),
-              if (view.shown == SyncShown.error) ...[
+              Text(syncPopoverMessage(l10n, view), style: muted),
+              if (!view.queueUnavailable && view.pendingExpenses > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  l10n.syncExpenseCount(view.pendingExpenses),
+                  style: AppText.labelS.copyWith(color: colors.textPrimary),
+                ),
+              ],
+              if (!view.queueUnavailable && view.rejectedExpenses > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  l10n.syncRejectedCount(view.rejectedExpenses),
+                  style: AppText.labelS.copyWith(color: colors.statusDanger),
+                ),
+                Text(l10n.syncRejectedHint, style: muted),
+              ],
+              if (view.lastSyncAt != null ||
+                  view.shown != SyncShown.done ||
+                  view.queue > 0 ||
+                  showWarning) ...[
+                const SizedBox(height: 6),
+                Text(
+                  syncPopoverLastSync(l10n, view.lastSyncAt, now),
+                  style: caption.copyWith(color: colors.textTertiary),
+                ),
+              ],
+              if (canSync) ...[
                 const SizedBox(height: 8),
                 AppButton(
-                  label: l10n.syncPopoverRetry,
+                  label: error ? l10n.syncPopoverRetry : l10n.syncSendNow,
                   onPressed: onRetry,
                   type: AppButtonType.soft,
                   size: AppButtonSize.m,
                   expand: true,
                 ),
               ],
+              Divider(height: 22, color: colors.borderDefault),
+              Text(
+                l10n.syncExpenseLegend,
+                style: AppText.labelS.copyWith(color: colors.textPrimary),
+              ),
+              for (final status in const [
+                ExpenseSyncStatus.pending,
+                ExpenseSyncStatus.confirmed,
+                ExpenseSyncStatus.unconfirmed,
+                ExpenseSyncStatus.rejected,
+              ]) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    ExpenseSyncBadge(status: status),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(expenseSyncLabel(l10n, status), style: muted),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                l10n.syncExpenseDeliveryHint,
+                style: caption.copyWith(color: colors.textTertiary),
+              ),
             ],
           ),
         ),

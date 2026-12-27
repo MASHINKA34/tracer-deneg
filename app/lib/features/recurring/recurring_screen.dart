@@ -18,6 +18,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
+import '../expense/expense_sync_badge.dart';
 import '../month/day_sheet.dart' show spokenAmount;
 import 'recurring_controller.dart';
 import 'recurring_overview.dart';
@@ -525,26 +526,32 @@ class _ChargedRow extends StatelessWidget {
     final category = item.category;
     final other = presetCategories.firstWhere((p) => p.isSystem);
     final date = recurringChargeDate(item.expense.spentOn);
-    return Semantics(
-      button: true,
-      label: l10n.a11yRecurringCharged(
-        rule.title,
-        date,
-        spokenAmount(l10n, item.expense.amount),
-      ),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: ExpenseRow(
-        emoji: category?.emoji ?? other.emoji,
-        color: category == null ? other.color : category.color,
-        colorHex: category?.colorHex,
-        icon: category?.icon,
-        categoryId: category?.id,
-        title: rule.title,
-        subtitle: l10n.recurringChargedOn(date),
-        subtitleColor: color,
-        amount: item.expense.amount.format(),
+    return expenseSyncRow(
+      context,
+      item.expense,
+      (badge, value) => Semantics(
+        button: true,
+        label: l10n.a11yRecurringCharged(
+          rule.title,
+          date,
+          spokenAmount(l10n, item.expense.amount),
+        ),
+        value: value,
+        excludeSemantics: true,
         onTap: onTap,
+        child: ExpenseRow(
+          emoji: category?.emoji ?? other.emoji,
+          color: category == null ? other.color : category.color,
+          colorHex: category?.colorHex,
+          icon: category?.icon,
+          categoryId: category?.id,
+          syncBadge: badge,
+          title: rule.title,
+          subtitle: l10n.recurringChargedOn(date),
+          subtitleColor: color,
+          amount: item.expense.amount.format(),
+          onTap: onTap,
+        ),
       ),
     );
   }

@@ -82,7 +82,7 @@ void main() {
     expect(headerIcon(AppIcons.cloudOff), findsOneWidget);
 
     await openPopover(tester, 'Ждёт сети');
-    expect(inPopover(find.text('Ждёт сети · 0')), findsOneWidget);
+    expect(inPopover(find.text('Ждёт сети')), findsOneWidget);
     expect(
       inPopover(
         find.text(
@@ -93,7 +93,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      inPopover(find.text('Синхронизировано · 2 мин назад')),
+      inPopover(find.text('Последний обмен · 2 мин назад')),
       findsOneWidget,
     );
   });
@@ -124,7 +124,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      inPopover(find.text('Синхронизировано · 2 мин назад')),
+      inPopover(find.text('Последний обмен · 2 мин назад')),
       findsOneWidget,
     );
     expect(inPopover(find.text('Повторить')), findsNothing);
@@ -151,9 +151,7 @@ void main() {
 
   testUnmounting('ошибка сервера: «Ошибка синхронизации» → тап → плашка с '
       '«Повторить» и временем последней; «Повторить» запускает движок, '
-      'плашка показывает отправку и «Все изменения на сервере»', (
-    tester,
-  ) async {
+      'плашка показывает отправку и «Очередь отправки пуста»', (tester) async {
     final server = SyncStatusServer()..mode = ServerMode.down;
     final h = await startMonth(tester, server);
     await writeWhileShown(tester, () => addUnsyncedExpenses(h.db, 3));
@@ -174,7 +172,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      inPopover(find.text('Синхронизировано · 2 мин назад')),
+      inPopover(find.text('Последний обмен · 2 мин назад')),
       findsOneWidget,
     );
     expect(inPopover(find.text('Повторить')), findsOneWidget);
@@ -200,9 +198,7 @@ void main() {
     await pumpUntil(
       tester,
       () =>
-          inPopover(find.text('Все изменения на сервере.'))
-              .evaluate()
-              .isNotEmpty,
+          inPopover(find.text('Очередь отправки пуста.')).evaluate().isNotEmpty,
       reason: 'popover shows done after retry',
     );
     expect(
@@ -211,7 +207,7 @@ void main() {
     );
     expect(inPopover(find.text('Синхронизировано')), findsOneWidget);
     expect(
-      inPopover(find.text('Синхронизировано · только что')),
+      inPopover(find.text('Последний обмен · только что')),
       findsOneWidget,
     );
     expect(headerSync('Синхронизировано'), findsOneWidget);
@@ -262,7 +258,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(result, isA<SyncCycleDone>());
     expect(headerSync('Синхронизировано'), findsOneWidget);
-    expect(inPopover(find.text('Все изменения на сервере.')), findsOneWidget);
+    expect(inPopover(find.text('Очередь отправки пуста.')), findsOneWidget);
   });
 
   testUnmounting('синхронизация без изменений в очереди (таймер, websocket) '
@@ -295,9 +291,9 @@ void main() {
 
     await openPopover(tester, 'Синхронизировано');
     expect(inPopover(find.text('Синхронизировано')), findsOneWidget);
-    expect(inPopover(find.text('Все изменения на сервере.')), findsOneWidget);
+    expect(inPopover(find.text('Очередь отправки пуста.')), findsOneWidget);
     expect(
-      inPopover(find.text('Синхронизировано · 2 мин назад')),
+      inPopover(find.text('Последний обмен · 2 мин назад')),
       findsOneWidget,
     );
     expect(inPopover(find.text('Повторить')), findsNothing);
@@ -309,8 +305,62 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(headerSync('Синхронизировано'), findsOneWidget);
+    expect(headerSync('Ждут отправки · 2'), findsOneWidget);
+    expect(headerIcon(AppIcons.cloudCheck), findsNothing);
+    expect(inPopover(find.text('Траты в очереди · 2')), findsOneWidget);
+    expect(inPopover(find.text('Синхронизировано')), findsNothing);
+    for (final label in const [
+      'На телефоне · Ждёт отправки',
+      'На сервере',
+      'На телефоне · Нет подтверждения',
+      'Сервер отклонил изменения',
+    ]) {
+      expect(inPopover(find.text(label)), findsOneWidget);
+    }
+    await tester.tap(inPopover(find.text('Синхронизировать')));
+    await pumpUntil(
+      tester,
+      () => inPopover(find.text('Синхронизировано')).evaluate().isNotEmpty,
+    );
+    expect(server.callsTo('/sync/push'), 1);
+    expect(server.callsTo('/sync/pull'), 1);
+    expect(inPopover(find.text('Траты в очереди · 2')), findsNothing);
+    expect(headerIcon(AppIcons.cloudCheck), findsOneWidget);
   });
+
+  testUnmounting(
+    'отказ после повтора без сети не даёт зелёного статуса при пустой очереди',
+    (tester) async {
+      final server = SyncStatusServer()..mode = ServerMode.offline;
+      final h = await startMonth(tester, server);
+      await writeWhileShown(tester, () => addUnsyncedExpenses(h.db, 1));
+      await syncAndWait(h, SyncReason.outbox);
+      await openPopover(tester, 'Ждёт сети · 1');
+      expect(inPopover(find.text('Траты в очереди · 1')), findsOneWidget);
+      server
+        ..mode = ServerMode.online
+        ..rejectChanges = true;
+      await tester.tap(inPopover(find.text('Синхронизировать')));
+      await pumpUntil(
+        tester,
+        () =>
+            inPopover(find.text('Отклонено трат · 1')).evaluate().isNotEmpty &&
+            engineOf(h).state.phase == SyncPhase.idle,
+      );
+      expect(engineOf(h).state.queueSize, 0);
+      expect(inPopover(find.text('Синхронизировано')), findsNothing);
+      expect(headerIcon(AppIcons.cloudCheck), findsNothing);
+      expect(headerIcon(AppIcons.alertCircle), findsOneWidget);
+      expect(
+        find.text('Сервер отклонил изменения. Проверь свои траты.'),
+        findsOneWidget,
+      );
+      expect(
+        inPopover(find.textContaining('Отклонённые изменения')),
+        findsOneWidget,
+      );
+    },
+  );
 
   for (final width in const [360.0, 320.0]) {
     for (final scale in const [1.0, 2.0]) {

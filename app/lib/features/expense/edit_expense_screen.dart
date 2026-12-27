@@ -12,6 +12,7 @@ import '../../core/clock.dart';
 import '../../core/router.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
+import '../../data/sync/expense_sync_status.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/category_badge.dart';
@@ -32,6 +33,7 @@ import 'expense_amount_sheet.dart';
 import 'expense_comment_sheet.dart';
 import 'expense_date_sheet.dart';
 import 'expense_delete_controller.dart';
+import 'expense_sync_badge.dart';
 import 'new_expense_controller.dart';
 
 final _log = Logger('expense');
@@ -81,6 +83,7 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
   String? _loggedMissingRule;
   Expense? _deleted;
   bool _repeating = false;
+  ExpenseSyncView? _lastSync;
   Duration? _repeatClosedAt;
 
   String get _id => widget.expenseId;
@@ -508,6 +511,19 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
     final budgetValue = ref.watch(budgetProvider(budgetId));
     final budget = budgetValue.hasError ? null : budgetValue.value;
     final changed = edits.changedFields(expense);
+    final sync = watchExpenseSync(ref, expense);
+    if (_lastSync != sync) {
+      _lastSync = sync;
+      _log.fine(
+        'expense edit id=$_id sync=${sync.failed ? 'unavailable' : sync.status.name} '
+        'after ${_sinceOpen.elapsedMilliseconds}ms',
+      );
+    }
+    final syncText = changed.isNotEmpty
+        ? l10n.expenseSyncDraft
+        : sync.failed
+        ? l10n.expenseSyncUnavailable
+        : expenseSyncLabel(l10n, sync.status);
     final comment = edits.commentOf(expense);
     final recurringId = expense.recurringId;
     final author = ref
@@ -581,9 +597,18 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
               _recurringCaption(l10n, recurringId),
               style: AppText.caption.copyWith(color: colors.textSecondary),
             ),
-          Text(
-            l10n.expenseEditSyncHint,
-            style: AppText.caption.copyWith(color: colors.textSecondary),
+          // Место для двух строк, чтобы кнопки не прыгали при смене статуса.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 32),
+            child: Text(
+              syncText,
+              style: AppText.caption.copyWith(
+                color:
+                    changed.isEmpty && sync.status == ExpenseSyncStatus.rejected
+                    ? colors.statusDanger
+                    : colors.textSecondary,
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           AppButton(

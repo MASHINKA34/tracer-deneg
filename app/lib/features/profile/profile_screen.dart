@@ -16,6 +16,7 @@ import '../../data/db/redact_db_error.dart';
 import '../../data/holiday_settings.dart';
 import '../../data/providers.dart';
 import '../../data/session/session_providers.dart';
+import '../../data/sync/sync_status_view.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/avatar_image_cache.dart';
 import '../../ui/components/category_badge.dart';
@@ -162,7 +163,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       case AsyncError(:final error, :final stackTrace):
         final cause = _cause(error);
         _log.warning(
-          'profile last sync time unavailable, showing "not synced": '
+          'profile stored sync time unavailable, using sync overview: '
           '${describeError(cause)}',
           cause,
           stackTrace,
@@ -451,6 +452,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         login: user.login,
                         color: ownColor,
                         lastSyncAt: ref.watch(lastSyncAtProvider).value,
+                        sync: ref.watch(syncOverviewProvider),
                         image: ref
                             .watch(avatarImageCacheProvider)
                             .bytesOf(user.userId, ref.watch(ownAvatarProvider)),

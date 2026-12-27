@@ -6,6 +6,7 @@ import '../api/api_exception.dart';
 import '../api/sync_api.dart';
 import '../db/redact_db_error.dart';
 import '../repositories/outbox_queue.dart';
+import 'push_service.dart';
 import 'sync_engine.dart';
 
 final _log = Logger('sync');
@@ -174,19 +175,18 @@ final class PushOnceSyncService implements SyncService {
 
   Future<({int applied, int rejected, int removed})> _pushBatch(
     int batch,
-    List<PendingChange> pending,
+    List<PendingChange> due,
   ) async {
     final sw = Stopwatch()..start();
-    final request = SyncPushRequest(
-      batchId: _newBatchId(),
-      changes: [for (final p in pending) p.change],
-    );
+    final cut = pushBatchOf(due, batchId: _newBatchId());
+    final request = cut.request;
+    final pending = cut.pending;
     _log.fine(
       'push batch=$batch batchId=${request.batchId} '
       'changes=${request.changes.length} ${_entities(pending)}',
     );
     final reply = await _api.push(request);
-    final response = reply.response;
+    final response = resolvedPushResponse(request, reply);
     for (final rejection in response.rejected) {
       final entity = pending
           .where((p) => p.change.id == rejection.id)
@@ -205,7 +205,7 @@ final class PushOnceSyncService implements SyncService {
     };
     final answered = [
       for (final p in pending)
-        if (answeredIds.contains(p.change.id)) p.outboxId,
+        if (answeredIds.contains(p.change.id)) p,
     ];
     final missing = pending.length - answered.length;
     if (missing > 0) {
@@ -214,7 +214,11 @@ final class PushOnceSyncService implements SyncService {
         'not in applied or rejected → kept in the queue rid=${reply.requestId}',
       );
     }
-    final removed = answered.isEmpty ? 0 : await _outbox.remove(answered);
+    final removed = answered.isEmpty
+        ? 0
+        : await _outbox.acknowledge(answered, {
+            for (final r in response.rejected) r.id,
+          });
     _log.info(
       'push batch=$batch batchId=${request.batchId} '
       'changes=${request.changes.length} applied=${response.applied.length} '

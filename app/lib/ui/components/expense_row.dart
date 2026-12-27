@@ -51,6 +51,7 @@ class ExpenseRow extends StatelessWidget {
     this.colorHex,
     this.icon,
     this.categoryId,
+    this.syncBadge,
   });
 
   final String emoji;
@@ -74,6 +75,7 @@ class ExpenseRow extends StatelessWidget {
   final String? icon;
 
   final String? categoryId;
+  final Widget? syncBadge;
 
   /// Строк у названия и описания: как в Figma — одна с многоточием; при
   /// крупном шрифте — до трёх, чтобы короткие названия не обрезались.
@@ -95,6 +97,23 @@ class ExpenseRow extends StatelessWidget {
       color: subtitleColor ?? colors.textSecondary,
     );
     final amountStyle = AppText.numericM.copyWith(color: colors.textPrimary);
+    final category = CategoryBadge(
+      emoji: emoji,
+      color: color,
+      colorHex: colorHex,
+      icon: icon,
+      categoryId: categoryId,
+    );
+    final badge = syncBadge;
+    final leading = badge == null
+        ? category
+        : Stack(
+            clipBehavior: Clip.none,
+            children: [
+              category,
+              Positioned(right: -4, bottom: -4, child: badge),
+            ],
+          );
 
     final texts = [
       FittingText(
@@ -141,13 +160,7 @@ class ExpenseRow extends StatelessWidget {
               )) {
                 return Row(
                   children: [
-                    CategoryBadge(
-                      emoji: emoji,
-                      color: color,
-                      colorHex: colorHex,
-                      icon: icon,
-                      categoryId: categoryId,
-                    ),
+                    leading,
                     const SizedBox(width: _gap),
                     Expanded(
                       child: Column(
@@ -167,13 +180,7 @@ class ExpenseRow extends StatelessWidget {
               }
               return Row(
                 children: [
-                  CategoryBadge(
-                    emoji: emoji,
-                    color: color,
-                    colorHex: colorHex,
-                    icon: icon,
-                    categoryId: categoryId,
-                  ),
+                  leading,
                   const SizedBox(width: _gap),
                   Expanded(
                     child: Column(

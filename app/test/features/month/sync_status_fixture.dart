@@ -16,6 +16,7 @@ enum ServerMode { online, offline, down }
 
 final class SyncStatusServer {
   ServerMode mode = ServerMode.online;
+  bool rejectChanges = false;
   Completer<void>? pushGate;
   Completer<void>? pullGate;
   final List<String> calls = [];
@@ -34,11 +35,13 @@ final class SyncStatusServer {
       if (gate != null) await gate.future;
       final changes = call.json['changes']! as List<Object?>;
       _cursor += changes.length;
+      final ids = [for (final c in changes) (c! as Map<String, Object?>)['id']];
       return FakeReply.json(200, {
-        'applied': [
-          for (final c in changes) (c! as Map<String, Object?>)['id'],
+        'applied': rejectChanges ? const <Object?>[] : ids,
+        'rejected': [
+          if (rejectChanges)
+            for (final id in ids) {'id': id, 'code': 'conflict'},
         ],
-        'rejected': const <Object?>[],
         'cursor': _cursor,
       });
     }

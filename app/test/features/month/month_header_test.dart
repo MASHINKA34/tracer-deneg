@@ -88,7 +88,7 @@ void main() {
       const Rect.fromLTWH(241, 47, 22, 22),
     );
     expect(
-      tester.getRect(_icon(AppIcons.cloudCheck)),
+      tester.getRect(_inHeader(find.byIcon(Icons.schedule_rounded))),
       const Rect.fromLTWH(280, 48, 20, 20),
     );
     expect(
@@ -96,7 +96,9 @@ void main() {
       const Rect.fromLTWH(312, 42, 32, 32),
     );
     expect(tester.getSize(_icon(AppIcons.chevronDown)), const Size(16, 16));
-    expect(find.bySemanticsLabel('Синхронизировано'), findsOneWidget);
+    expect(find.bySemanticsLabel('Ждут отправки · 12'), findsOneWidget);
+    expect(_inHeader(find.text('12')), findsOneWidget);
+    expect(_icon(AppIcons.cloudCheck), findsNothing);
   });
 
   testWidgets('иконка поиска открывает заглушку /search без меню, стрелка и '
@@ -184,7 +186,9 @@ void main() {
     expect(_inHeader(find.byType(Text)), findsOneWidget);
     expect(_icon(AppIcons.chevronDown), findsNothing);
     expect(_icon(AppIcons.search), findsOneWidget);
-    expect(_icon(AppIcons.cloudCheck), findsOneWidget);
+    expect(_icon(AppIcons.cloudOff), findsOneWidget);
+    expect(find.bySemanticsLabel('Ещё не синхронизировано'), findsOneWidget);
+    expect(_icon(AppIcons.cloudCheck), findsNothing);
     expect(find.byType(AppAvatar), findsOneWidget);
     expect(
       _monthDebug(h),
@@ -211,7 +215,9 @@ void main() {
     expect(name.didExceedMaxLines, isTrue);
 
     final search = tester.getRect(_icon(AppIcons.search));
-    final cloud = tester.getRect(_icon(AppIcons.cloudCheck));
+    final cloud = tester.getRect(
+      _inHeader(find.byIcon(Icons.schedule_rounded)),
+    );
     final avatar = tester.getRect(find.byType(AppAvatar));
     final chevron = tester.getRect(_icon(AppIcons.chevronDown));
     expect(search.size, const Size(22, 22));

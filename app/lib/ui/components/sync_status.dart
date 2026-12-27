@@ -17,6 +17,7 @@ class SyncStatus extends StatefulWidget {
     super.key,
     required this.state,
     this.pending = 0,
+    this.hasSynced = true,
     this.onTap,
   });
 
@@ -24,6 +25,7 @@ class SyncStatus extends StatefulWidget {
 
   /// Сколько изменений ждут отправки (для «Ждёт сети · N»).
   final int pending;
+  final bool hasSynced;
   final VoidCallback? onTap;
 
   @override
@@ -79,6 +81,14 @@ class _SyncStatusState extends State<SyncStatus>
       Color textColor,
       String text,
     ) = switch (widget.state) {
+      SyncState.done when widget.pending > 0 || !widget.hasSynced => (
+        AppIcons.cloudOff,
+        colors.textTertiary,
+        colors.textSecondary,
+        widget.pending > 0
+            ? l10n.syncLocalCount(widget.pending)
+            : l10n.syncPopoverNeverSynced,
+      ),
       SyncState.done => (
         AppIcons.cloudCheck,
         colors.statusSuccess,
@@ -89,7 +99,9 @@ class _SyncStatusState extends State<SyncStatus>
         AppIcons.cloudOff,
         colors.textTertiary,
         colors.textSecondary,
-        l10n.syncWaiting(widget.pending),
+        widget.pending > 0
+            ? l10n.syncWaiting(widget.pending)
+            : l10n.syncWaitingEmpty,
       ),
       SyncState.syncing => (
         AppIcons.refresh,

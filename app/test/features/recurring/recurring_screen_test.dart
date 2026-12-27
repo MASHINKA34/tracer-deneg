@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:milionchik/data/sync/expense_sync_status.dart';
+import 'package:milionchik/features/expense/expense_sync_badge.dart';
 import 'package:milionchik/features/recurring/recurring_editor_screen.dart';
 import 'package:milionchik/features/recurring/recurring_screen.dart';
 import 'package:milionchik/ui/components/expense_row.dart';
@@ -81,6 +83,14 @@ void main() {
       [null, null, success, success, success],
     );
     expect(_headerPlus(), findsOneWidget);
+    final rows = tester.widgetList<ExpenseRow>(find.byType(ExpenseRow));
+    expect(rows.map((row) => (row.syncBadge as ExpenseSyncBadge?)?.status), [
+      null,
+      null,
+      ExpenseSyncStatus.pending,
+      ExpenseSyncStatus.pending,
+      ExpenseSyncStatus.pending,
+    ]);
     expect(tester.takeException(), isNull);
   });
 

@@ -36,12 +36,16 @@ PushBatch pushBatchOf(
     SyncPushRequest(batchId: batchId, changes: const []).toJson(),
   );
   final taken = <PendingChange>[];
-  // Ответ сервера содержит только id. План и бюджет делят один id,
-  // поэтому их подтверждения должны приходить в разных пачках.
+  // Ответ содержит только id. Две версии одной траты нельзя отличить
+  // в общем ответе, как и план с бюджетом, у которых общий id.
   final entities = <String, SyncEntity>{};
   for (final p in due) {
-    final entity = entities.putIfAbsent(p.change.id, () => p.change.entity);
-    if (entity != p.change.entity) break;
+    final previous = entities[p.change.id];
+    if (previous != null &&
+        (previous != p.change.entity || previous == SyncEntity.expense)) {
+      break;
+    }
+    entities[p.change.id] = p.change.entity;
     final size = _jsonBytes(p.change.toJson()) + (taken.isEmpty ? 0 : 1);
     if (taken.isNotEmpty && bytes + size > maxBytes) break;
     taken.add(p);
@@ -54,6 +58,41 @@ PushBatch pushBatchOf(
     ),
     pending: taken,
     bytes: bytes,
+  );
+}
+
+/// Для удаления траты отсутствие записи уже даёт нужный результат.
+/// Остальные операции и причины отказа должны остаться видимыми.
+SyncPushResponse resolvedPushResponse(
+  SyncPushRequest request,
+  PushReply reply,
+) {
+  final response = reply.response;
+  if (response.rejected.isEmpty) return response;
+  final absent = {
+    for (final c in request.changes)
+      if (c.entity == SyncEntity.expense && c.op == SyncOp.delete) c.id,
+  };
+  if (absent.isEmpty) return response;
+  absent.retainAll(response.rejected.map((r) => r.id));
+  for (final r in response.rejected) {
+    if (r.code != ApiErrorCode.notFound.code) absent.remove(r.id);
+  }
+  if (absent.isEmpty) return response;
+  _log.fine(
+    'expense delete already absent count=${absent.length} '
+    'batchId=${request.batchId} rid=${reply.requestId}',
+  );
+  return SyncPushResponse(
+    applied: [
+      ...response.applied,
+      ...absent.difference(response.applied.toSet()),
+    ],
+    rejected: [
+      for (final r in response.rejected)
+        if (!absent.contains(r.id)) r,
+    ],
+    cursor: response.cursor,
   );
 }
 
@@ -211,7 +250,7 @@ class PushService {
       final answered = await _answer(inflight, reply, batch, batchSw);
       batches = batch;
       sent += request.changes.length;
-      applied += reply.response.applied.length;
+      applied += answered.applied;
       rejected.addAll(answered.rejected);
       if (answered.removed == 0) {
         _log.warning(
@@ -347,7 +386,7 @@ class PushService {
     }
   }
 
-  Future<({int removed, List<PushRejected> rejected})> _answer(
+  Future<({int applied, int removed, List<PushRejected> rejected})> _answer(
     _InFlight inflight,
     PushReply reply,
     int batch,
@@ -355,7 +394,7 @@ class PushService {
   ) async {
     final started = Stopwatch()..start();
     final request = inflight.request;
-    final response = reply.response;
+    final response = resolvedPushResponse(request, reply);
     final rejected = <PushRejected>[];
     for (final rejection in response.rejected) {
       final entities = {
@@ -381,7 +420,7 @@ class PushService {
     };
     final answered = [
       for (final p in inflight.pending)
-        if (answeredIds.contains(p.change.id)) p.outboxId,
+        if (answeredIds.contains(p.change.id)) p,
     ];
     final missing = inflight.pending.length - answered.length;
     if (missing > 0) {
@@ -392,7 +431,11 @@ class PushService {
     }
     final int removed;
     try {
-      removed = answered.isEmpty ? 0 : await _outbox().remove(answered);
+      removed = answered.isEmpty
+          ? 0
+          : await _outbox().acknowledge(answered, {
+              for (final r in response.rejected) r.id,
+            });
     } catch (e, st) {
       final error = redactDbError(e);
       _log.severe(
@@ -422,7 +465,11 @@ class PushService {
       'in ${sw.elapsedMilliseconds}ms (answer applied in '
       '${started.elapsedMilliseconds}ms)',
     );
-    return (removed: removed, rejected: rejected);
+    return (
+      applied: response.applied.length,
+      removed: removed,
+      rejected: rejected,
+    );
   }
 }
 

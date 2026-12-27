@@ -37,6 +37,46 @@ void main() {
   bool deletedOnServer() =>
       server.stored<Expense>(SyncEntity.expense, id).deletedAt != null;
 
+  for (final withEdit in [false, true]) {
+    test('удаление с другого устройства закрывает отмену за 5 секунд, '
+        'локальная правка в очереди = $withEdit', () async {
+      final tablet = EngineDevice(server, name: 'tablet', clock: clock);
+      addTearDown(tablet.dispose);
+      await tablet.sync();
+      await tablet.expenses.delete(id);
+      clock.advance(expenseUndoWindow);
+      if (withEdit) {
+        await phone.expenses.update(id, amount: const Money.rubles(880));
+      }
+      await phone.expenses.delete(id);
+      expect(await phone.outbox.count(), withEdit ? 2 : 1);
+      clock.advance(const Duration(seconds: 1));
+      await tablet.sync();
+      expect(deletedOnServer(), isTrue);
+      final pull = await phone.engine.pullNow(PullReason.manual);
+      expect(pull!.counts.expenses, 1);
+      expect(pull.kept, 0);
+      expect(await phone.expenses.undoDelete(id), isFalse);
+      expect(await phone.expenses.watchById(id).first, isNull);
+      expect((await phone.row(id))!.deletedAt, isNotNull);
+      expect(await phone.outbox.count(), withEdit ? 1 : 0);
+      if (withEdit) {
+        final queued = (await phone.outbox.pending()).single.change;
+        expect(queued.op, SyncOp.upsert);
+        expect(
+          (queued.decodeRecord() as Expense).amount,
+          const Money.rubles(880),
+        );
+      }
+      final cycle = await phone.sync() as SyncCycleDone;
+      expect(cycle.push.sent, withEdit ? 1 : 0);
+      if (withEdit) expect(cycle.push.rejected.single.code, 'conflict');
+      expect(await phone.outbox.count(), 0);
+      expect(deletedOnServer(), isTrue);
+      expect(await phone.expenses.watchById(id).first, isNull);
+    });
+  }
+
   test('удаление в окне «Отменить»: синхронизация его не отправляет и pull '
       'не воскрешает трату; «Отменить» — на сервер ничего не уходит', () async {
     await phone.expenses.delete(id);

@@ -20,8 +20,7 @@ import 'edit_expense_harness.dart';
 
 const String _named = 'Создано регулярной тратой «Спортзал»';
 const String _unnamed = 'Создано регулярной тратой';
-const String _syncHint =
-    'Изменения уходят на сервер сразу или когда появится сеть.';
+const String _syncHint = 'На телефоне · Ждёт отправки';
 
 final YearMonth _september = YearMonth(2026, 9);
 final YearMonth _october = YearMonth(2026, 10);

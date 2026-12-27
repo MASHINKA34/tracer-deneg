@@ -55,7 +55,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   @override
   void initState() {
     super.initState();
-    _log.fine('export screen opened period=${_kind.name}');
+    _log.fine('export screen opened period=${_kind.name} syncHint=visible');
   }
 
   Object _unwrap(Object error) {
@@ -489,6 +489,14 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    FittingText(
+                      l10n.exportSyncHint,
+                      textAlign: TextAlign.center,
+                      style: AppText.bodyS.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),

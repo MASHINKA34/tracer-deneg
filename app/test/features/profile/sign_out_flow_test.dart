@@ -169,11 +169,11 @@ void main() {
     final server = _Server();
     final h = await _open(tester, server: server, unsynced: 3);
 
-    expect(find.text('3 траты ещё не на сервере'), findsOneWidget);
+    expect(find.text('3 изменения ещё не на сервере'), findsOneWidget);
     expect(
       find.text(
-        'Сейчас нет связи. Если выйти, эти траты пропадут с телефона. '
-        'Подожди сеть — мы отправим их сами.',
+        'Изменения сохранены только на телефоне. Синхронизируй их '
+        'перед выходом, иначе они пропадут.',
       ),
       findsOneWidget,
     );
@@ -265,6 +265,62 @@ void main() {
     );
   });
 
+  testWidgets(
+    'отказ при выходе сохраняет трату и сессию даже после опустошения очереди',
+    (tester) async {
+      final server = _Server(
+        push: (call) {
+          final changes = call.json['changes']! as List<Object?>;
+          final id = (changes.single! as Map<String, Object?>)['id'];
+          return FakeReply.json(200, {
+            'applied': const <Object?>[],
+            'rejected': [
+              {'id': id, 'code': 'conflict'},
+            ],
+            'cursor': 120,
+          });
+        },
+      );
+      final h = await _open(tester, server: server, unsynced: 1);
+      await h.tap(_dialogButton('Синхронизировать'));
+      expect(server.order, ['POST /api/v1/sync/push']);
+      expect(h.container.read(sessionProvider), isA<SessionActive>());
+      expect(await tester.runAsync(() => rowsIn(h.db, 'outbox')), 0);
+      expect(await tester.runAsync(() => rowsIn(h.db, 'expenses')), 1);
+      expect(_dialogButton('Отмена'), findsOneWidget);
+      expect(_dialogButton('Выйти и потерять'), findsOneWidget);
+      await h.tap(_dialogButton('Отмена'));
+      await h.tap(h.row('Выйти'));
+      expect(find.text('Выйти из аккаунта?'), findsNothing);
+      expect(
+        find.textContaining('Отмени выход и проверь траты.'),
+        findsOneWidget,
+      );
+      expect(_dialogButton('Синхронизировать'), findsNothing);
+      await h.tap(_dialogButton('Выйти и потерять'));
+      expect(server.order, [
+        'POST /api/v1/sync/push',
+        'POST /api/v1/auth/logout',
+      ]);
+      await _expectSignedOut(h);
+    },
+  );
+
+  testWidgets(
+    'если правка появилась после открытия диалога, обычный выход не потеряет её',
+    (tester) async {
+      final server = _Server();
+      final h = await _open(tester, server: server);
+      await tester.runAsync(() => addUnsyncedExpenses(h.db, 1));
+      await h.tap(_dialogButton('Выйти'));
+      expect(server.order, isEmpty);
+      expect(h.container.read(sessionProvider), isA<SessionActive>());
+      expect(await tester.runAsync(() => rowsIn(h.db, 'expenses')), 1);
+      expect(_dialogButton('Синхронизировать'), findsOneWidget);
+      expect(_dialogButton('Выйти и потерять'), findsOneWidget);
+    },
+  );
+
   testWidgets('«Синхронизировать» без сети: текст ошибки в диалоге, диалог '
       'остаётся, траты и сессия на месте, logout не вызывался', (tester) async {
     final server = _Server(push: _offline);
@@ -273,11 +329,11 @@ void main() {
     await h.tap(_dialogButton('Синхронизировать'));
 
     expect(find.byType(AppDialog), findsOneWidget);
-    expect(find.text('3 траты ещё не на сервере'), findsOneWidget);
+    expect(find.text('3 изменения ещё не на сервере'), findsOneWidget);
     expect(
       find.text(
         'Нет связи с сервером. Проверь интернет и попробуй ещё раз. '
-        'Если выйти, эти траты пропадут с телефона.',
+        'Если выйти, эти изменения пропадут с телефона.',
       ),
       findsOneWidget,
     );
@@ -315,7 +371,7 @@ void main() {
       () => h.container.read(outboxQueueProvider).remove([1]),
     );
     await h.settle();
-    expect(find.text('1 трата ещё не на сервере'), findsOneWidget);
+    expect(find.text('1 изменение ещё не на сервере'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await h.settle();
     await h.tap(h.row('Выйти'));

@@ -35,6 +35,7 @@ class SignOutDialog extends ConsumerStatefulWidget {
 class _SignOutDialogState extends ConsumerState<SignOutDialog> {
   late int _queue = widget.queueSize;
   int? _left;
+  bool _rejectedOnExit = false;
   _Phase _phase = _Phase.idle;
   String? _error;
   SignOutChoice? _choice;
@@ -62,6 +63,12 @@ class _SignOutDialogState extends ConsumerState<SignOutDialog> {
       return;
     }
     switch (result) {
+      case SyncNowDone(:final rejected) when rejected > 0:
+        setState(() {
+          _phase = _Phase.idle;
+          _rejectedOnExit = true;
+          _error = null;
+        });
       case SyncNowDone():
         await _signOut(SignOutChoice.sync);
       case SyncNowFailed(:final remaining, :final error):
@@ -96,6 +103,14 @@ class _SignOutDialogState extends ConsumerState<SignOutDialog> {
     switch (outcome) {
       case SignedOut():
         Navigator.of(context).pop(true);
+      case SignOutBlocked(:final remaining, :final rejected):
+        setState(() {
+          _phase = _Phase.idle;
+          _queue = remaining + rejected;
+          _left = null;
+          _rejectedOnExit = rejected > 0;
+          _error = null;
+        });
       case SignOutFailed():
         setState(() {
           _phase = _Phase.idle;
@@ -122,8 +137,23 @@ class _SignOutDialogState extends ConsumerState<SignOutDialog> {
       _progress,
     );
     final signingOut = _phase == _Phase.signingOut;
+    final rejected = ref.watch(
+      syncOverviewProvider.select((view) => view.rejectedExpenses > 0),
+    );
     final Widget dialog;
-    if (_queue == 0) {
+    if (_rejectedOnExit || rejected) {
+      dialog = AppDialog(
+        icon: AppIcons.alertCircle,
+        title: l10n.expenseSyncRejected,
+        message: _error ?? l10n.signOutRejectedMessage,
+        primary: AppDialogAction(l10n.signOutCancel, _busy ? null : _cancel),
+        secondary: AppDialogAction(
+          signingOut ? l10n.signOutProgress : l10n.signOutDiscard,
+          _busy ? null : () => _signOut(SignOutChoice.discard),
+          destructive: true,
+        ),
+      );
+    } else if (_queue == 0) {
       dialog = AppDialog(
         title: l10n.signOutTitle,
         message: _error ?? l10n.signOutMessage,

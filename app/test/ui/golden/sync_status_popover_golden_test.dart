@@ -51,10 +51,11 @@ void main() {
                 overrides: [
                   appDatabaseProvider.overrideWithValue(db),
                   clockProvider.overrideWithValue(Clock(now: () => testNow)),
-                  syncStatusViewProvider.overrideWithBuild(
-                    (ref, _) => SyncStatusView(
+                  syncOverviewProvider.overrideWithValue(
+                    SyncStatusView(
                       shown: SyncShown.waiting,
                       queue: 3,
+                      pendingExpenses: 2,
                       lastSyncAt: _lastSync,
                     ),
                   ),
@@ -106,6 +107,14 @@ void main() {
       SyncStatusView(shown: SyncShown.waiting, queue: 3, lastSyncAt: _lastSync),
     ),
     ('error', const SyncStatusView(shown: SyncShown.error, queue: 3)),
+    (
+      'rejected',
+      SyncStatusView(
+        shown: SyncShown.done,
+        rejectedExpenses: 1,
+        lastSyncAt: _lastSync,
+      ),
+    ),
   ]) {
     for (final brightness in Brightness.values) {
       for (final scale in [1.0, if (state == 'error') 2.0]) {

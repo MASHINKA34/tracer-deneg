@@ -87,13 +87,16 @@ class MonthHeader extends ConsumerWidget {
         : ref.watch(budgetProvider(budgetId)).value;
     final debugToday = kDebugMode ? ref.watch(todayOverrideProvider) : null;
     ref.listen(syncStatusViewProvider, _logSync);
-    final sync = ref.watch(syncStatusViewProvider);
+    final sync = ref.watch(syncOverviewProvider);
     final avatar = ref.watch(headerAvatarProvider);
 
     return MonthHeaderView(
       debugToday: debugToday,
       sync: sync.shown,
       syncPending: sync.queue,
+      syncRejected: sync.rejectedExpenses,
+      syncQueueUnavailable: sync.queueUnavailable,
+      syncHasTime: sync.lastSyncAt != null,
       budgetName: budget?.name,
       budgetEmoji: budget?.emoji,
       avatarLetter:
@@ -135,7 +138,7 @@ class MonthHeader extends ConsumerWidget {
     final header = box.localToGlobal(Offset.zero) & box.size;
     _log.fine(
       'header sync tap → sync status popover '
-      '${ref.read(syncStatusViewProvider)}',
+      '${ref.read(syncOverviewProvider)}',
     );
     unawaited(showSyncStatusPopover(context, header: header));
   }
@@ -220,6 +223,9 @@ class MonthHeaderView extends StatelessWidget {
     this.debugToday,
     this.sync = SyncShown.done,
     this.syncPending = 0,
+    this.syncRejected = 0,
+    this.syncQueueUnavailable = false,
+    this.syncHasTime = true,
   });
 
   final String? budgetName;
@@ -235,6 +241,9 @@ class MonthHeaderView extends StatelessWidget {
   final LocalDate? debugToday;
   final SyncShown sync;
   final int syncPending;
+  final int syncRejected;
+  final bool syncQueueUnavailable;
+  final bool syncHasTime;
 
   static const double searchInset = 20;
 
@@ -246,6 +255,24 @@ class MonthHeaderView extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final name = budgetName;
     final (String syncLabel, Widget syncIcon) = switch (sync) {
+      SyncShown.done when syncQueueUnavailable || syncRejected > 0 => (
+        syncQueueUnavailable
+            ? l10n.expenseSyncUnavailable
+            : l10n.syncRejectedCount(syncRejected),
+        AppIcon(AppIcons.alertCircle, size: 20, color: colors.statusDanger),
+      ),
+      SyncShown.done when syncPending > 0 => (
+        l10n.syncLocalCount(syncPending),
+        Icon(
+          Icons.schedule_rounded,
+          size: 20,
+          color: context.mood.accentStrong,
+        ),
+      ),
+      SyncShown.done when !syncHasTime => (
+        l10n.syncPopoverNeverSynced,
+        AppIcon(AppIcons.cloudOff, size: 20, color: colors.textTertiary),
+      ),
       SyncShown.done => (
         l10n.syncDone,
         AppIcon(AppIcons.cloudCheck, size: 20, color: colors.statusSuccess),
@@ -306,10 +333,40 @@ class MonthHeaderView extends StatelessWidget {
             ),
             _HeaderButton(
               label: syncLabel,
-              liveRegion: sync != SyncShown.done,
+              liveRegion:
+                  sync != SyncShown.done || syncPending > 0 || syncRejected > 0,
               onTap: onSyncTap,
               inset: syncInset,
-              child: Center(child: syncIcon),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Center(child: syncIcon),
+                  if (syncPending > 0 && !syncQueueUnavailable)
+                    Positioned(
+                      right: -3,
+                      top: -3,
+                      child: Container(
+                        alignment: Alignment.center,
+                        constraints: const BoxConstraints(minWidth: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: context.mood.accent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          syncPending > 99 ? '99+' : '$syncPending',
+                          textScaler: TextScaler.noScaling,
+                          style: AppText.labelS.copyWith(
+                            fontSize: 10,
+                            height: 1,
+                            color: context.mood.onAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
             _HeaderButton(
               label: l10n.a11yProfile,

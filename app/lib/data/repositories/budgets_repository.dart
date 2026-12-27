@@ -4,6 +4,7 @@ import 'package:shared/shared.dart';
 
 import '../current_user.dart';
 import '../db/app_database.dart';
+import 'expense_receipts.dart';
 import 'outbox_queue.dart';
 import 'records.dart';
 import 'repository_errors.dart';
@@ -236,6 +237,12 @@ final class DriftBudgetsRepository implements BudgetsRepository {
         final expenseIds = _db.selectOnly(_db.expenses)
           ..addColumns([_db.expenses.id])
           ..where(_db.expenses.budgetId.isIn(ids));
+        final receipts = _db.selectOnly(_db.expenses)
+          ..addColumns([const Constant(expenseReceiptPrefix) + _db.expenses.id])
+          ..where(_db.expenses.budgetId.isIn(ids));
+        await (_db.delete(
+          _db.localPrefs,
+        )..where((p) => p.key.isInQuery(receipts))).go();
         final categoryIds = _db.selectOnly(_db.categories)
           ..addColumns([_db.categories.id])
           ..where(_db.categories.budgetId.isIn(ids));
