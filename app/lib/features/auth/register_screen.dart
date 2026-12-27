@@ -126,13 +126,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       login: _login.text,
     );
     if (!mounted) return;
-    if (!proceed) {
+    if (proceed == null) {
       setState(() => _busy = false);
       return;
     }
     final outcome = await ref
         .read(authServiceProvider)
         .register(
+          approved: proceed,
           displayName: _name.text,
           login: _login.text,
           password: _password.text,

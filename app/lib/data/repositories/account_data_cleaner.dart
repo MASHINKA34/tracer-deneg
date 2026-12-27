@@ -9,6 +9,48 @@ import 'prefs_repository.dart';
 
 final _log = Logger('repo');
 
+/// После сбоя чтения хранилища входа локальная база может быть непустой.
+/// Личный бюджет принадлежит владельцу этой базы, общий может быть чужим.
+Future<String?> localAccountOwner(AppDatabase db) async {
+  final sw = Stopwatch()..start();
+  final rows = await db
+      .customSelect(
+        'SELECT DISTINCT owner_id FROM budgets '
+        'WHERE kind = ? AND deleted_at IS NULL LIMIT 2',
+        variables: [Variable.withString(BudgetKind.personal.name)],
+      )
+      .get();
+  if (rows.length == 1) {
+    final id = rows.single.read<String>('owner_id');
+    if (id.isNotEmpty) {
+      _log.fine(
+        'local owner found in personal budget in ${sw.elapsedMilliseconds}ms',
+      );
+      return id;
+    }
+  }
+  final data = await db
+      .customSelect(
+        'SELECT EXISTS (SELECT 1 FROM budgets) '
+        'OR EXISTS (SELECT 1 FROM budget_members) '
+        'OR EXISTS (SELECT 1 FROM member_profiles) '
+        'OR EXISTS (SELECT 1 FROM categories) '
+        'OR EXISTS (SELECT 1 FROM expenses) '
+        'OR EXISTS (SELECT 1 FROM recurring_rules) '
+        'OR EXISTS (SELECT 1 FROM payday_plans) '
+        'OR EXISTS (SELECT 1 FROM outbox) '
+        'OR EXISTS (SELECT 1 FROM local_prefs WHERE key GLOB ?) '
+        'OR EXISTS (SELECT 1 FROM sync_state WHERE cursor > 0) AS has_data',
+        variables: [Variable.withString('$expenseReceiptPrefix*')],
+      )
+      .getSingle();
+  if (data.read<bool>('has_data')) {
+    throw StateError('Cannot identify the owner of the saved account data');
+  }
+  _log.fine('no local budget or queued data in ${sw.elapsedMilliseconds}ms');
+  return null;
+}
+
 final class AccountDataRemoval {
   const AccountDataRemoval({
     required this.budgets,

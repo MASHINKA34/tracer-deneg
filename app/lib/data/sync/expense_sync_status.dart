@@ -16,12 +16,16 @@ final class ExpenseSyncIndex {
     this.pendingIds = const {},
     this.rejectedIds = const {},
     this.queueSize = 0,
+    this.queueIds = const {},
     this.answeredAt = const {},
   });
 
   final Set<String> pendingIds;
   final Set<String> rejectedIds;
   final int queueSize;
+  // Для проверки подтверждения перед сменой аккаунта. Подписки интерфейса
+  // не держат в памяти номера всех операций.
+  final Set<int> queueIds;
   final Map<String, int> answeredAt;
 
   int get pendingCount => pendingIds.length;
@@ -70,14 +74,17 @@ Stream<ExpenseSyncIndex> watchExpenseSyncIndex(AppDatabase db) async* {
       .distinct((a, b) => a._same(b));
 }
 
-Future<ExpenseSyncIndex> readExpenseSyncIndex(AppDatabase db) async {
+Future<ExpenseSyncIndex> readExpenseSyncIndex(
+  AppDatabase db, {
+  bool includeQueueIds = false,
+}) async {
   // Один снимок SQLite. Не загружаем payload, не читаем историю расходов
   // и учитываем отложенные удаления, даже если их пока нельзя отправить.
   final rows = await db
       .customSelect(
-        'SELECT entity, entity_id, NULL AS receipt FROM outbox '
+        'SELECT id, entity, entity_id, NULL AS receipt FROM outbox '
         'UNION ALL '
-        'SELECT NULL, substr(key, ?), value FROM local_prefs WHERE key GLOB ?',
+        'SELECT NULL, NULL, substr(key, ?), value FROM local_prefs WHERE key GLOB ?',
         variables: [
           Variable.withInt(expenseReceiptPrefix.length + 1),
           Variable.withString('$expenseReceiptPrefix*'),
@@ -85,6 +92,7 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(AppDatabase db) async {
       )
       .get();
   var size = 0;
+  final queueIds = <int>{};
   final pending = <String>{};
   final rejected = <String>{};
   final answers = <String, int>{};
@@ -93,6 +101,7 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(AppDatabase db) async {
     final receipt = row.readNullable<String>('receipt');
     if (receipt == null) {
       size++;
+      if (includeQueueIds) queueIds.add(row.read<int>('id'));
       if (row.read<String>('entity') == SyncEntity.expense.name) {
         pending.add(id);
       }
@@ -110,5 +119,6 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(AppDatabase db) async {
     rejectedIds: Set.unmodifiable(rejected),
     answeredAt: Map.unmodifiable(answers),
     queueSize: size,
+    queueIds: Set.unmodifiable(queueIds),
   );
 }

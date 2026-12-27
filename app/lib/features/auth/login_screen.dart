@@ -133,13 +133,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       login: _login.text,
     );
     if (!mounted) return;
-    if (!proceed) {
+    if (proceed == null) {
       setState(() => _busy = false);
       return;
     }
     final outcome = await ref
         .read(authServiceProvider)
-        .login(login: _login.text, password: _password.text);
+        .login(login: _login.text, password: _password.text, approved: proceed);
     if (!mounted) return;
     setState(() => _busy = false);
     _show(outcome);
@@ -171,11 +171,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _openRegister() {
+    if (_busy) return;
     _log.fine('auth stack: login → ${AppRoutes.register}');
     context.push(AppRoutes.register);
   }
 
   void _openForgot() {
+    if (_busy) return;
     _log.fine('auth stack: login → ${AppRoutes.forgotPassword}');
     context.push(AppRoutes.forgotPassword);
   }

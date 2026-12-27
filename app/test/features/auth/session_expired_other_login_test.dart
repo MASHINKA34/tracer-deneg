@@ -3,6 +3,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/data/providers.dart';
 import 'package:milionchik/data/repositories/account_data_cleaner.dart';
+import 'package:milionchik/data/repositories/expense_receipts.dart';
 import 'package:milionchik/data/repositories/prefs_repository.dart';
 import 'package:milionchik/data/session/session_providers.dart';
 import 'package:milionchik/data/session/session_state.dart';
@@ -105,11 +106,14 @@ void main() {
     final prefs = (await tester.runAsync(
       () => h.db.select(h.db.localPrefs).get(),
     ))!;
-    expect({for (final p in prefs) p.key: p.value}, {
-      PrefKeys.themeMode: 'dark',
-      PrefKeys.signedInBefore: 'true',
-      PrefKeys.consent: '{"userId":"$otherUserId","version":"1","sent":true}',
-    });
+    expect(
+      {for (final p in prefs) p.key: p.value},
+      {
+        PrefKeys.themeMode: 'dark',
+        PrefKeys.signedInBefore: 'true',
+        PrefKeys.consent: '{"userId":"$otherUserId","version":"1","sent":true}',
+      },
+    );
     expect(server.order, [
       'POST /api/v1/sync/push',
       'POST /api/v1/auth/refresh',
@@ -174,6 +178,28 @@ void main() {
     _expectNoSecrets(h);
     expect(tester.takeException(), isNull);
   });
+
+  testUnmounting(
+    'смена аккаунта предупреждает об отказе и при пустой очереди',
+    (tester) async {
+      final server = ExpiredSessionServer();
+      final h = await startSignedIn(tester, server, unsynced: 0);
+      final prefs = DriftPrefsRepository(h.db);
+      final key = expenseReceiptKey('declined');
+      await tester.runAsync(() async {
+        await prefs.setString(key, 'R123');
+        await prefs.setString(expenseReceiptKey('accepted'), 'A456');
+      });
+      await expireOnMonth(h);
+      await submitLogin(h, login: otherLogin);
+      expect(find.text(_title), findsOneWidget);
+      expect(find.text(_warning.replaceFirst('(3)', '(1)')), findsOneWidget);
+      await h.tap(dialogButton('Отмена'));
+      expect(h.adapter.callsTo('/auth/login'), isEmpty);
+      expect(await tester.runAsync(() => prefs.getString(key)), 'R123');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testUnmounting('другой логин при пустой очереди: без диалога, данные '
       'прошлого аккаунта стёрты после входа', (tester) async {

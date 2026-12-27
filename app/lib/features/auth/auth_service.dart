@@ -9,6 +9,7 @@ import '../../data/providers.dart';
 import '../../data/repositories/prefs_repository.dart';
 import '../../data/session/device_name.dart';
 import '../../data/session/session_providers.dart';
+import '../../data/session/session_state.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/pull_service.dart';
 import 'consent_state.dart';
@@ -56,12 +57,18 @@ class AuthService {
   AuthService(this._ref);
 
   final Ref _ref;
+  bool _running = false;
 
-  Future<AuthOutcome> login({required String login, required String password}) {
+  Future<AuthOutcome> login({
+    required String login,
+    required String password,
+    SignInCheck? approved,
+  }) {
     final normalized = normalizeLogin(login);
     return _run(
       AuthAction.login,
       normalized,
+      approved,
       (deviceName) => _ref
           .read(authApiProvider)
           .login(login: normalized, password: password, deviceName: deviceName),
@@ -72,12 +79,14 @@ class AuthService {
     required String displayName,
     required String login,
     required String password,
+    SignInCheck? approved,
   }) {
     final normalized = normalizeLogin(login);
     final name = normalizeText(displayName);
     return _run(
       AuthAction.register,
       normalized,
+      approved,
       (deviceName) => _ref
           .read(authApiProvider)
           .register(
@@ -94,6 +103,7 @@ class AuthService {
     required String login,
     required String recoveryCode,
     required String newPassword,
+    SignInCheck? approved,
   }) {
     final normalized = normalizeLogin(login);
     final code = normalizeRecoveryCode(recoveryCode);
@@ -106,6 +116,7 @@ class AuthService {
     return _run(
       AuthAction.recover,
       normalized,
+      approved,
       (deviceName) => _ref
           .read(authApiProvider)
           .recover(
@@ -120,6 +131,27 @@ class AuthService {
   Future<AuthOutcome> _run(
     AuthAction action,
     String login,
+    SignInCheck? approved,
+    Future<AuthResult> Function(String deviceName) call,
+  ) async {
+    if (_running || _ref.read(sessionProvider) is SessionActive) {
+      _log.warning(
+        '${action.name} skipped: another sign-in is pending or active',
+      );
+      return AuthNotSaved(StateError('Sign-in already started'));
+    }
+    _running = true;
+    try {
+      return await _signIn(action, login, approved, call);
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<AuthOutcome> _signIn(
+    AuthAction action,
+    String login,
+    SignInCheck? approved,
     Future<AuthResult> Function(String deviceName) call,
   ) async {
     final sw = Stopwatch()..start();
@@ -156,7 +188,11 @@ class AuthService {
     try {
       await _ref
           .read(sessionEndServiceProvider)
-          .clearIfAnotherAccount(action: action.name, userId: userId);
+          .clearIfAnotherAccount(
+            action: action.name,
+            userId: userId,
+            approved: approved,
+          );
     } catch (e, st) {
       final error = redactDbError(e);
       _log.severe(

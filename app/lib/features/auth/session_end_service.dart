@@ -6,9 +6,9 @@ import '../../data/api/api_exception.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/account_data_cleaner.dart';
-import '../../data/session/session.dart';
 import '../../data/session/session_providers.dart';
 import '../../data/session/session_state.dart';
+import '../../data/sync/expense_sync_status.dart';
 import '../../data/sync/pull_controller.dart';
 import '../../data/sync/sync_engine.dart';
 import '../feedback/feedback_sender.dart';
@@ -31,10 +31,25 @@ final class SignInSameAccount extends SignInCheck {
 }
 
 final class SignInOtherAccount extends SignInCheck {
-  const SignInOtherAccount(this.previous, this.queueSize);
+  const SignInOtherAccount(
+    this.previousId,
+    this._changes, {
+    this.loginKnown = true,
+  });
 
-  final SessionUser previous;
-  final int queueSize;
+  final String previousId;
+  final ExpenseSyncIndex _changes;
+  final bool loginKnown;
+
+  int get queueSize => _changes.queueSize + _changes.rejectedCount;
+
+  bool covers(ExpenseSyncIndex now) =>
+      _changes.queueIds.containsAll(now.queueIds) &&
+      now.rejectedIds.every(
+        (id) =>
+            _changes.rejectedIds.contains(id) &&
+            _changes.answeredAt[id] == now.answeredAt[id],
+      );
 }
 
 final class SignInCheckFailed extends SignInCheck {
@@ -85,20 +100,30 @@ class SessionEndService {
     bool newAccount = false,
   }) async {
     final session = _ref.read(sessionProvider);
-    if (session is! SessionEnded) {
-      _log.fine(
-        '$action: session ${session.name}, no previous account on the phone '
-        '→ usual sign-in',
-      );
-      return const SignInFresh();
-    }
+    if (session is SessionActive) return const SignInFresh();
     final previous = session.user;
     final typed = normalizeLogin(login);
-    final same = !newAccount && typed == normalizeLogin(previous.login);
+    final same =
+        !newAccount &&
+        previous != null &&
+        typed == normalizeLogin(previous.login);
     final sw = Stopwatch()..start();
+    final String previousId;
     final int queue;
+    final ExpenseSyncIndex index;
     try {
-      queue = await _ref.read(outboxQueueProvider).count();
+      final db = _ref.read(appDatabaseProvider);
+      final owner = previous?.userId ?? await localAccountOwner(db);
+      if (owner == null) return const SignInFresh();
+      previousId = owner;
+      // Сервер уже снял отклонённые записи с очереди, но на телефоне
+      // ещё могут оставаться не принятые им изменения.
+      index = await readExpenseSyncIndex(db, includeQueueIds: true);
+      queue = index.queueSize + index.rejectedCount;
+      _log.fine(
+        '$action account switch pending=${index.queueSize} '
+        'rejected=${index.rejectedCount} in ${sw.elapsedMilliseconds}ms',
+      );
     } catch (e, st) {
       final error = redactDbError(e);
       _log.severe(
@@ -121,21 +146,26 @@ class SessionEndService {
         : 'warning dialog before clearing previous account data';
     _log.info(
       '$action after session end with $account previousUserId='
-      '${previous.userId} previousLogin=${maskLogin(previous.login)} '
+      '$previousId previousLogin=${previous == null ? 'unknown' : maskLogin(previous.login)} '
       'queue=$queue → $next (counted in ${sw.elapsedMilliseconds}ms)',
     );
     return same
         ? SignInSameAccount(queue)
-        : SignInOtherAccount(previous, queue);
+        : SignInOtherAccount(previousId, index, loginKnown: previous != null);
   }
 
   Future<AccountDataRemoval?> clearIfAnotherAccount({
     required String action,
     required String userId,
+    SignInCheck? approved,
   }) async {
     final session = _ref.read(sessionProvider);
-    if (session is! SessionEnded) return null;
-    final previousId = session.user.userId;
+    if (session is SessionActive) {
+      throw StateError('Another sign-in has already completed');
+    }
+    final db = _ref.read(appDatabaseProvider);
+    final previousId = session.userId ?? await localAccountOwner(db);
+    if (previousId == null) return null;
     if (previousId == userId) {
       _log.info(
         '$action: same account userId=$userId as the ended session → '
@@ -144,15 +174,33 @@ class SessionEndService {
       return null;
     }
     final sw = Stopwatch()..start();
+    await _waitForPull(action);
     _log.info(
       '$action: another account userId=$userId, previous '
       'userId=$previousId → clearing previous account data like sign-out',
     );
-    await _waitForPull(action);
-    await _ref.read(syncEngineProvider).hold('account-switch');
-    final removal = await _ref
-        .read(accountDataCleanerProvider)
-        .clearAccountData('account-switch');
+    final engine = _ref.read(syncEngineProvider);
+    final AccountDataRemoval removal;
+    try {
+      await engine.hold('account-switch');
+      removal = await db.transaction(() async {
+        final index = await readExpenseSyncIndex(db, includeQueueIds: true);
+        if ((index.queueSize > 0 || index.rejectedCount > 0) &&
+            (approved is! SignInOtherAccount ||
+                approved.previousId != previousId ||
+                !approved.covers(index))) {
+          throw StateError(
+            'Account switch requires confirmation for saved changes',
+          );
+        }
+        return _ref
+            .read(accountDataCleanerProvider)
+            .clearAccountData('account-switch');
+      });
+    } catch (_) {
+      engine.release('account-switch stopped, data kept');
+      rethrow;
+    }
     _ref.read(feedbackSenderProvider).clear('account-switch');
     await _ref
         .read(widgetUpdaterProvider)

@@ -97,13 +97,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       login: _login.text,
     );
     if (!mounted) return;
-    if (!proceed) {
+    if (proceed == null) {
       setState(() => _busy = false);
       return;
     }
     final outcome = await ref
         .read(authServiceProvider)
         .recover(
+          approved: proceed,
           login: _login.text,
           recoveryCode: _code.text,
           newPassword: _password.text,
