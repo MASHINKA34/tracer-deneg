@@ -27,6 +27,7 @@ import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../auth/sign_out_service.dart';
+import '../budgets/budget_switcher_sheet.dart';
 import '../budgets/own_avatar_color.dart';
 import '../categories/category_photo_screen.dart';
 import '../categories/category_photo_sheet.dart';
@@ -610,6 +611,18 @@ class _Budgets extends ConsumerWidget {
   final VoidCallback onJoin;
   final ValueChanged<Budget> onOpen;
 
+  Future<void> _openPayday(BuildContext context) async {
+    final choice = await showBudgetSheet(
+      context,
+      current: null,
+      purpose: 'payday',
+      title: AppLocalizations.of(context).paydayBudgetTitle,
+      actions: false,
+    );
+    if (!context.mounted || choice is! BudgetPicked) return;
+    await showPaydaySheet(context, choice.budgetId);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
@@ -643,20 +656,6 @@ class _Budgets extends ConsumerWidget {
                 onTap: () => onSelect(budget),
                 onOpen: () => onOpen(budget),
               ),
-            for (final budget in list ?? const <Budget>[])
-              if (budget.id == selectedId)
-                ProfileBudgetRow(
-                  key: const ValueKey('payday-profile'),
-                  leading: ProfileIconBox(
-                    icon: AppIcons.wallet,
-                    background: mood.soft,
-                    color: mood.accentStrong,
-                  ),
-                  title: l10n.paydayTitle,
-                  subtitle: l10n.paydayBudget(profileBudgetName(l10n, budget)),
-                  trailing: const ProfileChevron(),
-                  onTap: () => showPaydaySheet(context, budget.id),
-                ),
             ProfileBudgetRow(
               leading: ProfileIconBox(
                 icon: AppIcons.plus,
@@ -668,6 +667,19 @@ class _Budgets extends ConsumerWidget {
               subtitle: l10n.profileCreateBudgetHint,
               onTap: onCreate,
             ),
+            if (list != null && list.isNotEmpty)
+              ProfileBudgetRow(
+                key: const ValueKey('payday-profile'),
+                leading: ProfileIconBox(
+                  icon: AppIcons.wallet,
+                  background: mood.soft,
+                  color: mood.accentStrong,
+                ),
+                title: l10n.paydayTitle,
+                subtitle: l10n.paydayProfileHint,
+                trailing: const ProfileChevron(),
+                onTap: () => _openPayday(context),
+              ),
             ProfileBudgetRow(
               leading: ProfileIconBox(
                 icon: AppIcons.link,

@@ -1115,11 +1115,10 @@
 
   "paydayTitle": "До зарплаты",
   "@paydayTitle": { "description": "Пункт профиля и шторка плана для выбранного бюджета" },
-  "paydayBudget": "Бюджет «{name}»",
-  "@paydayBudget": {
-    "description": "Какой бюджет выбран для расчёта до зарплаты",
-    "placeholders": { "name": { "type": "String", "example": "Семья" } }
-  },
+  "paydayProfileHint": "Выбрать бюджет для расчёта",
+  "@paydayProfileHint": { "description": "Подпись к действию «До зарплаты» в профиле" },
+  "paydayBudgetTitle": "Для какого бюджета?",
+  "@paydayBudgetTitle": { "description": "Выбор бюджета перед открытием плана до зарплаты" },
   "paydayDays": "До зарплаты {days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}}",
   "@paydayDays": { "description": "Срок до зарплаты с учётом сегодняшнего дня", "placeholders": {"days":{"type":"int","example":"14"}} },
   "paydayLeftToday": "Можно сегодня",

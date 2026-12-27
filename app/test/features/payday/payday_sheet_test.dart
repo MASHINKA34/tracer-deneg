@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/data/providers.dart';
 import 'package:milionchik/data/repositories/payday_plans_repository.dart';
+import 'package:milionchik/features/budgets/budget_switcher_sheet.dart';
 import 'package:milionchik/features/payday/payday_editor.dart';
 import 'package:milionchik/ui/components/bottom_nav.dart';
 import 'package:milionchik/ui/components/dialog.dart';
@@ -13,6 +14,18 @@ import '../profile/profile_harness.dart';
 const _amountLabel = 'Сумма на начало периода, ₽';
 
 Finder _key(String value) => find.byKey(ValueKey('payday-$value'));
+
+Finder _budget(String id) => find.byWidgetPredicate(
+  (widget) => widget is BudgetSheetRow && widget.budget.id == id,
+);
+
+Future<void> _openPlan(ProfileHarness h, String id) async {
+  await h.tap(_key('profile'));
+  expect(find.text('Для какого бюджета?'), findsOneWidget);
+  expect(find.byType(PaydayEditor), findsNothing);
+  await h.tap(_budget(id));
+  expect(find.byType(BudgetSheet), findsNothing);
+}
 
 Future<void> _pickDay(ProfileHarness h, int day, {bool start = false}) async {
   await h.tap(_key(start ? 'start' : 'date'));
@@ -55,13 +68,60 @@ class _FailedSave implements PaydayPlansRepository {
 }
 
 void main() {
+  testWidgets('выбор бюджета в профиле можно отменить без смены бюджета', (
+    tester,
+  ) async {
+    final h = await ProfileHarness.start(tester);
+    await h.openProfile();
+    final row = _key('profile');
+    expect(row, findsOneWidget);
+    expect(find.text('Выбрать бюджет для расчёта'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text('Создать общий бюджет')).dy,
+      lessThan(tester.getTopLeft(row).dy),
+    );
+    expect(
+      tester.getBottomLeft(row).dy,
+      lessThan(tester.getTopLeft(find.text('Войти по коду приглашения')).dy),
+    );
+    await h.tap(row);
+    final sheet = find.byType(BudgetSheet);
+    expect(tester.widget<BudgetSheet>(sheet).actions, isFalse);
+    expect(_budget(profilePersonalId), findsOneWidget);
+    expect(_budget(profileFamilyId), findsOneWidget);
+    expect(find.byType(PaydayEditor), findsNothing);
+    await _close(h);
+    expect(sheet, findsNothing);
+    expect(find.byType(PaydayEditor), findsNothing);
+    expect(h.container.read(selectedBudgetIdProvider).value, profilePersonalId);
+    expect(h.linesOf('payday').join('\n'), isNot(contains('sheet opened')));
+  });
+
+  testWidgets('если остался только личный бюджет, он доступен через выбор', (
+    tester,
+  ) async {
+    final h = await ProfileHarness.start(tester);
+    await h.openProfile();
+    await h.tap(_key('profile'));
+    final repo = h.container.read(budgetsRepositoryProvider);
+    final removal = repo.removeBudgetData([profileFamilyId]);
+    await h.settle();
+    expect(_budget(profileFamilyId), findsNothing);
+    expect(_budget(profilePersonalId), findsOneWidget);
+    await removal;
+    await _close(h);
+    await _openPlan(h, profilePersonalId);
+    expect(find.byType(PaydayEditor), findsOneWidget);
+    await _close(h);
+  });
+
   testWidgets(
     'профиль, проверка ввода, создание, карточка месяца, изменение и отключение',
     (tester) async {
       final h = await ProfileHarness.start(tester);
       expect(_key('card'), findsNothing);
       await h.openProfile();
-      await h.tap(_key('profile'));
+      await _openPlan(h, profilePersonalId);
       await h.enter(_amountLabel, '0');
       await h.tap(_key('save'));
       expect(h.errorUnder(_amountLabel), isNotNull);
@@ -84,6 +144,7 @@ void main() {
       await _month(h);
       expect(_key('card'), findsOneWidget);
       await h.tap(_key('card'));
+      expect(find.byType(BudgetSheet), findsNothing);
       await h.tap(_key('edit'));
       expect(
         tester.widget<TextField>(h.input(_amountLabel)).controller!.text,
@@ -124,8 +185,7 @@ void main() {
     );
     expect(h.shownBrightness, Brightness.dark);
     await h.openProfile();
-    await h.tap(find.text('Семья').first);
-    await h.tap(_key('profile'));
+    await _openPlan(h, profileFamilyId);
     expect(find.textContaining('Все участники бюджета'), findsOneWidget);
     await h.enter(_amountLabel, '10000000');
     await _pickDay(h, 20);
@@ -133,6 +193,17 @@ void main() {
     expect(find.text('До зарплаты 1 день'), findsOneWidget);
     expect(find.textContaining('Предварительно'), findsOneWidget);
     await _close(h);
+    expect(h.container.read(selectedBudgetIdProvider).value, profilePersonalId);
+    await _openPlan(h, profileFamilyId);
+    expect(find.text('До зарплаты 1 день'), findsOneWidget);
+    await _close(h);
+    await _openPlan(h, profilePersonalId);
+    expect(find.byType(PaydayEditor), findsOneWidget);
+    await _close(h);
+    await _month(h);
+    expect(_key('card'), findsNothing);
+    await h.openProfile();
+    await h.tap(find.text('Семья').first);
     await _month(h);
     expect(_key('card'), findsOneWidget);
     await h.openProfile();
@@ -183,7 +254,7 @@ void main() {
       ],
     );
     await h.openProfile();
-    await h.tap(_key('profile'));
+    await _openPlan(h, profilePersonalId);
     await h.enter(_amountLabel, '1298');
     await _pickDay(h, 24);
     await h.tap(_key('save'));

@@ -106,6 +106,7 @@ Future<BudgetSheetChoice?> showBudgetSheet(
   required String? current,
   required String purpose,
   bool actions = true,
+  String? title,
 }) async {
   final sw = Stopwatch()..start();
   final root = Navigator.of(context, rootNavigator: true);
@@ -121,6 +122,7 @@ Future<BudgetSheetChoice?> showBudgetSheet(
       BudgetSheet(
         current: current,
         actions: actions,
+        title: title,
         onChoice: (choice) => Navigator.of(context).pop(choice),
       ),
     ],
@@ -207,11 +209,13 @@ class BudgetSheet extends ConsumerWidget {
     required this.current,
     required this.onChoice,
     this.actions = true,
+    this.title,
   });
 
   final String? current;
   final ValueChanged<BudgetSheetChoice> onChoice;
   final bool actions;
+  final String? title;
 
   static void _logBudgets(
     AsyncValue<List<Budget>>? previous,
@@ -282,7 +286,7 @@ class BudgetSheet extends ConsumerWidget {
               child: Semantics(
                 header: true,
                 child: FittingText(
-                  l10n.budgetSwitcherTitle,
+                  title ?? l10n.budgetSwitcherTitle,
                   style: AppText.titleM.copyWith(color: colors.textPrimary),
                 ),
               ),
