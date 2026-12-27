@@ -526,6 +526,7 @@ class BudgetService {
         'seqReissued=budget:1,members:${counts['members']},'
         'categories:${counts['categories']},'
         'recurring:${counts['recurring']},expenses:${counts['expenses']} '
+        'paydayPlans=${counts['paydayPlans']} '
         'seq=${joined.budget.seq} in ${sw.elapsedMilliseconds}ms',
       );
       _notify(
@@ -1082,6 +1083,9 @@ const Map<String, String> _reissueSql = {
   'expenses':
       'UPDATE expenses SET budget_id = budget_id '
       r'WHERE budget_id = $1::uuid AND deleted_at IS NULL',
+  'paydayPlans':
+      'UPDATE payday_plans SET budget_id = budget_id '
+      r'WHERE budget_id = $1::uuid',
 };
 
 CategoryColor _nextAvatarColor(List<String> used) {

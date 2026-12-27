@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/repositories/account_data_cleaner.dart';
+import 'package:milionchik/data/repositories/expenses_repository.dart';
 import 'package:milionchik/data/repositories/payday_plans_repository.dart';
 import 'package:milionchik/data/repositories/repository_errors.dart';
+import 'package:milionchik/data/sync/expense_sync_status.dart';
 import 'package:milionchik/data/sync/pull_service.dart';
 import 'package:milionchik/data/sync/push_service.dart';
 import 'package:shared/shared.dart';
@@ -98,6 +100,59 @@ void main() {
     expect(await read(), newer);
     expect((await rig.syncState()).cursor, 3);
   });
+
+  test(
+    'повторная загрузка возвращает пропущенный план и сохраняет офлайн-правку траты',
+    () async {
+      final category = serverPresets(budget.id, firstSeq: 45).first;
+      final original = serverExpense(
+        id: 'cafe',
+        budgetId: budget.id,
+        categoryId: category.id,
+        kopecks: 12510,
+        seq: 46,
+      );
+      final joined = SyncPullResponse(
+        cursor: 46,
+        hasMore: false,
+        budgets: [budget.copyWith(seq: 44)],
+        categories: [category],
+        expenses: [original],
+      );
+      final expenses = DriftExpensesRepository(
+        db,
+        currentUser: rig.user,
+        outbox: rig.outbox,
+        now: rig.now,
+      );
+      final pull = rig.service(expenses: expenses);
+      server.pages.add(joined);
+      await pull.pull(PullReason.manual);
+      expect(await read(), isNull);
+      final edited = await expenses.update(
+        original.id,
+        amount: const Money(12511),
+      );
+      final queued = (await rig.outbox.pending()).single;
+
+      // До исправления вступления план мог быть старше позиции синхронизации.
+      server.pages.insert(
+        0,
+        SyncPullResponse(cursor: 2, hasMore: true, paydayPlans: [serverPlan]),
+      );
+      await pull.pull(PullReason.manual);
+      expect(await read(), isNull);
+      final result = await pull.pull(PullReason.manual, from: 0);
+      expect(server.cursors, [0, 46, 0, 2]);
+      expect(result.kept, 1);
+      expect((await rig.syncState()).cursor, 46);
+      expect(await read(), serverPlan);
+      expect(await expenses.watchById(original.id).first, edited);
+      expect((await rig.outbox.pending()).single.outboxId, queued.outboxId);
+      final index = await readExpenseSyncIndex(db);
+      expect(index.statusOf(edited), ExpenseSyncStatus.pending);
+    },
+  );
 
   test(
     'отключение очищает поля, повторное включение и удаление бюджета',

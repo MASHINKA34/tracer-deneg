@@ -116,6 +116,33 @@ void main() {
     },
   );
 
+  test(
+    'вход и повторный вход возвращают план старше курсора участника',
+    () async {
+      final id = (await createSharedBudget(api, anna)).id;
+      final original = plan(id);
+      final saved = await save(anna, original);
+      final boris = await registerTestUser(api, 'boris');
+      for (final attempt in [1, 2]) {
+        final before = await pullUntilDone(api, boris);
+        expect(before.cursor, greaterThan(saved.cursor));
+        expect(before.all((p) => p.paydayPlans), isEmpty);
+        await joinBudget(api, boris, await inviteCodeFor(api, anna, id));
+        final data = await pullUntilDone(
+          api,
+          boris,
+          cursor: before.cursor,
+          limit: 2,
+        );
+        final received = data.all((p) => p.paydayPlans);
+        expect(received, hasLength(1), reason: 'join $attempt');
+        expect(received.single.seq, greaterThan(before.cursor));
+        expect(received.single, original.copyWith(seq: received.single.seq));
+        expect((await removeMemberRaw(api, anna, id, boris.id)).status, 204);
+      }
+    },
+  );
+
   test('чужой и исключённый участник не читают и не изменяют план', () async {
     final boris = await registerTestUser(api, 'boris');
     final id = (await createSharedBudget(api, anna)).id;
