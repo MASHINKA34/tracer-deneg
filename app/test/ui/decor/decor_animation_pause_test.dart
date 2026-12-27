@@ -252,6 +252,15 @@ void main() {
     final card = await _pumpCard(tester);
     expect(await card.decorFrames(), 12);
 
+    final paint = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is DecorPainter,
+    );
+    double phase() =>
+        (tester.widget<CustomPaint>(paint).painter! as DecorPainter)
+            .animation!
+            .value;
+    final pausedAt = phase();
+    expect(pausedAt, greaterThan(0));
     card.tickers.value = false;
     await tester.pump();
     expect(await card.decorFrames(), 0);
@@ -259,6 +268,7 @@ void main() {
 
     card.tickers.value = true;
     await tester.pump();
+    expect(phase(), closeTo(pausedAt, 0.0001));
     expect(await card.decorFrames(), 12);
     expect(card.decorLines, [
       'decor animation started holiday=newyear layer=newyear cycle=6000ms '

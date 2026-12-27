@@ -15,6 +15,7 @@ import '../../core/network_status.dart';
 import '../api/api_config.dart';
 import '../api/api_exception.dart';
 import '../api/api_providers.dart';
+import '../api/home_route.dart';
 import '../api/token_store.dart';
 import 'sync_engine.dart';
 import 'sync_triggers.dart';
@@ -71,8 +72,16 @@ typedef RawWebSocketConnect = Future<io.WebSocket> Function(
   Map<String, String> headers,
 );
 
+final _homeSocketClient = HomeRoute.client();
+
 Future<io.WebSocket> _ioConnect(String url, Map<String, String> headers) =>
-    io.WebSocket.connect(url, headers: headers);
+    io.WebSocket.connect(
+      url,
+      headers: headers,
+      customClient: HomeRoute.applies(Uri.parse(url))
+          ? _homeSocketClient
+          : null,
+    );
 
 Future<WebSocketChannel> connectWebSocket(
   Uri url,

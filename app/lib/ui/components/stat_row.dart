@@ -81,7 +81,7 @@ class StatRow extends StatelessWidget {
                       FittingText(
                         share,
                         style: AppText.caption.copyWith(
-                          color: colors.textTertiary,
+                          color: colors.textSecondary,
                         ),
                       ),
                     ],

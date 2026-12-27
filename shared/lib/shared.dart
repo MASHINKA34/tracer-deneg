@@ -24,6 +24,7 @@ export 'src/models/expense.dart';
 export 'src/models/feedback_report.dart';
 export 'src/models/json.dart';
 export 'src/models/member_profile.dart';
+export 'src/models/payday_plan.dart';
 export 'src/models/recurring_rule.dart';
 export 'src/models/sync_dto.dart';
 export 'src/models/sync_record.dart';

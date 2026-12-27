@@ -439,7 +439,7 @@ class _DaySheetState extends ConsumerState<DaySheet> {
               FittingText(
                 l10n.daySheetHint,
                 textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(color: colors.textTertiary),
+                style: AppText.caption.copyWith(color: colors.textSecondary),
               ),
             ],
             const SizedBox(height: 16),
@@ -471,7 +471,7 @@ class _Head extends StatelessWidget {
     final colors = context.colors;
     final mood = context.mood;
     final titleStyle = AppText.titleM.copyWith(color: colors.textPrimary);
-    final subtitleStyle = AppText.caption.copyWith(color: colors.textTertiary);
+    final subtitleStyle = AppText.caption.copyWith(color: colors.textSecondary);
     final totalStyle = AppText.displayS.copyWith(color: mood.accentStrong);
     final subtitle = this.subtitle;
     final total = this.total;

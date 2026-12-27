@@ -18,6 +18,7 @@ final class BudgetRemoval {
     required this.categories,
     required this.expenses,
     required this.recurring,
+    this.paydayPlans = 0,
     required this.outbox,
   });
 
@@ -26,13 +27,14 @@ final class BudgetRemoval {
   final int categories;
   final int expenses;
   final int recurring;
+  final int paydayPlans;
   final int outbox;
 
   @override
   String toString() =>
       'BudgetRemoval(budgets=$budgets members=$members '
       'categories=$categories expenses=$expenses recurring=$recurring '
-      'outbox=$outbox)';
+      'paydayPlans=$paydayPlans outbox=$outbox)';
 }
 
 abstract interface class BudgetsRepository {
@@ -245,6 +247,8 @@ final class DriftBudgetsRepository implements BudgetsRepository {
                   (o) =>
                       (o.entity.equalsValue(SyncEntity.budget) &
                           o.entityId.isIn(ids)) |
+                      (o.entity.equalsValue(SyncEntity.paydayPlan) &
+                          o.entityId.isIn(ids)) |
                       (o.entity.equalsValue(SyncEntity.expense) &
                           o.entityId.isInQuery(expenseIds)) |
                       (o.entity.equalsValue(SyncEntity.category) &
@@ -253,6 +257,9 @@ final class DriftBudgetsRepository implements BudgetsRepository {
                           o.entityId.isInQuery(ruleIds)),
                 ))
                 .go();
+        final plans = await (_db.delete(
+          _db.paydayPlans,
+        )..where((p) => p.id.isIn(ids))).go();
         final expenses = await (_db.delete(
           _db.expenses,
         )..where((e) => e.budgetId.isIn(ids))).go();
@@ -274,6 +281,7 @@ final class DriftBudgetsRepository implements BudgetsRepository {
           categories: categories,
           expenses: expenses,
           recurring: rules,
+          paydayPlans: plans,
           outbox: outbox,
         );
       },
@@ -282,6 +290,7 @@ final class DriftBudgetsRepository implements BudgetsRepository {
       'budget data removed ids=${ids.join(',')} budgets=${removal.budgets} '
       'members=${removal.members} categories=${removal.categories} '
       'expenses=${removal.expenses} recurring=${removal.recurring} '
+      'paydayPlans=${removal.paydayPlans} '
       'outbox=${removal.outbox} in ${sw.elapsedMilliseconds}ms',
     );
     return removal;

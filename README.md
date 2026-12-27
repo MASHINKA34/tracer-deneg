@@ -280,13 +280,15 @@ keytool -list -v -keystore "$env:USERPROFILE\keys\milionchik-upload.jks" -alias 
 
 ### Release-сборка
 
-Нужны `app/android/key.properties` (раздел выше) и адрес сервера. Домен сервера ещё не выбран: вместо `<домен>` подставить его.
+Нужны `app/android/key.properties` (раздел выше) и адрес сервера. Вместо `<домен>` подставить домен своего сервера.
 
 ```powershell
 cd app
 flutter build appbundle --release --dart-define=API_URL=https://<домен>/api/v1
 flutter build apk --release --dart-define=API_URL=https://<домен>/api/v1
 ```
+
+Для выпуска через домашний сервер из каталога `app` используется `flutter build apk --release --dart-define-from-file=../_agent/release/route.json`. В этом локальном JSON вместе с прежним `API_URL` заданы `HOME_RELAY` (хост), `HOME_PORT` (порт), `HOME_TLSNAME` (имя для TLS) и `HOME_LEAF` (открытый сертификат DER в Base64). При недоступности этого маршрута клиент пробует исходный HTTPS-адрес до отправки запроса. Для обычного сервера достаточно `API_URL`. Значения попадают в APK, поэтому секреты и закрытые ключи сюда не добавлять.
 
 | Файл в `app\build\app\outputs\` | Для чего |
 |---|---|

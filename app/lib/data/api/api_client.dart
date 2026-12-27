@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/logging.dart';
 
@@ -12,6 +13,7 @@ import 'api_exception.dart';
 import 'app_version_interceptor.dart';
 import 'auth_interceptor.dart';
 import 'api_log_interceptor.dart';
+import 'home_route.dart';
 import 'request_id_interceptor.dart';
 import 'token_store.dart';
 import 'upgrade_required.dart';
@@ -62,7 +64,14 @@ class ApiClient {
            headers: {Headers.acceptHeader: Headers.jsonContentType},
          ),
        ) {
-    if (adapter != null) _dio.httpClientAdapter = adapter;
+    if (adapter != null) {
+      _dio.httpClientAdapter = adapter;
+    } else if (HomeRoute.applies(config.baseUrl)) {
+      _dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: HomeRoute.client,
+      );
+      _dio.options.followRedirects = false;
+    }
     _auth = AuthInterceptor(
       tokens: tokens,
       dio: _dio,

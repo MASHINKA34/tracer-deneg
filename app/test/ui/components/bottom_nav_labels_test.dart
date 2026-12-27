@@ -27,8 +27,8 @@ Future<void> _pumpNav(
 double _fontSize(WidgetTester tester, String label) =>
     tester.widget<Text>(find.text(label)).style!.fontSize!;
 
-double _factor(WidgetTester tester, String label, {required bool active}) =>
-    _fontSize(tester, label) / (active ? 12 : 11);
+double _factor(WidgetTester tester, String label) =>
+    _fontSize(tester, label) / 12;
 
 Rect _rect(WidgetTester tester, String label) =>
     tester.getRect(find.text(label));
@@ -46,10 +46,10 @@ void main() {
     ) async {
       await _pumpNav(tester, width: width, scale: scale);
 
-      final month = _factor(tester, 'Месяц', active: true);
+      final month = _factor(tester, 'Месяц');
       for (final label in _labels.skip(1)) {
         expect(
-          _factor(tester, label, active: false),
+          _factor(tester, label),
           moreOrLessEquals(month, epsilon: 1e-9),
           reason: label,
         );
@@ -84,13 +84,14 @@ void main() {
     });
   }
 
-  testWidgets('360 dp, шрифт 1.0: подписи как в Figma — активная 12, '
-      'остальные 11, без уменьшения', (tester) async {
+  testWidgets('360 dp и шрифт 1.0 - все подписи 12 без уменьшения', (
+    tester,
+  ) async {
     await _pumpNav(tester, width: 360, scale: 1);
 
     expect(_fontSize(tester, 'Месяц'), 12);
     for (final label in _labels.skip(1)) {
-      expect(_fontSize(tester, label), 11, reason: label);
+      expect(_fontSize(tester, label), 12, reason: label);
     }
   });
 
@@ -98,18 +99,15 @@ void main() {
     tester,
   ) async {
     await _pumpNav(tester, width: 320, scale: 2);
-    final onMonth = _factor(tester, 'Месяц', active: true);
+    final onMonth = _factor(tester, 'Месяц');
 
     await _pumpNav(tester, width: 320, scale: 2, active: AppNavTab.recurring);
 
     expect(
-      _factor(tester, 'Регулярные', active: true),
+      _factor(tester, 'Регулярные'),
       moreOrLessEquals(onMonth, epsilon: 1e-9),
     );
-    expect(
-      _factor(tester, 'Месяц', active: false),
-      moreOrLessEquals(onMonth, epsilon: 1e-9),
-    );
+    expect(_factor(tester, 'Месяц'), moreOrLessEquals(onMonth, epsilon: 1e-9));
   });
 
   testWidgets(

@@ -75,7 +75,7 @@ class ListRow extends StatelessWidget {
                       FittingText(
                         value!,
                         style: AppText.bodyM.copyWith(
-                          color: colors.textTertiary,
+                          color: colors.textSecondary,
                         ),
                       ),
                   ],

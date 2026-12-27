@@ -24,6 +24,7 @@ const int databaseBusyTimeoutMs = 5000;
     Categories,
     Expenses,
     RecurringRules,
+    PaydayPlans,
     MemberProfiles,
     Outbox,
     SyncStates,
@@ -38,7 +39,7 @@ class AppDatabase extends _$AppDatabase {
   OpeningDetails? _opening;
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

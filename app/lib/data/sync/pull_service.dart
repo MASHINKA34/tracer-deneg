@@ -11,6 +11,7 @@ import '../repositories/categories_repository.dart';
 import '../repositories/expenses_repository.dart';
 import '../repositories/members_repository.dart';
 import '../repositories/outbox_queue.dart';
+import '../repositories/records.dart';
 import '../repositories/recurring_repository.dart';
 
 final _log = Logger('sync');
@@ -47,6 +48,7 @@ final class PullCounts {
     this.categories = 0,
     this.expenses = 0,
     this.recurring = 0,
+    this.paydayPlans = 0,
     this.removed = 0,
   });
 
@@ -57,6 +59,7 @@ final class PullCounts {
     categories: page.categories.length,
     expenses: page.expenses.length,
     recurring: page.recurring.length,
+    paydayPlans: page.paydayPlans.length,
     removed: page.removedBudgetIds.length,
   );
 
@@ -66,6 +69,7 @@ final class PullCounts {
   final int categories;
   final int expenses;
   final int recurring;
+  final int paydayPlans;
   final int removed;
 
   int get total =>
@@ -75,6 +79,7 @@ final class PullCounts {
       categories +
       expenses +
       recurring +
+      paydayPlans +
       removed;
 
   PullCounts operator +(PullCounts other) => PullCounts(
@@ -84,6 +89,7 @@ final class PullCounts {
     categories: categories + other.categories,
     expenses: expenses + other.expenses,
     recurring: recurring + other.recurring,
+    paydayPlans: paydayPlans + other.paydayPlans,
     removed: removed + other.removed,
   );
 
@@ -96,6 +102,7 @@ final class PullCounts {
       other.categories == categories &&
       other.expenses == expenses &&
       other.recurring == recurring &&
+      other.paydayPlans == paydayPlans &&
       other.removed == removed;
 
   @override
@@ -106,6 +113,7 @@ final class PullCounts {
     categories,
     expenses,
     recurring,
+    paydayPlans,
     removed,
   );
 
@@ -113,7 +121,7 @@ final class PullCounts {
   String toString() =>
       'budgets=$budgets members=$members profiles=$profiles '
       'categories=$categories expenses=$expenses recurring=$recurring '
-      'removed=$removed';
+      'paydayPlans=$paydayPlans removed=$removed';
 }
 
 final class RemovedBudget {
@@ -453,6 +461,11 @@ class PullService {
       Expression<int> seq,
     ) = switch (entity) {
       SyncEntity.budget => (_db.budgets, _db.budgets.id, _db.budgets.serverSeq),
+      SyncEntity.paydayPlan => (
+        _db.paydayPlans,
+        _db.paydayPlans.id,
+        _db.paydayPlans.serverSeq,
+      ),
       SyncEntity.category => (
         _db.categories,
         _db.categories.id,
@@ -533,6 +546,22 @@ class PullService {
       kept += guarded.kept;
       if (guarded.apply.isNotEmpty) {
         await _budgets.applyFromServer(guarded.apply);
+      }
+    }
+    if (page.paydayPlans.isNotEmpty) {
+      final guarded = await _guard(
+        SyncEntity.paydayPlan,
+        page.paydayPlans,
+        _localPaydayPlans,
+        (p, deletedAt) => p.copyWith(deletedAt: deletedAt),
+      );
+      kept += guarded.kept;
+      if (guarded.apply.isNotEmpty) {
+        await _db.batch((batch) {
+          batch.insertAllOnConflictUpdate(_db.paydayPlans, [
+            for (final plan in guarded.apply) paydayPlanToRow(plan),
+          ]);
+        });
       }
     }
     if (page.members.isNotEmpty) {
@@ -679,6 +708,15 @@ class PullService {
   Future<Map<String, _LocalVersion>> _localBudgets(List<String> ids) async => {
     for (final r in await (_db.select(
       _db.budgets,
+    )..where((t) => t.id.isIn(ids))).get())
+      r.id: (updatedAt: r.updatedAt, deletedAt: r.deletedAt),
+  };
+
+  Future<Map<String, _LocalVersion>> _localPaydayPlans(
+    List<String> ids,
+  ) async => {
+    for (final r in await (_db.select(
+      _db.paydayPlans,
     )..where((t) => t.id.isIn(ids))).get())
       r.id: (updatedAt: r.updatedAt, deletedAt: r.deletedAt),
   };

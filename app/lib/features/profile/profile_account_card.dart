@@ -90,7 +90,7 @@ class _ProfileAccountCardState extends ConsumerState<ProfileAccountCard> {
     final colors = context.colors;
     final at = widget.lastSyncAt;
     final synced = at != null;
-    final statusColor = synced ? colors.statusSuccess : colors.textTertiary;
+    final statusColor = synced ? colors.statusSuccess : colors.textSecondary;
     final status = synced
         ? l10n.profileSynced(
             syncedAgo(l10n, at, ref.watch(clockProvider).now()),
@@ -127,7 +127,7 @@ class _ProfileAccountCardState extends ConsumerState<ProfileAccountCard> {
                 const SizedBox(height: 2),
                 FittingText(
                   l10n.profileLogin(widget.login),
-                  style: AppText.bodyS.copyWith(color: colors.textTertiary),
+                  style: AppText.bodyS.copyWith(color: colors.textSecondary),
                 ),
                 const SizedBox(height: 2),
                 Padding(

@@ -18,6 +18,7 @@ import '../features/categories/categories_screen.dart';
 import '../features/categories/category_editor_screen.dart';
 import '../features/categories/category_photo_screen.dart';
 import '../features/expense/edit_expense_screen.dart';
+import '../features/expense/new_expense_controller.dart';
 import '../features/expense/new_expense_screen.dart';
 import '../features/export/export_screen.dart';
 import '../features/holidays/holiday_settings_screen.dart';
@@ -384,6 +385,10 @@ GoRouter buildRouter({
           child: AppFrame(
             child: NewExpenseScreen(
               date: state.uri.queryParameters[AppRoutes.dateParameter],
+              repeat: switch (state.extra) {
+                RepeatExpenseDraft draft => draft,
+                _ => null,
+              },
             ),
           ),
         ),

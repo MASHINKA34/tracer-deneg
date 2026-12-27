@@ -28,6 +28,28 @@ BudgetsCompanion budgetToRow(Budget b) => BudgetEntry(
   serverSeq: b.seq,
 ).toCompanion(false);
 
+PaydayPlan paydayPlanFromRow(PaydayPlanEntry r) => PaydayPlan(
+  id: r.id,
+  amount: r.amountKopecks == null ? null : Money(r.amountKopecks!),
+  startOn: r.startOn,
+  payday: r.payday,
+  updatedAt: r.updatedAt,
+  updatedBy: r.updatedBy,
+  deletedAt: r.deletedAt,
+  seq: r.serverSeq,
+);
+
+PaydayPlansCompanion paydayPlanToRow(PaydayPlan p) => PaydayPlanEntry(
+  id: p.id,
+  amountKopecks: p.amount?.kopecks,
+  startOn: p.startOn,
+  payday: p.payday,
+  updatedAt: p.updatedAt,
+  updatedBy: p.updatedBy,
+  deletedAt: p.deletedAt,
+  serverSeq: p.seq,
+).toCompanion(false);
+
 Category categoryFromRow(CategoryEntry r) => Category(
   id: r.id,
   budgetId: r.budgetId,

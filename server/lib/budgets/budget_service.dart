@@ -109,9 +109,20 @@ const String deletedBudgetName = 'Удалённый бюджет';
 
 const String deletedBudgetEmoji = '📦';
 
-typedef BudgetContentErased = ({int categories, int expenses, int recurring});
+typedef BudgetContentErased = ({
+  int categories,
+  int expenses,
+  int recurring,
+  int paydayPlans,
+});
 
-typedef _Erased = ({int categories, int expenses, int recurring, int invites});
+typedef _Erased = ({
+  int categories,
+  int expenses,
+  int recurring,
+  int paydayPlans,
+  int invites,
+});
 
 Future<BudgetContentErased> eraseBudgetContent(
   DbSession tx,
@@ -119,7 +130,12 @@ Future<BudgetContentErased> eraseBudgetContent(
   Map<String, Object?> logParams,
 ) async {
   final counts = <String, int>{};
-  for (final table in const ['expenses', 'recurring_rules', 'categories']) {
+  for (final table in const [
+    'expenses',
+    'recurring_rules',
+    'categories',
+    'payday_plans',
+  ]) {
     final result = await tx.execute(
       'DELETE FROM $table WHERE budget_id = \$1::uuid',
       parameters: [budgetId],
@@ -132,6 +148,7 @@ Future<BudgetContentErased> eraseBudgetContent(
     categories: counts['categories']!,
     expenses: counts['expenses']!,
     recurring: counts['recurring_rules']!,
+    paydayPlans: counts['payday_plans']!,
   );
 }
 
@@ -858,6 +875,7 @@ class BudgetService {
       categories: erased.categories,
       expenses: erased.expenses,
       recurring: erased.recurring,
+      paydayPlans: erased.paydayPlans,
       invites: invites,
     );
   }
@@ -1085,7 +1103,8 @@ String _reasonCode(BudgetFailureReason reason) => switch (reason) {
 
 String _describeErased(_Erased e) =>
     'erased=categories:${e.categories},expenses:${e.expenses},'
-    'recurring:${e.recurring} invitesRevoked=${e.invites}';
+    'recurring:${e.recurring} invitesRevoked=${e.invites} '
+    'paydayPlansErased=${e.paydayPlans}';
 
 Budget _budgetFromRow(pg.ResultRow row) => Budget(
   id: row[0]! as String,

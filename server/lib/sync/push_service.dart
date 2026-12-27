@@ -24,6 +24,7 @@ final DateTime _maxInstant = DateTime.utc(10000);
 
 const Map<SyncEntity, String> _tables = {
   SyncEntity.budget: 'budgets',
+  SyncEntity.paydayPlan: 'payday_plans',
   SyncEntity.category: 'categories',
   SyncEntity.recurring: 'recurring_rules',
   SyncEntity.expense: 'expenses',
@@ -43,9 +44,10 @@ const String _notCategory = 'false, false, NULL::text, NULL::text';
 
 const Map<SyncEntity, int> _applyOrder = {
   SyncEntity.budget: 0,
-  SyncEntity.category: 1,
-  SyncEntity.recurring: 2,
-  SyncEntity.expense: 3,
+  SyncEntity.paydayPlan: 1,
+  SyncEntity.category: 2,
+  SyncEntity.recurring: 3,
+  SyncEntity.expense: 4,
 };
 
 const String _activeBudgetsSql =
@@ -349,6 +351,40 @@ class PushService {
       ));
     }
     final at = _clamp(batch, change);
+    if (change.entity == SyncEntity.paydayPlan) {
+      if (!batch.budgets.contains(change.id)) {
+        return _denied(
+          batch,
+          change,
+          'not a member of plan budget',
+          budgetId: change.id,
+        );
+      }
+      if (change.op == SyncOp.delete) {
+        return _invalid(batch, change, (
+          code: ApiErrorCode.forbidden.code,
+          field: 'op',
+          problem: 'disable a payday plan with an empty upsert',
+        ));
+      }
+      // Не дать записать план после выхода участника или очистки бюджета.
+      final access = await tx.execute(
+        'SELECT b.id FROM budgets b JOIN budget_members m ON m.budget_id = b.id '
+        r'WHERE b.id = $1::uuid AND m.user_id = $2::uuid '
+        'AND b.deleted_at IS NULL AND m.left_at IS NULL FOR SHARE OF b, m',
+        parameters: [change.id, batch.userId],
+        what: 'check active membership for payday plan',
+        logParams: {'budgetId': change.id, 'batchId': batch.batchId},
+      );
+      if (access.isEmpty) {
+        return _denied(
+          batch,
+          change,
+          'plan budget no longer available',
+          budgetId: change.id,
+        );
+      }
+    }
     return change.op == SyncOp.delete
         ? _delete(tx, batch, change, at)
         : _upsert(tx, batch, change, at);
@@ -583,6 +619,9 @@ class PushService {
       SyncEntity.budget =>
         'SELECT id, updated_at, deleted_at, seq, $_notCategory FROM budgets '
             r'WHERE id = $1::uuid FOR NO KEY UPDATE',
+      SyncEntity.paydayPlan =>
+        'SELECT budget_id, updated_at, NULL::timestamptz, seq, $_notCategory '
+            r'FROM payday_plans WHERE budget_id = $1::uuid FOR NO KEY UPDATE',
       SyncEntity.category =>
         'SELECT budget_id, updated_at, deleted_at, seq, is_system, is_preset, '
             'color_hex, icon '
@@ -656,6 +695,13 @@ class PushService {
     DateTime at,
   ) async {
     final (String sql, List<Object?> parameters) = switch (record) {
+      PaydayPlan p => (
+        'INSERT INTO payday_plans (budget_id, amount_kopecks, start_on, payday, '
+            'updated_at, updated_by) '
+            r'VALUES ($1::uuid, $2::bigint, $3::date, $4::date, $5::timestamptz, $6::uuid) '
+            'ON CONFLICT (budget_id) DO NOTHING RETURNING seq',
+        _planParameters(p, at, batch.userId),
+      ),
       Category c => (
         'INSERT INTO categories (id, budget_id, name, emoji, color, '
             'sort_order, is_system, updated_at, updated_by, color_hex, icon, '
@@ -719,7 +765,7 @@ class PushService {
       ),
       _ => throw StateError(
         'push ${record.syncEntity.name} ${record.id}: '
-        'only categories, recurring rules and expenses are created by push',
+        'this record cannot be created by push',
       ),
     };
     final table = _tables[record.syncEntity]!;
@@ -743,6 +789,13 @@ class PushService {
     DateTime at,
   ) async {
     final (String sql, List<Object?> parameters) = switch (record) {
+      PaydayPlan p => (
+        r'UPDATE payday_plans SET amount_kopecks = $2::bigint, '
+            r'start_on = $3::date, payday = $4::date, '
+            r'updated_at = $5::timestamptz, updated_by = $6::uuid '
+            r'WHERE budget_id = $1::uuid RETURNING seq',
+        _planParameters(p, at, batch.userId),
+      ),
       Budget b => (
         r'UPDATE budgets SET name = $2, emoji = $3, '
             r'updated_at = $4::timestamptz, updated_by = $5::uuid '
@@ -926,8 +979,18 @@ class PushService {
   }
 }
 
+List<Object?> _planParameters(PaydayPlan plan, DateTime at, String userId) => [
+  plan.id,
+  plan.amount?.kopecks,
+  plan.startOn?.toJson(),
+  plan.payday?.toJson(),
+  at,
+  userId,
+];
+
 String _budgetOf(SyncRecord record) => switch (record) {
   Budget(:final id) => id,
+  PaydayPlan(:final id) => id,
   Category(:final budgetId) => budgetId,
   RecurringRule(:final budgetId) => budgetId,
   Expense(:final budgetId) => budgetId,
@@ -973,6 +1036,16 @@ _Problem? _invalidValue(SyncRecord record, _Stored? stored) {
       _inRange(value) ? null : failed(field, 'outside years 1-9999');
 
   final checks = switch (record) {
+    PaydayPlan p => [
+      if (p.amount != null) rule('amountKopecks', validateAmount(p.amount!)),
+      if ((p.amount == null) != (p.startOn == null) ||
+          (p.amount == null) != (p.payday == null))
+        failed('payday', 'amountKopecks, startOn and payday go together'),
+      if (p.startOn != null &&
+          p.payday != null &&
+          !isValidPaydayPeriod(p.startOn!, p.payday!))
+        failed('payday', 'expected 1 to $maxPaydayPlanDays days'),
+    ],
     Budget b => [
       text('name', b.name),
       rule('name', validateBudgetName(b.name)),

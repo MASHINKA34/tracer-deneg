@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/features/expense/new_expense_screen.dart';
+import 'package:milionchik/ui/tokens/tokens.g.dart';
 
 import '../shell/shell_harness.dart';
 import 'new_expense_harness.dart';
@@ -43,12 +44,15 @@ void main() {
           matching: find.byType(Text),
         )
         .first;
-    final tertiary = colorOf(inNewExpense(find.text('Сумма')));
-    expect(colorOf(amount), tertiary);
+    expect(
+      colorOf(inNewExpense(find.text('Сумма'))),
+      neutralLight.textSecondary,
+    );
+    expect(colorOf(amount), neutralLight.textTertiary);
 
     await typeKeys(tester, '1250');
     expect(amountText(tester), '1${nbspace}250');
-    expect(colorOf(amount), isNot(tertiary));
+    expect(colorOf(amount), neutralLight.textPrimary);
 
     for (var i = 0; i < 4; i++) {
       await tester.tap(keypadKey('Стереть'));

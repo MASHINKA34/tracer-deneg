@@ -128,7 +128,7 @@ void main() {
         RegExp(
           'INFO  \\[budgets\\] budget delete ok budgetId=${family.id} '
           'userId=${olga.id} members=2 erased=categories:11,expenses:3,'
-          'recurring:1 invitesRevoked=1 in \\d+ms rid=$rid',
+          'recurring:1 invitesRevoked=1 paydayPlansErased=0 in \\d+ms rid=$rid',
         ),
       ),
     );

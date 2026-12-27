@@ -3758,6 +3758,537 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRuleEntry> {
   }
 }
 
+class $PaydayPlansTable extends PaydayPlans
+    with TableInfo<$PaydayPlansTable, PaydayPlanEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaydayPlansTable(this.attachedDatabase, [this._alias]);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, String> updatedAt =
+      GeneratedColumn<String>(
+        'updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($PaydayPlansTable.$converterupdatedAt);
+  static const VerificationMeta _updatedByMeta = const VerificationMeta(
+    'updatedBy',
+  );
+  @override
+  late final GeneratedColumn<String> updatedBy = GeneratedColumn<String>(
+    'updated_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, String> deletedAt =
+      GeneratedColumn<String>(
+        'deleted_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($PaydayPlansTable.$converterdeletedAtn);
+  static const VerificationMeta _serverSeqMeta = const VerificationMeta(
+    'serverSeq',
+  );
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+    'server_seq',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountKopecksMeta = const VerificationMeta(
+    'amountKopecks',
+  );
+  @override
+  late final GeneratedColumn<int> amountKopecks = GeneratedColumn<int>(
+    'amount_kopecks',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<LocalDate?, String> startOn =
+      GeneratedColumn<String>(
+        'start_on',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<LocalDate?>($PaydayPlansTable.$converterstartOnn);
+  @override
+  late final GeneratedColumnWithTypeConverter<LocalDate?, String> payday =
+      GeneratedColumn<String>(
+        'payday',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<LocalDate?>($PaydayPlansTable.$converterpaydayn);
+  @override
+  List<GeneratedColumn> get $columns => [
+    updatedAt,
+    updatedBy,
+    deletedAt,
+    serverSeq,
+    id,
+    amountKopecks,
+    startOn,
+    payday,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payday_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PaydayPlanEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('updated_by')) {
+      context.handle(
+        _updatedByMeta,
+        updatedBy.isAcceptableOrUnknown(data['updated_by']!, _updatedByMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedByMeta);
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(
+        _serverSeqMeta,
+        serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('amount_kopecks')) {
+      context.handle(
+        _amountKopecksMeta,
+        amountKopecks.isAcceptableOrUnknown(
+          data['amount_kopecks']!,
+          _amountKopecksMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PaydayPlanEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PaydayPlanEntry(
+      updatedAt: $PaydayPlansTable.$converterupdatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}updated_at'],
+        )!,
+      ),
+      updatedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_by'],
+      )!,
+      deletedAt: $PaydayPlansTable.$converterdeletedAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}deleted_at'],
+        ),
+      ),
+      serverSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_seq'],
+      ),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      amountKopecks: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_kopecks'],
+      ),
+      startOn: $PaydayPlansTable.$converterstartOnn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}start_on'],
+        ),
+      ),
+      payday: $PaydayPlansTable.$converterpaydayn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}payday'],
+        ),
+      ),
+    );
+  }
+
+  @override
+  $PaydayPlansTable createAlias(String alias) {
+    return $PaydayPlansTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, String> $converterupdatedAt =
+      const InstantConverter();
+  static TypeConverter<DateTime, String> $converterdeletedAt =
+      const InstantConverter();
+  static TypeConverter<DateTime?, String?> $converterdeletedAtn =
+      NullAwareTypeConverter.wrap($converterdeletedAt);
+  static TypeConverter<LocalDate, String> $converterstartOn =
+      const LocalDateConverter();
+  static TypeConverter<LocalDate?, String?> $converterstartOnn =
+      NullAwareTypeConverter.wrap($converterstartOn);
+  static TypeConverter<LocalDate, String> $converterpayday =
+      const LocalDateConverter();
+  static TypeConverter<LocalDate?, String?> $converterpaydayn =
+      NullAwareTypeConverter.wrap($converterpayday);
+}
+
+class PaydayPlanEntry extends DataClass implements Insertable<PaydayPlanEntry> {
+  final DateTime updatedAt;
+  final String updatedBy;
+  final DateTime? deletedAt;
+  final int? serverSeq;
+  final String id;
+  final int? amountKopecks;
+  final LocalDate? startOn;
+  final LocalDate? payday;
+  const PaydayPlanEntry({
+    required this.updatedAt,
+    required this.updatedBy,
+    this.deletedAt,
+    this.serverSeq,
+    required this.id,
+    this.amountKopecks,
+    this.startOn,
+    this.payday,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    {
+      map['updated_at'] = Variable<String>(
+        $PaydayPlansTable.$converterupdatedAt.toSql(updatedAt),
+      );
+    }
+    map['updated_by'] = Variable<String>(updatedBy);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(
+        $PaydayPlansTable.$converterdeletedAtn.toSql(deletedAt),
+      );
+    }
+    if (!nullToAbsent || serverSeq != null) {
+      map['server_seq'] = Variable<int>(serverSeq);
+    }
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || amountKopecks != null) {
+      map['amount_kopecks'] = Variable<int>(amountKopecks);
+    }
+    if (!nullToAbsent || startOn != null) {
+      map['start_on'] = Variable<String>(
+        $PaydayPlansTable.$converterstartOnn.toSql(startOn),
+      );
+    }
+    if (!nullToAbsent || payday != null) {
+      map['payday'] = Variable<String>(
+        $PaydayPlansTable.$converterpaydayn.toSql(payday),
+      );
+    }
+    return map;
+  }
+
+  PaydayPlansCompanion toCompanion(bool nullToAbsent) {
+    return PaydayPlansCompanion(
+      updatedAt: Value(updatedAt),
+      updatedBy: Value(updatedBy),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverSeq: serverSeq == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSeq),
+      id: Value(id),
+      amountKopecks: amountKopecks == null && nullToAbsent
+          ? const Value.absent()
+          : Value(amountKopecks),
+      startOn: startOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startOn),
+      payday: payday == null && nullToAbsent
+          ? const Value.absent()
+          : Value(payday),
+    );
+  }
+
+  factory PaydayPlanEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PaydayPlanEntry(
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      updatedBy: serializer.fromJson<String>(json['updatedBy']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      serverSeq: serializer.fromJson<int?>(json['serverSeq']),
+      id: serializer.fromJson<String>(json['id']),
+      amountKopecks: serializer.fromJson<int?>(json['amountKopecks']),
+      startOn: serializer.fromJson<LocalDate?>(json['startOn']),
+      payday: serializer.fromJson<LocalDate?>(json['payday']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'updatedBy': serializer.toJson<String>(updatedBy),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'serverSeq': serializer.toJson<int?>(serverSeq),
+      'id': serializer.toJson<String>(id),
+      'amountKopecks': serializer.toJson<int?>(amountKopecks),
+      'startOn': serializer.toJson<LocalDate?>(startOn),
+      'payday': serializer.toJson<LocalDate?>(payday),
+    };
+  }
+
+  PaydayPlanEntry copyWith({
+    DateTime? updatedAt,
+    String? updatedBy,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<int?> serverSeq = const Value.absent(),
+    String? id,
+    Value<int?> amountKopecks = const Value.absent(),
+    Value<LocalDate?> startOn = const Value.absent(),
+    Value<LocalDate?> payday = const Value.absent(),
+  }) => PaydayPlanEntry(
+    updatedAt: updatedAt ?? this.updatedAt,
+    updatedBy: updatedBy ?? this.updatedBy,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
+    id: id ?? this.id,
+    amountKopecks: amountKopecks.present
+        ? amountKopecks.value
+        : this.amountKopecks,
+    startOn: startOn.present ? startOn.value : this.startOn,
+    payday: payday.present ? payday.value : this.payday,
+  );
+  PaydayPlanEntry copyWithCompanion(PaydayPlansCompanion data) {
+    return PaydayPlanEntry(
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      updatedBy: data.updatedBy.present ? data.updatedBy.value : this.updatedBy,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+      id: data.id.present ? data.id.value : this.id,
+      amountKopecks: data.amountKopecks.present
+          ? data.amountKopecks.value
+          : this.amountKopecks,
+      startOn: data.startOn.present ? data.startOn.value : this.startOn,
+      payday: data.payday.present ? data.payday.value : this.payday,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaydayPlanEntry(')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('id: $id, ')
+          ..write('amountKopecks: $amountKopecks, ')
+          ..write('startOn: $startOn, ')
+          ..write('payday: $payday')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    updatedAt,
+    updatedBy,
+    deletedAt,
+    serverSeq,
+    id,
+    amountKopecks,
+    startOn,
+    payday,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PaydayPlanEntry &&
+          other.updatedAt == this.updatedAt &&
+          other.updatedBy == this.updatedBy &&
+          other.deletedAt == this.deletedAt &&
+          other.serverSeq == this.serverSeq &&
+          other.id == this.id &&
+          other.amountKopecks == this.amountKopecks &&
+          other.startOn == this.startOn &&
+          other.payday == this.payday);
+}
+
+class PaydayPlansCompanion extends UpdateCompanion<PaydayPlanEntry> {
+  final Value<DateTime> updatedAt;
+  final Value<String> updatedBy;
+  final Value<DateTime?> deletedAt;
+  final Value<int?> serverSeq;
+  final Value<String> id;
+  final Value<int?> amountKopecks;
+  final Value<LocalDate?> startOn;
+  final Value<LocalDate?> payday;
+  final Value<int> rowid;
+  const PaydayPlansCompanion({
+    this.updatedAt = const Value.absent(),
+    this.updatedBy = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.id = const Value.absent(),
+    this.amountKopecks = const Value.absent(),
+    this.startOn = const Value.absent(),
+    this.payday = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PaydayPlansCompanion.insert({
+    required DateTime updatedAt,
+    required String updatedBy,
+    this.deletedAt = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    required String id,
+    this.amountKopecks = const Value.absent(),
+    this.startOn = const Value.absent(),
+    this.payday = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : updatedAt = Value(updatedAt),
+       updatedBy = Value(updatedBy),
+       id = Value(id);
+  static Insertable<PaydayPlanEntry> custom({
+    Expression<String>? updatedAt,
+    Expression<String>? updatedBy,
+    Expression<String>? deletedAt,
+    Expression<int>? serverSeq,
+    Expression<String>? id,
+    Expression<int>? amountKopecks,
+    Expression<String>? startOn,
+    Expression<String>? payday,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (updatedBy != null) 'updated_by': updatedBy,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (id != null) 'id': id,
+      if (amountKopecks != null) 'amount_kopecks': amountKopecks,
+      if (startOn != null) 'start_on': startOn,
+      if (payday != null) 'payday': payday,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PaydayPlansCompanion copyWith({
+    Value<DateTime>? updatedAt,
+    Value<String>? updatedBy,
+    Value<DateTime?>? deletedAt,
+    Value<int?>? serverSeq,
+    Value<String>? id,
+    Value<int?>? amountKopecks,
+    Value<LocalDate?>? startOn,
+    Value<LocalDate?>? payday,
+    Value<int>? rowid,
+  }) {
+    return PaydayPlansCompanion(
+      updatedAt: updatedAt ?? this.updatedAt,
+      updatedBy: updatedBy ?? this.updatedBy,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverSeq: serverSeq ?? this.serverSeq,
+      id: id ?? this.id,
+      amountKopecks: amountKopecks ?? this.amountKopecks,
+      startOn: startOn ?? this.startOn,
+      payday: payday ?? this.payday,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(
+        $PaydayPlansTable.$converterupdatedAt.toSql(updatedAt.value),
+      );
+    }
+    if (updatedBy.present) {
+      map['updated_by'] = Variable<String>(updatedBy.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(
+        $PaydayPlansTable.$converterdeletedAtn.toSql(deletedAt.value),
+      );
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (amountKopecks.present) {
+      map['amount_kopecks'] = Variable<int>(amountKopecks.value);
+    }
+    if (startOn.present) {
+      map['start_on'] = Variable<String>(
+        $PaydayPlansTable.$converterstartOnn.toSql(startOn.value),
+      );
+    }
+    if (payday.present) {
+      map['payday'] = Variable<String>(
+        $PaydayPlansTable.$converterpaydayn.toSql(payday.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaydayPlansCompanion(')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('id: $id, ')
+          ..write('amountKopecks: $amountKopecks, ')
+          ..write('startOn: $startOn, ')
+          ..write('payday: $payday, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MemberProfilesTable extends MemberProfiles
     with TableInfo<$MemberProfilesTable, MemberProfileEntry> {
   @override
@@ -5276,6 +5807,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CategoriesTable categories = $CategoriesTable(this);
   late final $ExpensesTable expenses = $ExpensesTable(this);
   late final $RecurringRulesTable recurringRules = $RecurringRulesTable(this);
+  late final $PaydayPlansTable paydayPlans = $PaydayPlansTable(this);
   late final $MemberProfilesTable memberProfiles = $MemberProfilesTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncStatesTable syncStates = $SyncStatesTable(this);
@@ -5310,6 +5842,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     categories,
     expenses,
     recurringRules,
+    paydayPlans,
     memberProfiles,
     outbox,
     syncStates,
@@ -7137,6 +7670,278 @@ typedef $$RecurringRulesTableProcessedTableManager =
       RecurringRuleEntry,
       PrefetchHooks Function()
     >;
+typedef $$PaydayPlansTableCreateCompanionBuilder =
+    PaydayPlansCompanion Function({
+      required DateTime updatedAt,
+      required String updatedBy,
+      Value<DateTime?> deletedAt,
+      Value<int?> serverSeq,
+      required String id,
+      Value<int?> amountKopecks,
+      Value<LocalDate?> startOn,
+      Value<LocalDate?> payday,
+      Value<int> rowid,
+    });
+typedef $$PaydayPlansTableUpdateCompanionBuilder =
+    PaydayPlansCompanion Function({
+      Value<DateTime> updatedAt,
+      Value<String> updatedBy,
+      Value<DateTime?> deletedAt,
+      Value<int?> serverSeq,
+      Value<String> id,
+      Value<int?> amountKopecks,
+      Value<LocalDate?> startOn,
+      Value<LocalDate?> payday,
+      Value<int> rowid,
+    });
+
+class $$PaydayPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $PaydayPlansTable> {
+  $$PaydayPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnWithTypeConverterFilters<DateTime, DateTime, String> get updatedAt =>
+      $composableBuilder(
+        column: $table.updatedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, String> get deletedAt =>
+      $composableBuilder(
+        column: $table.deletedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<LocalDate?, LocalDate, String> get startOn =>
+      $composableBuilder(
+        column: $table.startOn,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<LocalDate?, LocalDate, String> get payday =>
+      $composableBuilder(
+        column: $table.payday,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$PaydayPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $PaydayPlansTable> {
+  $$PaydayPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get startOn => $composableBuilder(
+    column: $table.startOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payday => $composableBuilder(
+    column: $table.payday,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PaydayPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PaydayPlansTable> {
+  $$PaydayPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumnWithTypeConverter<DateTime, String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedBy =>
+      $composableBuilder(column: $table.updatedBy, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<LocalDate?, String> get startOn =>
+      $composableBuilder(column: $table.startOn, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<LocalDate?, String> get payday =>
+      $composableBuilder(column: $table.payday, builder: (column) => column);
+}
+
+class $$PaydayPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PaydayPlansTable,
+          PaydayPlanEntry,
+          $$PaydayPlansTableFilterComposer,
+          $$PaydayPlansTableOrderingComposer,
+          $$PaydayPlansTableAnnotationComposer,
+          $$PaydayPlansTableCreateCompanionBuilder,
+          $$PaydayPlansTableUpdateCompanionBuilder,
+          (
+            PaydayPlanEntry,
+            BaseReferences<_$AppDatabase, $PaydayPlansTable, PaydayPlanEntry>,
+          ),
+          PaydayPlanEntry,
+          PrefetchHooks Function()
+        > {
+  $$PaydayPlansTableTableManager(_$AppDatabase db, $PaydayPlansTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaydayPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaydayPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PaydayPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> updatedBy = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<int?> amountKopecks = const Value.absent(),
+                Value<LocalDate?> startOn = const Value.absent(),
+                Value<LocalDate?> payday = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaydayPlansCompanion(
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
+                deletedAt: deletedAt,
+                serverSeq: serverSeq,
+                id: id,
+                amountKopecks: amountKopecks,
+                startOn: startOn,
+                payday: payday,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime updatedAt,
+                required String updatedBy,
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                required String id,
+                Value<int?> amountKopecks = const Value.absent(),
+                Value<LocalDate?> startOn = const Value.absent(),
+                Value<LocalDate?> payday = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaydayPlansCompanion.insert(
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
+                deletedAt: deletedAt,
+                serverSeq: serverSeq,
+                id: id,
+                amountKopecks: amountKopecks,
+                startOn: startOn,
+                payday: payday,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PaydayPlansTable, PaydayPlanEntry>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PaydayPlansTable,
+                    PaydayPlanEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PaydayPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PaydayPlansTable,
+      PaydayPlanEntry,
+      $$PaydayPlansTableFilterComposer,
+      $$PaydayPlansTableOrderingComposer,
+      $$PaydayPlansTableAnnotationComposer,
+      $$PaydayPlansTableCreateCompanionBuilder,
+      $$PaydayPlansTableUpdateCompanionBuilder,
+      (
+        PaydayPlanEntry,
+        BaseReferences<_$AppDatabase, $PaydayPlansTable, PaydayPlanEntry>,
+      ),
+      PaydayPlanEntry,
+      PrefetchHooks Function()
+    >;
 typedef $$MemberProfilesTableCreateCompanionBuilder =
     MemberProfilesCompanion Function({
       required String userId,
@@ -8004,6 +8809,8 @@ class $AppDatabaseManager {
       $$ExpensesTableTableManager(_db, _db.expenses);
   $$RecurringRulesTableTableManager get recurringRules =>
       $$RecurringRulesTableTableManager(_db, _db.recurringRules);
+  $$PaydayPlansTableTableManager get paydayPlans =>
+      $$PaydayPlansTableTableManager(_db, _db.paydayPlans);
   $$MemberProfilesTableTableManager get memberProfiles =>
       $$MemberProfilesTableTableManager(_db, _db.memberProfiles);
   $$OutboxTableTableManager get outbox =>

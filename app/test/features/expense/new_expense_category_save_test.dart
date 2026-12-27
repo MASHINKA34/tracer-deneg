@@ -19,6 +19,12 @@ import 'new_expense_harness.dart';
 
 final LocalDate _today = LocalDate(2026, 10, 19);
 
+// Случайный UUID может содержать те же цифры, что и сумма.
+String _withoutIds(String message) => message.replaceAllMapped(
+  RegExp(r'\b[0-9a-f-]{36}\b'),
+  (match) => isUuid(match[0]!) ? '<id>' : match[0]!,
+);
+
 Future<(ShellHarness, String)> _start(WidgetTester tester) async {
   final db = openTestDatabase();
   final budgetId = (await tester.runAsync(() => seedMockupOctober(db)))!;
@@ -47,6 +53,13 @@ String _location(WidgetTester tester) =>
         .toString();
 
 void main() {
+  test('из проверки суммы исключаются только полные UUID', () {
+    const id = 'a432150b-5234-4321-8543-fbb955123456';
+    expect(_withoutIds('id=$id amount=4321,5'), 'id=<id> amount=4321,5');
+    expect(_withoutIds('id=$id kopecks=432150'), 'id=<id> kopecks=432150');
+    expect(_withoutIds('id=432150'), 'id=432150');
+  });
+
   testWidgets('сетка — первые 7 категорий бюджета по порядку и «Все» в '
       'конце, «Другое» и остальные — только в шторке', (tester) async {
     final (h, _) = await _start(tester);
@@ -402,8 +415,9 @@ void main() {
       ),
     );
     for (final r in h.records.where((r) => r.level >= Level.INFO)) {
-      expect(r.message, isNot(contains('4321')), reason: r.message);
-      expect(r.message, isNot(contains('432150')), reason: r.message);
+      final text = _withoutIds(r.message);
+      expect(text, isNot(contains('4321')), reason: r.message);
+      expect(text, isNot(contains('432150')), reason: r.message);
     }
     expect(
       h.records
@@ -455,7 +469,7 @@ void main() {
     expect(error.message, contains('INSERT INTO "expenses"'));
     expect(error.stackTrace, isNotNull);
     for (final r in h.records.where((r) => r.level >= Level.INFO)) {
-      final text = '${r.message} ${r.error}';
+      final text = _withoutIds('${r.message} ${r.error}');
       expect(text, isNot(contains('9876543')), reason: text);
       expect(text, isNot(contains('98765')), reason: text);
     }

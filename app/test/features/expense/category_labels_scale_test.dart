@@ -83,10 +83,10 @@ void main() {
         if (e.key != 'Продукты') e.key: e.value,
     };
     expect(others.values.toSet(), {sizes.values.first});
-    expect(picked['Продукты'], greaterThan(sizes.values.first));
+    expect(picked, equals(sizes));
     expect(
-      picked['Продукты'],
-      lessThanOrEqualTo(sizes.values.first * 12 / 11 + 0.01),
+      tester.widget<CategoryTile>(categoryTile('Продукты')).selected,
+      isTrue,
     );
     expect(
       _label(tester, categoryTile('Продукты')).size.width,
@@ -94,15 +94,21 @@ void main() {
     );
   });
 
-  testWidgets('360 dp, шрифт 1.0: масштаб не меняется - подписи как в Figma, '
-      'Micro 11', (tester) async {
+  testWidgets('360 dp и шрифт 1.0 - сетка сохраняет читаемый общий кегль', (
+    tester,
+  ) async {
     final h = await _open(tester, size: const Size(360, 800), textScale: 1);
     final sizes = _labelSizes(tester, inNewExpense(find.byType(CategoryTile)));
 
-    expect(sizes.values.toSet(), {11});
+    expect(sizes.values.toSet(), hasLength(1));
+    expect(sizes.values.first, closeTo(11.64, 0.02));
     expect(
       h.records.map((r) => r.message),
-      contains(startsWith('category labels in new expense grid at full size')),
+      contains(
+        startsWith(
+          'category labels in new expense grid scaled together x0.970',
+        ),
+      ),
     );
   });
 

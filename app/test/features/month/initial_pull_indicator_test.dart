@@ -126,7 +126,7 @@ void main() {
         matches(
           RegExp(
             r'pull done reason=login pages=2 entities=13 budgets=1 members=1 '
-            r'profiles=0 categories=11 expenses=0 recurring=0 removed=0 '
+            r'profiles=0 categories=11 expenses=0 recurring=0 paydayPlans=0 removed=0 '
             r'cursor=0→20 in \d+ms$',
           ),
         ),

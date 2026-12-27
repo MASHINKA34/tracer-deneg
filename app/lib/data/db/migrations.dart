@@ -32,7 +32,20 @@ final SchemaMigrationSteps appSchemaSteps = migrationSteps(
   from2To3: _addMemberAvatar,
   from3To4: _addCategoryAuthor,
   from4To5: _clearDeletedCategoryPhotos,
+  from5To6: _addPaydayPlans,
 );
+
+Future<void> _addPaydayPlans(Migrator m, Schema6 schema) {
+  return m.database.transaction(() async {
+    await m.createTable(schema.paydayPlans);
+    await _rewindPullCursor(
+      m.database,
+      'earlier clients skipped payday plans in shared budgets',
+    );
+    await m.database.customStatement('PRAGMA user_version = 6');
+    _log.info('migration 5 to 6 added payday plans and reset pull cursor');
+  });
+}
 
 Future<void> _addCategoryPresetsAndLook(Migrator m, Schema2 schema) {
   final categories = schema.categories;

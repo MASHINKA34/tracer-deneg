@@ -12,6 +12,7 @@ const _tables = [
   'categories',
   'expenses',
   'recurring_rules',
+  'payday_plans',
   'member_profiles',
   'outbox',
   'sync_state',
@@ -24,6 +25,7 @@ const _syncTables = [
   'categories',
   'expenses',
   'recurring_rules',
+  'payday_plans',
 ];
 
 const _syncColumns = ['updated_at', 'updated_by', 'deleted_at', 'server_seq'];
@@ -75,8 +77,8 @@ void main() {
     return [for (final r in rows) r.read<String>('name')];
   }
 
-  test('схема версии 5 создаётся в памяти: девять таблиц', () async {
-    expect(db.schemaVersion, 5);
+  test('схема версии 6 создаётся в памяти с десятью таблицами', () async {
+    expect(db.schemaVersion, 6);
     expect(await names('table'), unorderedEquals(_tables));
   });
 
@@ -256,7 +258,7 @@ void main() {
         .where((m) => m.startsWith('schema created'))
         .toList();
     expect(created, hasLength(1));
-    expect(created.single, contains('version=5'));
+    expect(created.single, contains('version=6'));
     expect(created.single, contains('tables=${_tables.join(',')}'));
     expect(created.single, matches(RegExp(r'in \d+ms$')));
   });

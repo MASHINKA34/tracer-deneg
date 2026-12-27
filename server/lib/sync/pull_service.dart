@@ -8,7 +8,16 @@ import '../db/database.dart';
 
 final _log = Logger('sync');
 
-enum _Kind { budget, member, profile, category, expense, recurring, removed }
+enum _Kind {
+  budget,
+  member,
+  profile,
+  category,
+  expense,
+  recurring,
+  paydayPlan,
+  removed,
+}
 
 class _Item {
   const _Item(this.kind, this.seq, this.value);
@@ -54,6 +63,11 @@ const String _recurringSql =
     '${_activeBudgets}SELECT id, budget_id, category_id, title, '
     'amount_kopecks, day_of_month, start_month, created_at, updated_at, '
     'updated_by, deleted_at, seq FROM recurring_rules '
+    'WHERE budget_id IN (SELECT id FROM active) AND $_range';
+
+const String _paydayPlansSql =
+    '${_activeBudgets}SELECT budget_id, amount_kopecks, start_on::text, '
+    'payday::text, updated_at, updated_by, seq FROM payday_plans '
     'WHERE budget_id IN (SELECT id FROM active) AND $_range';
 
 const String _profilesSql =
@@ -143,6 +157,7 @@ class PullService {
         'categories=${response.categories.length} '
         'expenses=${response.expenses.length} '
         'recurring=${response.recurring.length} '
+        'paydayPlans=${response.paydayPlans.length} '
         'removed=${response.removedBudgetIds.length} '
         'total=${response.totalCount} hasMore=${response.hasMore} '
         'limit=${query.limit} bound=$bound in ${sw.elapsedMilliseconds}ms',
@@ -265,6 +280,13 @@ class PullService {
         11,
       ),
       ...await select(
+        'pull payday plans',
+        _paydayPlansSql,
+        _Kind.paydayPlan,
+        _paydayPlan,
+        6,
+      ),
+      ...await select(
         'pull removed budgets',
         _removedSql,
         _Kind.removed,
@@ -319,6 +341,7 @@ SyncPullResponse _response(List<_Item> items, int cursor, bool hasMore) {
     categories: of<Category>(_Kind.category),
     expenses: of<Expense>(_Kind.expense),
     recurring: of<RecurringRule>(_Kind.recurring),
+    paydayPlans: of<PaydayPlan>(_Kind.paydayPlan),
     removedBudgetIds: [for (final r in removed) r.id],
     deletedBudgetIds: [
       for (final r in removed)
@@ -392,6 +415,16 @@ Expense _expense(pg.ResultRow row) => Expense(
   updatedBy: row[11]! as String,
   deletedAt: row[12] as DateTime?,
   seq: row[13]! as int,
+);
+
+PaydayPlan _paydayPlan(pg.ResultRow row) => PaydayPlan(
+  id: row[0]! as String,
+  amount: row[1] == null ? null : Money(row[1]! as int),
+  startOn: row[2] == null ? null : LocalDate.parse(row[2]! as String),
+  payday: row[3] == null ? null : LocalDate.parse(row[3]! as String),
+  updatedAt: row[4]! as DateTime,
+  updatedBy: row[5]! as String,
+  seq: row[6]! as int,
 );
 
 RecurringRule _recurring(pg.ResultRow row) => RecurringRule(

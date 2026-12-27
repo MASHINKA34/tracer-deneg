@@ -57,9 +57,10 @@ void main() {
         '0011_erase_deleted_icons_and_budget_names.sql',
         '0012_user_consents.sql',
         '0013_session_previous_refresh.sql',
+        '0014_payday_plans.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 13);
+      expect(first.schemaVersion, 14);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -74,6 +75,7 @@ void main() {
         [11, '0011_erase_deleted_icons_and_budget_names.sql'],
         [12, '0012_user_consents.sql'],
         [13, '0013_session_previous_refresh.sql'],
+        [14, '0014_payday_plans.sql'],
       ]);
       expect(
         logs.text,
@@ -97,17 +99,46 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 13);
-      expect(second.schemaVersion, 13);
+      expect(second.alreadyApplied, 14);
+      expect(second.schemaVersion, 14);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 13 already applied, '
-          'schema version 13 (0013_session_previous_refresh.sql)',
+          'INFO  [db] migrations: nothing to apply, 14 already applied, '
+          'schema version 14 (0014_payday_plans.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(13));
+      expect(await _appliedRows(db), hasLength(14));
+    });
+
+    test('0014 добавляет пустые планы, сохраняя записи версии 13', () async {
+      final db = await openScratchDatabase();
+      const step = '0014_payday_plans.sql';
+      final previous = _tempMigrations({
+        for (final file in _migrations.listSync().whereType<File>())
+          if (file.path.endsWith('.sql') &&
+              file.uri.pathSegments.last.compareTo(step) < 0)
+            file.uri.pathSegments.last: file.readAsStringSync(),
+      });
+      final before = await Migrator(db, directory: previous).run();
+      expect(before.schemaVersion, 13);
+      final rows = await db.execute(
+        'WITH person AS (INSERT INTO users (id, login, display_name, '
+        'password_hash, recovery_hash) VALUES '
+        "(gen_random_uuid(), 'anna', 'Аня', 'hash', 'recovery') RETURNING id) "
+        'INSERT INTO budgets (id, kind, name, emoji, owner_id, created_at, '
+        'updated_at, updated_by) SELECT gen_random_uuid(), '
+        "'personal', 'Кошелёк', '🏠', id, now(), now(), id FROM person RETURNING id, seq",
+      );
+      final after = await Migrator(db, directory: _migrations).run();
+      expect(after.applied.first, step);
+      expect(await _tableExists(db, 'payday_plans'), isTrue);
+      expect(await db.execute('SELECT * FROM payday_plans'), isEmpty);
+      expect(
+        (await db.execute('SELECT id, seq FROM budgets')).single.toList(),
+        rows.single.toList(),
+      );
     });
 
     test('файлы применяются по номеру, а не по порядку в папке', () async {
@@ -244,12 +275,13 @@ void main() {
             '0011_erase_deleted_icons_and_budget_names.sql',
             '0012_user_consents.sql',
             '0013_session_previous_refresh.sql',
+            '0014_payday_plans.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(13));
-      expect(await _appliedRows(first), hasLength(13));
+      expect(results.map((r) => r.schemaVersion), everyElement(14));
+      expect(await _appliedRows(first), hasLength(14));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -286,6 +318,7 @@ void main() {
             '0011_erase_deleted_icons_and_budget_names.sql',
             '0012_user_consents.sql',
             '0013_session_previous_refresh.sql',
+            '0014_payday_plans.sql',
           ]);
         });
 
@@ -394,6 +427,7 @@ void main() {
         [11, '0011_erase_deleted_icons_and_budget_names.sql'],
         [12, '0012_user_consents.sql'],
         [13, '0013_session_previous_refresh.sql'],
+        [14, '0014_payday_plans.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

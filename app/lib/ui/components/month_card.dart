@@ -500,7 +500,7 @@ class _Panel extends StatelessWidget {
                         style: AppText.labelS.copyWith(
                           color: i >= 5
                               ? mood.accentStrong
-                              : colors.textTertiary,
+                              : colors.textSecondary,
                         ),
                       ),
                     ),
@@ -549,7 +549,7 @@ class _Footer extends StatelessWidget {
     final mood = context.mood;
     final l10n = AppLocalizations.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final captionStyle = AppText.caption.copyWith(color: colors.textTertiary);
+    final captionStyle = AppText.caption.copyWith(color: colors.textSecondary);
     final averageStyle = AppText.labelM.copyWith(color: colors.textSecondary);
     final totalStyle = AppText.displayS.copyWith(color: mood.accentStrong);
 

@@ -92,7 +92,7 @@ class ExpenseRow extends StatelessWidget {
     final lines = _maxLines(context);
     final titleStyle = AppText.labelM.copyWith(color: colors.textPrimary);
     final subtitleStyle = AppText.caption.copyWith(
-      color: subtitleColor ?? colors.textTertiary,
+      color: subtitleColor ?? colors.textSecondary,
     );
     final amountStyle = AppText.numericM.copyWith(color: colors.textPrimary);
 

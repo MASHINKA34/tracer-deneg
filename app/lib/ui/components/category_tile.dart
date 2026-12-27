@@ -25,7 +25,7 @@ double categoryLabelScale(
   var count = 0;
   for (final name in names) {
     count++;
-    final width = FittingText.widestWord(context, name, AppText.micro);
+    final width = FittingText.widestWord(context, name, AppText.labelS);
     if (width > widest) {
       widest = width;
       widestName = name;
@@ -54,7 +54,7 @@ double categoryLabelScale(
 /// Плитка категории в «Новой трате» (Figma CategoryTile `4:43`): квадрат
 /// 56 с эмодзи на `category/<цвет>-soft`, под ним название. «Выбрана» —
 /// рамка `accent-strong` 2 снаружи и название `Label/S` `text/primary`;
-/// иначе — `Micro` `text/secondary`. Ширина 76; длинное название
+/// иначе - тот же размер и `text/secondary`. Ширина 76, длинное название
 /// переносится.
 class CategoryTile extends StatelessWidget {
   const CategoryTile({
@@ -96,18 +96,22 @@ class CategoryTile extends StatelessWidget {
       emojiStyle: AppText.titleL.copyWith(color: colors.textPrimary),
     );
 
-    final box = Container(
+    final box = AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      curve: Curves.easeOutCubic,
       width: 56,
       height: 56,
       decoration: BoxDecoration(
         borderRadius: radius,
-        border: selected
-            ? Border.all(
-                color: mood.accentStrong,
-                width: 2,
-                strokeAlign: BorderSide.strokeAlignOutside,
-              )
-            : null,
+        border: Border.all(
+          color: selected
+              ? mood.accentStrong
+              : mood.accentStrong.withValues(alpha: 0),
+          width: 2,
+          strokeAlign: BorderSide.strokeAlignOutside,
+        ),
       ),
       child: Material(
         color: colors.categorySoft(color, hex: colorHex),
@@ -148,9 +152,9 @@ class CategoryTile extends StatelessWidget {
   }
 
   Widget _label(BuildContext context, AppColors colors) {
-    final base = selected
-        ? AppText.labelS.copyWith(color: colors.textPrimary)
-        : AppText.micro.copyWith(color: colors.textSecondary);
+    final base = AppText.labelS.copyWith(
+      color: selected ? colors.textPrimary : colors.textSecondary,
+    );
     if (labelScale >= 1) {
       return FittingText(name, textAlign: TextAlign.center, style: base);
     }

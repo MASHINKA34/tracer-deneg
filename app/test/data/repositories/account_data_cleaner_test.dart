@@ -36,6 +36,17 @@ Future<void> _fillEverything(AppDatabase db) async {
           ),
         ],
         categories: presets,
+        paydayPlans: [
+          PaydayPlan(
+            id: personal.id,
+            amount: const Money.rubles(12000),
+            startOn: LocalDate(2026, 10, 1),
+            payday: LocalDate(2026, 11, 1),
+            updatedAt: pullT0,
+            updatedBy: pullUserId,
+            seq: 39,
+          ),
+        ],
         recurring: [
           RecurringRule(
             id: 'r-1',
@@ -124,12 +135,13 @@ void main() {
         removal.categories,
         removal.expenses,
         removal.recurring,
+        removal.paydayPlans,
         removal.outbox,
       ),
-      (2, 2, 1, 11, 1, 1, 1),
+      (2, 2, 1, 11, 1, 1, 1, 1),
     );
     expect(removal.prefs, ['holidaysHidden', PrefKeys.localUserId]);
-    expect(removal.total, 21);
+    expect(removal.total, 22);
   });
 
   test('в логе - что очищено и мс, без комментариев и имён', () async {
@@ -144,7 +156,7 @@ void main() {
       contains(
         matches(
           r'account data cleared reason=sign-out budgets=2 members=2 '
-          r'profiles=1 categories=11 expenses=1 recurring=1 outbox=1 '
+          r'profiles=1 categories=11 expenses=1 recurring=1 paydayPlans=1 outbox=1 '
           r'syncState=reset prefs=\[holidaysHidden,localUserId\] '
           r'keptPrefs=\[debugTodayOverride,signedInBefore,themeMode\] '
           r'in \d+ms$',

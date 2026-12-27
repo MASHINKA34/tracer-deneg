@@ -21,6 +21,7 @@ import '../holidays/holiday_banner_slot.dart';
 import '../holidays/member_birthday_banner_slot.dart';
 import '../holidays/member_birthdays.dart';
 import '../holidays/mood_controller.dart';
+import '../payday/payday_card.dart';
 import '../update/app_update.dart';
 import '../update/update_banner_slot.dart';
 import 'day_sheet.dart';
@@ -222,7 +223,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = ref.watch(clockProvider).today();
+    final today = ref.watch(moodControllerProvider.select((mood) => mood.date));
     ref.listen(monthControllerProvider, _logTodayBlock);
     ref.listen(pullControllerProvider, _onPull);
     ref.listen<BudgetRemovedNotice?>(
@@ -313,6 +314,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                         ],
                       ?card,
                       if (current) ...[
+                        PaydayCard(today: today),
                         SizedBox(
                           height: banner == null && members == null ? 20 : 14,
                         ),

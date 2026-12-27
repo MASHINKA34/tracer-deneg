@@ -33,6 +33,7 @@ import '../categories/category_photo_sheet.dart';
 import '../expense/expense_snackbar_layer.dart';
 import '../feedback/feedback_service.dart';
 import '../feedback/feedback_sheet.dart';
+import '../payday/payday_sheet.dart';
 import '../reminders/reminder_settings.dart';
 import 'profile_account_card.dart';
 import 'profile_budgets.dart';
@@ -642,6 +643,20 @@ class _Budgets extends ConsumerWidget {
                 onTap: () => onSelect(budget),
                 onOpen: () => onOpen(budget),
               ),
+            for (final budget in list ?? const <Budget>[])
+              if (budget.id == selectedId)
+                ProfileBudgetRow(
+                  key: const ValueKey('payday-profile'),
+                  leading: ProfileIconBox(
+                    icon: AppIcons.wallet,
+                    background: mood.soft,
+                    color: mood.accentStrong,
+                  ),
+                  title: l10n.paydayTitle,
+                  subtitle: l10n.paydayBudget(profileBudgetName(l10n, budget)),
+                  trailing: const ProfileChevron(),
+                  onTap: () => showPaydaySheet(context, budget.id),
+                ),
             ProfileBudgetRow(
               leading: ProfileIconBox(
                 icon: AppIcons.plus,

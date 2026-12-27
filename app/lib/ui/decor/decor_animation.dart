@@ -107,6 +107,8 @@ class _AnimatedDecorState extends State<AnimatedDecor>
         what: 'holiday=${oldWidget.mood.name} layer=${old.key}',
       );
     }
+    _controller.reset();
+    _opening = true;
     _blocked = null;
     _update(change);
   }
@@ -173,13 +175,15 @@ class _AnimatedDecorState extends State<AnimatedDecor>
   void _start(Duration cycle, String trigger, {required bool rebuild}) {
     void apply() {
       _running = true;
-      _opening = true;
     }
 
     rebuild ? setState(apply) : apply();
-    _controller
-      ..duration = cycle
-      ..forward(from: 0);
+    _controller.duration = cycle;
+    if (_opening) {
+      _controller.forward();
+    } else {
+      _controller.repeat();
+    }
     _runTime
       ..reset()
       ..start();
@@ -187,13 +191,15 @@ class _AnimatedDecorState extends State<AnimatedDecor>
       'decor animation started $_what cycle=${cycle.inMilliseconds}ms '
       'trigger=$trigger',
     );
+    _log.finer(
+      'decor playback $_what opening=$_opening phase=${_controller.value.toStringAsFixed(3)}',
+    );
   }
 
   void _stop(String reason, {required bool rebuild, String? what}) {
-    _controller.reset();
+    _controller.stop();
     void apply() {
       _running = false;
-      _opening = true;
     }
 
     rebuild ? setState(apply) : apply();

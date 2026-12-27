@@ -784,7 +784,8 @@ class AccountService {
         'shared budget deleted, no members left '
         'budgetId=$budgetId userId=$userId '
         'erased categories=${erased.categories} '
-        'expenses=${erased.expenses} recurring=${erased.recurring}',
+        'expenses=${erased.expenses} recurring=${erased.recurring} '
+        'paydayPlansErased=${erased.paydayPlans}',
       );
       return _SharedExit.deleted;
     }

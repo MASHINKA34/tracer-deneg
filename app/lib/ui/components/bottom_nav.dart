@@ -19,7 +19,7 @@ enum AppNavTab { month, stats, recurring, profile }
 /// Нижнее меню (Figma BottomNav `5:154`): Месяц · Статистика · [+] ·
 /// Регулярные · Профиль. Фон `bg/surface` до низа экрана, сверху линия
 /// `border/default`. Активная вкладка — «таблетка» `accent/soft` под
-/// иконкой и подпись `Label/S`; остальные — `Micro` `text/tertiary`.
+/// иконкой и подпись `Label/S`, остальные используют `text/secondary`.
 ///
 /// Снизу отступ max(18, системная панель): без панели — как в Figma, с
 /// панелью — кнопки сразу над ней (решение этапа 03).
@@ -287,7 +287,10 @@ class _NavTab extends StatelessWidget {
     final mood = context.mood;
     final base = active
         ? AppText.labelS.copyWith(color: colors.textPrimary)
-        : AppText.micro.copyWith(color: colors.textTertiary);
+        : AppText.labelS.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w500,
+          );
     final style = base.copyWith(
       fontSize:
           MediaQuery.textScalerOf(context).scale(base.fontSize!) * labelScale,
@@ -309,18 +312,22 @@ class _NavTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
+              AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
+                curve: Curves.easeOutCubic,
                 width: 56,
                 height: 30,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: active ? mood.soft : null,
+                  color: active ? mood.soft : mood.soft.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: AppIcon(
                   icon,
                   size: 22,
-                  color: active ? mood.onSoft : colors.textTertiary,
+                  color: active ? mood.onSoft : colors.textSecondary,
                 ),
               ),
               const SizedBox(height: 4),

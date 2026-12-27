@@ -145,7 +145,7 @@ void main() {
           RegExp(
             r'INFO  \[sync\] pull done reason=login pages=3 entities=17 '
             r'budgets=1 members=1 profiles=0 categories=11 expenses=3 '
-            r'recurring=1 removed=0 cursor=0→16 in \d+ms$',
+            r'recurring=1 paydayPlans=0 removed=0 cursor=0→16 in \d+ms$',
           ),
         ),
       );

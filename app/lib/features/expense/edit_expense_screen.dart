@@ -32,6 +32,7 @@ import 'expense_amount_sheet.dart';
 import 'expense_comment_sheet.dart';
 import 'expense_date_sheet.dart';
 import 'expense_delete_controller.dart';
+import 'new_expense_controller.dart';
 
 final _log = Logger('expense');
 
@@ -79,6 +80,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
   String? _warnedCategory;
   String? _loggedMissingRule;
   Expense? _deleted;
+  bool _repeating = false;
+  Duration? _repeatClosedAt;
 
   String get _id => widget.expenseId;
 
@@ -266,6 +269,13 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
   }
 
   Future<void> _editBudget(Expense expense) async {
+    final closed = _repeatClosedAt;
+    if (_repeating ||
+        (closed != null &&
+            _sinceOpen.elapsed - closed < newExpenseTransition)) {
+      _log.fine('budget tap ignored while repeat is closing id=$_id');
+      return;
+    }
     final current = ref
         .read(editExpenseControllerProvider(_id))
         .budgetOf(expense);
@@ -285,6 +295,58 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
       context,
       text: AppLocalizations.of(context).expenseMoveFailed,
     );
+  }
+
+  Future<void> _repeat() async {
+    if (_repeating) return;
+    setState(() => _repeating = true);
+    final sw = Stopwatch()..start();
+    try {
+      String? userId;
+      try {
+        userId = await ref.read(currentUserProvider).userId();
+      } catch (e, st) {
+        final error = redactDbError(e);
+        _log.warning(
+          'expense repeat id=$_id author lookup failed after '
+          '${sw.elapsedMilliseconds}ms, omitting comment: ${describeError(error)}',
+          error,
+          st,
+        );
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final expense = ref.read(expenseProvider(_id)).asData?.value;
+      final edits = ref.read(editExpenseControllerProvider(_id));
+      if (expense == null ||
+          edits.saving ||
+          edits.changedFields(expense).isNotEmpty) {
+        _log.fine(
+          'expense repeat id=$_id skipped, source unavailable or edited',
+        );
+        return;
+      }
+      if (ref.read(repeatBudgetProvider(expense.budgetId)) == null) {
+        _log.warning(
+          'expense repeat id=$_id blocked, budgetId=${expense.budgetId} '
+          'unavailable after ${sw.elapsedMilliseconds}ms',
+        );
+        showAppSnackbar(
+          context,
+          text: AppLocalizations.of(context).expenseRepeatBudgetMissing,
+        );
+        return;
+      }
+      _log.info(
+        'expense repeat from=edit id=$_id opened in ${sw.elapsedMilliseconds}ms',
+      );
+      await context.push<void>(
+        AppRoutes.newExpense,
+        extra: RepeatExpenseDraft.from(expense, userId: userId),
+      );
+      _repeatClosedAt = _sinceOpen.elapsed;
+    } finally {
+      if (mounted) setState(() => _repeating = false);
+    }
   }
 
   Future<void> _save(Expense expense) async {
@@ -388,6 +450,7 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         body = const SizedBox.shrink();
     }
     final current = loaded;
+    final edits = ref.watch(editExpenseControllerProvider(_id));
     return PopScope<Object?>(
       onPopInvokedWithResult: _handlePop,
       child: Scaffold(
@@ -399,6 +462,13 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
               bottom: false,
               child: _TopBar(
                 onBack: () => _leave('back button'),
+                onRepeat:
+                    current == null ||
+                        _repeating ||
+                        edits.saving ||
+                        edits.changedFields(current).isNotEmpty
+                    ? null
+                    : _repeat,
                 onDelete: current == null
                     ? null
                     : () => _delete(current, 'top bar'),
@@ -509,11 +579,11 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
           if (recurringId != null)
             Text(
               _recurringCaption(l10n, recurringId),
-              style: AppText.caption.copyWith(color: colors.textTertiary),
+              style: AppText.caption.copyWith(color: colors.textSecondary),
             ),
           Text(
             l10n.expenseEditSyncHint,
-            style: AppText.caption.copyWith(color: colors.textTertiary),
+            style: AppText.caption.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 16),
           AppButton(
@@ -538,9 +608,14 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.onBack, required this.onDelete});
+  const _TopBar({
+    required this.onBack,
+    required this.onRepeat,
+    required this.onDelete,
+  });
 
   final VoidCallback onBack;
+  final VoidCallback? onRepeat;
   final VoidCallback? onDelete;
 
   @override
@@ -571,7 +646,22 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-            if (delete != null)
+            if (delete != null) ...[
+              Flexible(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: AppButton(
+                    label: l10n.expenseRepeat,
+                    type: AppButtonType.soft,
+                    size: AppButtonSize.m,
+                    icon: AppIcons.copy,
+                    horizontalPadding: 8,
+                    onPressed: onRepeat,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               _IconButton(
                 icon: AppIcons.trash,
                 size: 22,
@@ -579,6 +669,7 @@ class _TopBar extends StatelessWidget {
                 label: l10n.expenseEditDelete,
                 onTap: delete,
               ),
+            ],
           ],
         ),
       ),
@@ -649,7 +740,7 @@ class _AmountBlock extends StatelessWidget {
             children: [
               Text(
                 l10n.expenseEditAmount,
-                style: AppText.labelS.copyWith(color: colors.textTertiary),
+                style: AppText.labelS.copyWith(color: colors.textSecondary),
               ),
               const SizedBox(height: 2),
               FittedBox(
@@ -678,7 +769,7 @@ class _AmountBlock extends StatelessWidget {
               FittingText(
                 l10n.expenseEditAmountHint,
                 textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(color: colors.textTertiary),
+                style: AppText.caption.copyWith(color: colors.textSecondary),
               ),
             ],
           ),

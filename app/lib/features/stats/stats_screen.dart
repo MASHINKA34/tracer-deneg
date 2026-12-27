@@ -991,7 +991,7 @@ class _MonthStats extends StatelessWidget {
               ),
               FittingText(
                 l10n.statsBySum,
-                style: AppText.labelS.copyWith(color: colors.textTertiary),
+                style: AppText.labelS.copyWith(color: colors.textSecondary),
               ),
             ],
           ),
@@ -1092,7 +1092,7 @@ class _DonutCard extends StatelessWidget {
             ),
             Text(
               l10n.statsCategoriesCount(count),
-              style: AppText.caption.copyWith(color: colors.textTertiary),
+              style: AppText.caption.copyWith(color: colors.textSecondary),
             ),
           ],
         ),
@@ -1154,7 +1154,7 @@ class _Summary extends StatelessWidget {
       children: [
         FittingText(
           l10n.statsTotal(monthName(stats.month)),
-          style: AppText.caption.copyWith(color: colors.textTertiary),
+          style: AppText.caption.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: 6),
         FittingText(
@@ -1400,7 +1400,7 @@ class _YearCard extends StatelessWidget {
               const SizedBox(height: 12),
               FittingText(
                 caption,
-                style: AppText.caption.copyWith(color: colors.textTertiary),
+                style: AppText.caption.copyWith(color: colors.textSecondary),
               ),
             ],
           ],
@@ -1440,7 +1440,7 @@ class _YearTotals extends StatelessWidget {
     final total = stats.total.formatTotal();
     final averageLabel = l10n.statsYearAverageLabel;
     final average = l10n.statsYearAverage(stats.average?.formatTotal() ?? '—');
-    final labelStyle = AppText.caption.copyWith(color: colors.textTertiary);
+    final labelStyle = AppText.caption.copyWith(color: colors.textSecondary);
     final totalStyle = AppText.displayM.copyWith(color: colors.textPrimary);
     final averageStyle = AppText.labelM.copyWith(color: colors.textSecondary);
     return LayoutBuilder(

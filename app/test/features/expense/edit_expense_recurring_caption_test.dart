@@ -112,7 +112,7 @@ void main() {
     final hintStyle = tester.widget<Text>(hint).style!;
     expect(captionStyle, hintStyle);
     expect(captionStyle.fontSize, 12);
-    expect(captionStyle.color, neutralLight.textTertiary);
+    expect(captionStyle.color, neutralLight.textSecondary);
 
     final fieldsBottom = tester.getRect(h.row('Бюджет')).bottom + 4;
     expect(tester.getRect(caption).top, fieldsBottom + 16);

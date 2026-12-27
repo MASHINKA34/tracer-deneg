@@ -191,7 +191,7 @@ void main() {
           'INFO  \\[budgets\\] budget leave ok result=deleted '
           'budgetId=${family.id} userId=${olga.id} no members left, budget '
           'deleted erased=categories:11,expenses:2,recurring:1 '
-          'invitesRevoked=1 in \\d+ms rid=',
+          'invitesRevoked=1 paydayPlansErased=0 in \\d+ms rid=',
         ),
       ),
     );

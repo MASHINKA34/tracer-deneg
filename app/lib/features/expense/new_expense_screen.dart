@@ -75,9 +75,10 @@ String expenseDateLabel(
 }
 
 class NewExpenseScreen extends ConsumerStatefulWidget {
-  const NewExpenseScreen({super.key, this.date});
+  const NewExpenseScreen({super.key, this.date, this.repeat});
 
   final String? date;
+  final RepeatExpenseDraft? repeat;
 
   @override
   ConsumerState<NewExpenseScreen> createState() => _NewExpenseScreenState();
@@ -110,9 +111,15 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   final GlobalKey _saveButton = GlobalKey();
   bool _keypadPinned = false;
   bool? _wantPinned;
+  final _sinceOpen = Stopwatch()..start();
 
-  NewExpenseController get _controller =>
-      ref.read(newExpenseControllerProvider(widget.date).notifier);
+  NotifierProvider<NewExpenseController, NewExpenseState> get _provider =>
+      switch (widget.repeat) {
+        final draft? => repeatExpenseControllerProvider(draft),
+        null => newExpenseControllerProvider(widget.date),
+      };
+
+  NewExpenseController get _controller => ref.read(_provider.notifier);
 
   @override
   void didChangeDependencies() {
@@ -272,7 +279,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     HapticFeedback.lightImpact();
     _revealAmount();
     if (key(_controller)) {
-      final input = ref.read(newExpenseControllerProvider(widget.date)).input;
+      final input = ref.read(_provider).input;
       if (_needAmount && input.canSave) setState(() => _needAmount = false);
       _restartCaret();
     } else if (shake) {
@@ -285,7 +292,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   Future<void> _save(Category category) async {
-    final input = ref.read(newExpenseControllerProvider(widget.date)).input;
+    final input = ref.read(_provider).input;
     _log.fine(
       'save requested category=${category.id} amount>0=${input.canSave}',
     );
@@ -294,16 +301,31 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     switch (result) {
       case NewExpenseSave.saved:
         HapticFeedback.lightImpact();
+        if (widget.repeat != null) {
+          showAppSnackbar(
+            context,
+            text: AppLocalizations.of(context).expenseRepeatSaved,
+            duration: const Duration(seconds: 3),
+          );
+        }
         _leave('save');
       case NewExpenseSave.zeroAmount:
         _log.info('save rejected: no amount');
         setState(() => _needAmount = true);
         _shakeAmount();
         _revealSaveRow();
-      case NewExpenseSave.failed || NewExpenseSave.noBudget:
+      case NewExpenseSave.failed ||
+          NewExpenseSave.noBudget ||
+          NewExpenseSave.noCategory:
+        final l10n = AppLocalizations.of(context);
         showAppSnackbar(
           context,
-          text: AppLocalizations.of(context).newExpenseSaveFailed,
+          text: switch (result) {
+            NewExpenseSave.noBudget when widget.repeat != null =>
+              l10n.expenseRepeatBudgetMissing,
+            NewExpenseSave.noCategory => l10n.expenseRepeatCategoryMissing,
+            _ => l10n.newExpenseSaveFailed,
+          },
         );
       case NewExpenseSave.busy:
         break;
@@ -321,9 +343,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     if (!mounted) return;
     switch (choice) {
       case PickedCategory(:final category):
-        final picked = ref
-            .read(newExpenseControllerProvider(widget.date))
-            .categoryId;
+        final picked = ref.read(_provider).categoryId;
         final onTile = offGridCategory(categories, picked) != null;
         _pick(category, from: onTile ? 'all tile' : 'all sheet');
       case SetupCategories():
@@ -334,7 +354,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   Future<void> _pickDate() async {
-    final current = ref.read(newExpenseControllerProvider(widget.date)).date;
+    final current = ref.read(_provider).date;
     _log.fine('date chip tap date=$current → date sheet');
     final chosen = await showExpenseDateSheet(context, initial: current);
     if (!mounted || chosen == null) return;
@@ -342,7 +362,12 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   Future<void> _pickBudget() async {
-    final chosen = ref.read(newExpenseControllerProvider(widget.date)).budgetId;
+    // При двойном нажатии на «Повторить» второе попадает в выбор бюджета.
+    if (widget.repeat != null && _sinceOpen.elapsed < newExpenseTransition) {
+      _log.fine('budget tap ignored while repeat is opening');
+      return;
+    }
+    final chosen = ref.read(_provider).budgetId;
     final selected = ref.read(selectedBudgetIdProvider).value;
     final current = chosen ?? selected;
     _log.fine('budget chip tap budgetId=${current ?? '-'} → budget sheet');
@@ -360,7 +385,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   Future<void> _editComment() async {
-    final state = ref.read(newExpenseControllerProvider(widget.date));
+    final state = ref.read(_provider);
     final current = state.comment;
     final budgetId = state.budgetId ?? ref.read(selectedBudgetIdProvider).value;
     _log.fine('comment chip tap length=${textLength(current)} → comment sheet');
@@ -374,7 +399,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   void _openSetup({required String from}) {
-    final chosen = ref.read(newExpenseControllerProvider(widget.date)).budgetId;
+    final chosen = ref.read(_provider).budgetId;
     _log.fine(
       'categories setup from=$from → ${AppRoutes.categories}'
       '${chosen == null ? '' : ' budgetId=$chosen of the budget chip'}',
@@ -424,7 +449,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   }
 
   void _close() {
-    final input = ref.read(newExpenseControllerProvider(widget.date)).input;
+    final input = ref.read(_provider).input;
     if (input.isEmpty) {
       _leave('close button');
       return;
@@ -495,11 +520,13 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
-    final state = ref.watch(newExpenseControllerProvider(widget.date));
+    final state = ref.watch(_provider);
     final today = ref.watch(clockProvider).today();
     final chosen = state.budgetId;
     final budgetId = chosen ?? ref.watch(selectedBudgetIdProvider).value;
     Budget? budget;
+    final repeating = widget.repeat != null;
+    var loadingBudget = false;
     if (budgetId != null) {
       ref.listen(budgetProvider(budgetId), (previous, next) {
         _logBudget(budgetId, next);
@@ -509,7 +536,11 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
           _controller.budgetGone(chosen);
         }
       });
-      budget = ref.watch(budgetProvider(budgetId)).value;
+      final value = ref.watch(budgetProvider(budgetId));
+      loadingBudget = value.isLoading;
+      budget = repeating
+          ? ref.watch(repeatBudgetProvider(budgetId))
+          : value.value;
       ref.listen(
         categoriesProvider(budgetId),
         (previous, next) => _logCategories(budgetId, next),
@@ -524,9 +555,41 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     final selected = categories
         .where((c) => c.id == state.categoryId)
         .firstOrNull;
+    final blocked = repeating && budget == null;
+    final categoryGone =
+        repeating &&
+        state.categoryId != null &&
+        categoriesValue is AsyncData<List<Category>> &&
+        selected == null;
+    final warning = blocked
+        ? (loadingBudget ? null : l10n.expenseRepeatBudgetMissing)
+        : categoryGone
+        ? l10n.expenseRepeatCategoryMissing
+        : null;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final keypadMin = ExpenseKeypad.minHeightFor(context, bottomInset: bottom);
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    // У повтора уже выбрана категория. Кнопка нужна сразу, в том числе
+    // после изменения суммы, когда поле снова прокручено к началу.
+    final pinSave =
+        repeating &&
+        _keypadPinned &&
+        MediaQuery.sizeOf(context).height - keypadMin > 260;
+    final save = _SaveRow(
+      key: _saveRow,
+      buttonKey: _saveButton,
+      hint: blocked || categoryGone
+          ? ''
+          : selected == null
+          ? l10n.newExpenseHint
+          : _needAmount
+          ? l10n.newExpenseNeedAmount
+          : '',
+      warn: selected != null && _needAmount,
+      onSave: selected == null || blocked || state.saving
+          ? null
+          : () => _save(selected),
+    );
     Widget keypad(double keyHeight) => ExpenseKeypad(
       keyHeight: keyHeight,
       bottomInset: bottom,
@@ -593,26 +656,33 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                             ],
                           ),
                         ),
-                        _Categories(
-                          categories: categories,
-                          selectedId: state.categoryId,
-                          onPick: (c) => _pick(c, from: 'grid'),
-                          onAll: () => _openAll(categories),
-                          onSetup: () => _openSetup(from: 'grid'),
-                        ),
-                        _SaveRow(
-                          key: _saveRow,
-                          buttonKey: _saveButton,
-                          hint: selected == null
-                              ? l10n.newExpenseHint
-                              : _needAmount
-                              ? l10n.newExpenseNeedAmount
-                              : '',
-                          warn: selected != null && _needAmount,
-                          onSave: selected == null
-                              ? null
-                              : () => _save(selected),
-                        ),
+                        if (warning != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                warning,
+                                textAlign: TextAlign.center,
+                                style: AppText.bodyM.copyWith(
+                                  color: colors.statusDanger,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!blocked)
+                          _Categories(
+                            categories: categories,
+                            selectedId: state.categoryId,
+                            compact: repeating && selected != null,
+                            onPick: (c) => _pick(c, from: 'grid'),
+                            onAll: () => _openAll(categories),
+                            onSetup: () => _openSetup(from: 'grid'),
+                          ),
+                        if (!pinSave) save,
                       ],
                     ),
                   ),
@@ -646,6 +716,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                 ],
               ),
             ),
+            if (pinSave) save,
             if (_keypadPinned) keypad(ExpenseKeypad.shortestKeyFor(context)),
           ],
         ),
@@ -748,6 +819,7 @@ class _Categories extends StatelessWidget {
   const _Categories({
     required this.categories,
     required this.selectedId,
+    required this.compact,
     required this.onPick,
     required this.onAll,
     required this.onSetup,
@@ -755,6 +827,7 @@ class _Categories extends StatelessWidget {
 
   final List<Category> categories;
   final String? selectedId;
+  final bool compact;
   final ValueChanged<Category> onPick;
   final VoidCallback onAll;
   final VoidCallback onSetup;
@@ -773,8 +846,14 @@ class _Categories extends StatelessWidget {
         _tileBox +
         MediaQuery.textScalerOf(context).scale(selectedName.fontSize!) *
             selectedName.height!;
-    final offGrid = offGridCategory(categories, selectedId);
-    final shown = categories.take(newExpenseGridCategories).toList();
+    // У повтора одна строка, включая исходную категорию и кнопку «Все».
+    final offGrid = compact ? null : offGridCategory(categories, selectedId);
+    final shown = categories
+        .take(compact ? categoryGridColumns - 1 : newExpenseGridCategories)
+        .toList();
+    if (compact && shown.isNotEmpty && !shown.any((c) => c.id == selectedId)) {
+      shown.last = categories.firstWhere((c) => c.id == selectedId);
+    }
     final labelScale = categoryLabelScale(context, [
       for (final category in shown) category.name,
       offGrid?.name ?? l10n.newExpenseAll,
@@ -891,7 +970,7 @@ class _SaveRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final style = AppText.caption.copyWith(
-      color: warn ? colors.statusDanger : colors.textTertiary,
+      color: warn ? colors.statusDanger : colors.textSecondary,
     );
     final line =
         MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
@@ -958,7 +1037,7 @@ class ExpenseAmountView extends StatelessWidget {
             children: [
               Text(
                 l10n.newExpenseAmount,
-                style: AppText.labelS.copyWith(color: colors.textTertiary),
+                style: AppText.labelS.copyWith(color: colors.textSecondary),
               ),
               const SizedBox(height: 4),
               AnimatedBuilder(

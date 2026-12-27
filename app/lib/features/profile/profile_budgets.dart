@@ -89,7 +89,7 @@ class ProfileSectionHead extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               '$count',
-              style: AppText.labelS.copyWith(color: colors.textTertiary),
+              style: AppText.labelS.copyWith(color: colors.textSecondary),
             ),
           ],
         ],
@@ -178,7 +178,7 @@ class ProfileBudgetRow extends StatelessWidget {
                       FittingText(
                         subtitle,
                         style: AppText.caption.copyWith(
-                          color: colors.textTertiary,
+                          color: colors.textSecondary,
                         ),
                       ),
                     ],

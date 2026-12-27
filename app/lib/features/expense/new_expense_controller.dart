@@ -6,6 +6,7 @@ import 'package:shared/shared.dart';
 import '../../core/clock.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
+import '../../data/session/session_providers.dart';
 
 final _log = Logger('expense');
 
@@ -40,6 +41,30 @@ ResolvedExpenseDate resolveExpenseDate(String? requested, LocalDate today) {
   }
   return (date: parsed, source: NewExpenseDateSource.route, rejected: null);
 }
+
+/// Отдельный экземпляр на каждое открытие формы. Идентификаторы исходной
+/// траты и регулярного правила не участвуют в создании новой записи.
+final class RepeatExpenseDraft {
+  RepeatExpenseDraft.from(Expense expense, {required String? userId})
+    : amount = expense.amount,
+      budgetId = expense.budgetId,
+      categoryId = expense.categoryId,
+      comment = expense.authorId == userId ? expense.comment : '';
+
+  final Money amount;
+  final String budgetId;
+  final String categoryId;
+  final String comment;
+}
+
+final repeatBudgetProvider = Provider.autoDispose.family<Budget?, String>((
+  ref,
+  id,
+) {
+  final budget = ref.watch(budgetProvider(id)).asData?.value;
+  final ownerId = ref.watch(sessionProvider.select((s) => s.userId));
+  return budget != null && isBudgetVisibleTo(budget, ownerId) ? budget : null;
+}, name: 'repeatBudget');
 
 final class NewExpenseState {
   const NewExpenseState({
@@ -82,16 +107,31 @@ final class NewExpenseState {
   );
 }
 
-enum NewExpenseSave { saved, zeroAmount, busy, noBudget, failed }
+enum NewExpenseSave { saved, zeroAmount, busy, noBudget, noCategory, failed }
 
 final class NewExpenseController extends Notifier<NewExpenseState> {
-  NewExpenseController(this.requestedDate);
+  NewExpenseController(this.requestedDate, {this.repeat});
 
   final String? requestedDate;
+  final RepeatExpenseDraft? repeat;
 
   @override
   NewExpenseState build() {
     final today = ref.read(clockProvider).today();
+    final draft = repeat;
+    if (draft != null) {
+      _log.fine(
+        'new expense opened date=$today from=repeat budgetId=${draft.budgetId} '
+        'category=${draft.categoryId} hasComment=${draft.comment.isNotEmpty}',
+      );
+      return NewExpenseState(
+        input: KeypadInput.fromMoney(draft.amount),
+        date: today,
+        budgetId: draft.budgetId,
+        categoryId: draft.categoryId,
+        comment: draft.comment,
+      );
+    }
     final resolved = resolveExpenseDate(requestedDate, today);
     final rejected = resolved.rejected;
     if (rejected != null) {
@@ -158,7 +198,9 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
       return false;
     }
     final dropped = state.categoryId;
-    state = state.withBudget(budgetId == selected ? null : budgetId);
+    state = state.withBudget(
+      repeat == null && budgetId == selected ? null : budgetId,
+    );
     _log.fine(
       'new expense budget ${from ?? '-'} → $budgetId by=budget sheet '
       '(selected budget stays ${selected ?? '-'})',
@@ -169,6 +211,12 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
 
   void budgetGone(String budgetId) {
     if (state.budgetId != budgetId) return;
+    if (repeat != null) {
+      _log.warning(
+        'expense repeat budgetId=$budgetId unavailable, save blocked',
+      );
+      return;
+    }
     final dropped = state.categoryId;
     state = state.withBudget(null);
     _log.warning(
@@ -265,15 +313,35 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
     final sw = Stopwatch()..start();
     String? budgetId;
     try {
-      budgetId =
-          current.budgetId ?? await ref.read(selectedBudgetIdProvider.future);
-      if (budgetId == null) {
+      budgetId = current.budgetId;
+      if (repeat == null) {
+        budgetId ??= await ref.read(selectedBudgetIdProvider.future);
+      }
+      if (budgetId == null ||
+          (repeat != null &&
+              ref.read(repeatBudgetProvider(budgetId)) == null)) {
         _log.warning(
           'expense save category=${category.id} date=${current.date} '
-          'failed: no budget selected',
+          'failed: no available budget in ${sw.elapsedMilliseconds}ms',
         );
         if (ref.mounted) state = state.copyWith(saving: false);
         return NewExpenseSave.noBudget;
+      }
+      if (repeat != null &&
+          (category.budgetId != budgetId ||
+              category.id != current.categoryId ||
+              ref
+                      .read(categoriesProvider(budgetId))
+                      .asData
+                      ?.value
+                      .any((c) => c.id == category.id) !=
+                  true)) {
+        _log.warning(
+          'expense repeat category=${category.id} budgetId=$budgetId '
+          'unavailable, save blocked in ${sw.elapsedMilliseconds}ms',
+        );
+        state = current;
+        return NewExpenseSave.noCategory;
       }
       final expense = await ref
           .read(expensesRepositoryProvider)
@@ -317,4 +385,10 @@ final newExpenseControllerProvider = NotifierProvider.autoDispose
     .family<NewExpenseController, NewExpenseState, String?>(
       NewExpenseController.new,
       name: 'newExpenseController',
+    );
+
+final repeatExpenseControllerProvider = NotifierProvider.autoDispose
+    .family<NewExpenseController, NewExpenseState, RepeatExpenseDraft>(
+      (draft) => NewExpenseController(null, repeat: draft),
+      name: 'repeatExpenseController',
     );

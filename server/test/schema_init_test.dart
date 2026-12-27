@@ -18,6 +18,7 @@ const _tables = {
   'categories',
   'expenses',
   'recurring_rules',
+  'payday_plans',
   'push_batches',
   'client_errors',
   'feedback',
@@ -36,6 +37,7 @@ const _syncTables = {
   'categories',
   'expenses',
   'recurring_rules',
+  'payday_plans',
 };
 
 Future<Database> _migrated() async {
@@ -112,6 +114,13 @@ class _Fixture {
     );
     return id;
   }
+
+  Future<void> paydayPlan(String budgetId, String userId) => db.execute(
+    'INSERT INTO payday_plans (budget_id, amount_kopecks, start_on, payday, '
+    'updated_at, updated_by) '
+    r"VALUES ($1::uuid, 1000000, '2028-02-29', '2028-03-10', now(), $2::uuid)",
+    parameters: [budgetId, userId],
+  );
 
   Future<String> expense(
     String budgetId,
@@ -239,6 +248,9 @@ void main() {
 
       expect(columns['expenses.amount_kopecks']?.type, 'bigint');
       expect(columns['recurring_rules.amount_kopecks']?.type, 'bigint');
+      expect(columns['payday_plans.amount_kopecks']?.type, 'bigint');
+      expect(columns['payday_plans.start_on']?.type, 'date');
+      expect(columns['payday_plans.payday']?.type, 'date');
       expect(columns['expenses.spent_on']?.type, 'date');
       final moments = columns.entries.where((c) => c.key.endsWith('_at'));
       expect(moments, hasLength(greaterThan(20)));
@@ -269,6 +281,7 @@ void main() {
         final category = await f.category(budget, owner);
         final rule = await f.rule(budget, category, owner);
         final expense = await f.expense(budget, category, owner);
+        await f.paydayPlan(budget, owner);
 
         final inserted = [
           await f.seqOf('users', r'id = $1::uuid', [owner]),
@@ -277,6 +290,7 @@ void main() {
           await f.seqOf('categories', r'id = $1::uuid', [category]),
           await f.seqOf('recurring_rules', r'id = $1::uuid', [rule]),
           await f.seqOf('expenses', r'id = $1::uuid', [expense]),
+          await f.seqOf('payday_plans', r'budget_id = $1::uuid', [budget]),
         ];
         expect(inserted, orderedEquals([...inserted]..sort()));
         expect(inserted.toSet(), hasLength(inserted.length));
@@ -292,9 +306,16 @@ void main() {
           ('categories', r"name = 'Еда' WHERE id = $1::uuid", category),
           ('recurring_rules', r"title = 'Квартира' WHERE id = $1::uuid", rule),
           ('expenses', r'deleted_at = now() WHERE id = $1::uuid', expense),
+          (
+            'payday_plans',
+            r'amount_kopecks = 1 WHERE budget_id = $1::uuid',
+            budget,
+          ),
         ]) {
           await db.execute('UPDATE $table SET $where', parameters: [id]);
-          final key = table == 'budget_members' ? 'budget_id' : 'id';
+          final key = table == 'budget_members' || table == 'payday_plans'
+              ? 'budget_id'
+              : 'id';
           final seq = await f.seqOf(table, '$key = \$1::uuid', [id]);
           expect(seq, greaterThan(last), reason: table);
           last = seq;
@@ -447,6 +468,7 @@ void main() {
           final category = await f.category(budget, user);
           await f.rule(budget, category, user);
           await f.expense(budget, category, user);
+          await f.paydayPlan(budget, user);
         }
 
         await db.execute(
@@ -459,6 +481,7 @@ void main() {
           'categories',
           'recurring_rules',
           'expenses',
+          'payday_plans',
         ]) {
           expect(
             await f.count(table, r'budget_id = $1::uuid', [personal]),

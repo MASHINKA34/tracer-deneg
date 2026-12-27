@@ -100,6 +100,18 @@ class RecurringRules extends Table with SyncColumns {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Один план на бюджет. Пустые сумма и даты синхронизируют отключение.
+@DataClassName('PaydayPlanEntry')
+class PaydayPlans extends Table with SyncColumns {
+  TextColumn get id => text()();
+  IntColumn get amountKopecks => integer().nullable()();
+  TextColumn get startOn => text().map(const LocalDateConverter()).nullable()();
+  TextColumn get payday => text().map(const LocalDateConverter()).nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DataClassName('MemberProfileEntry')
 class MemberProfiles extends Table {
   TextColumn get userId => text()();

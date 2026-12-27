@@ -16,6 +16,7 @@ final class AccountDataRemoval {
     required this.categories,
     required this.expenses,
     required this.recurring,
+    this.paydayPlans = 0,
     required this.outbox,
     required this.prefs,
     required this.keptPrefs,
@@ -27,6 +28,7 @@ final class AccountDataRemoval {
   final int categories;
   final int expenses;
   final int recurring;
+  final int paydayPlans;
   final int outbox;
   final List<String> prefs;
   final List<String> keptPrefs;
@@ -38,6 +40,7 @@ final class AccountDataRemoval {
       categories +
       expenses +
       recurring +
+      paydayPlans +
       outbox +
       prefs.length;
 
@@ -45,7 +48,7 @@ final class AccountDataRemoval {
   String toString() =>
       'budgets=$budgets members=$members profiles=$profiles '
       'categories=$categories expenses=$expenses recurring=$recurring '
-      'outbox=$outbox syncState=reset '
+      'paydayPlans=$paydayPlans outbox=$outbox syncState=reset '
       'prefs=[${prefs.join(',')}] keptPrefs=[${keptPrefs.join(',')}]';
 }
 
@@ -72,6 +75,7 @@ final class DriftAccountDataCleaner implements AccountDataCleaner {
         final outbox = await _db.delete(_db.outbox).go();
         final expenses = await _db.delete(_db.expenses).go();
         final recurring = await _db.delete(_db.recurringRules).go();
+        final plans = await _db.delete(_db.paydayPlans).go();
         final categories = await _db.delete(_db.categories).go();
         final members = await _db.delete(_db.budgetMembers).go();
         final profiles = await _db.delete(_db.memberProfiles).go();
@@ -102,6 +106,7 @@ final class DriftAccountDataCleaner implements AccountDataCleaner {
           categories: categories,
           expenses: expenses,
           recurring: recurring,
+          paydayPlans: plans,
           outbox: outbox,
           prefs: dropped,
           keptPrefs: kept,

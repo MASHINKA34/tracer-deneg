@@ -24,6 +24,7 @@ import 'repositories/categories_repository.dart';
 import 'repositories/expenses_repository.dart';
 import 'repositories/members_repository.dart';
 import 'repositories/outbox_queue.dart';
+import 'repositories/payday_plans_repository.dart';
 import 'repositories/prefs_repository.dart';
 import 'repositories/recurring_repository.dart';
 import 'session/session_providers.dart';
@@ -106,6 +107,24 @@ final categoriesRepositoryProvider = Provider<CategoriesRepository>(
   ),
   name: 'categoriesRepository',
 );
+
+final paydayPlansRepositoryProvider = Provider<PaydayPlansRepository>(
+  (ref) => DriftPaydayPlansRepository(
+    ref.watch(appDatabaseProvider),
+    currentUser: ref.watch(currentUserProvider),
+    outbox: ref.watch(outboxQueueProvider),
+    now: ref.watch(clockProvider).now,
+  ),
+  name: 'paydayPlansRepository',
+);
+
+final paydayPlanProvider = StreamProvider.autoDispose
+    .family<PaydayPlan?, String>(
+      (ref, budgetId) =>
+          ref.watch(paydayPlansRepositoryProvider).watchByBudget(budgetId),
+      name: 'paydayPlan',
+      retry: _noRetry,
+    );
 
 final recurringRepositoryProvider = Provider<RecurringRepository>(
   (ref) => DriftRecurringRepository(

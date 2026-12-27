@@ -172,7 +172,7 @@ void main() {
           matches(
             RegExp(
               r'^budget data removed ids=b-shared budgets=1 members=2 '
-              r'categories=12 expenses=1 recurring=1 outbox=4 in \d+ms$',
+              r'categories=12 expenses=1 recurring=1 paydayPlans=0 outbox=4 in \d+ms$',
             ),
           ),
         ),

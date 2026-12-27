@@ -36,7 +36,12 @@ PushBatch pushBatchOf(
     SyncPushRequest(batchId: batchId, changes: const []).toJson(),
   );
   final taken = <PendingChange>[];
+  // Ответ сервера содержит только id. План и бюджет делят один id,
+  // поэтому их подтверждения должны приходить в разных пачках.
+  final entities = <String, SyncEntity>{};
   for (final p in due) {
+    final entity = entities.putIfAbsent(p.change.id, () => p.change.entity);
+    if (entity != p.change.entity) break;
     final size = _jsonBytes(p.change.toJson()) + (taken.isEmpty ? 0 : 1);
     if (taken.isNotEmpty && bytes + size > maxBytes) break;
     taken.add(p);
@@ -286,7 +291,7 @@ class PushService {
       _log.fine(
         'push batch=$batch trigger=$trigger batchId=$batchId '
         'changes=${cut.pending.length} of ${due.length} due '
-        'bytes=${cut.bytes} cut by size limit=$maxPushBatchBytes → the rest '
+        'bytes=${cut.bytes} cut by size limit=$maxPushBatchBytes or shared id, the rest '
         'goes in the next batch',
       );
     }
