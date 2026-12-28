@@ -187,15 +187,23 @@ Future<void> _detachAccount(
   // Отметка для прежнего бюджета нужна и после назначения нового счёта,
   // если участник синхронизируется уже после обеих операций.
   await tx.execute(
-    'WITH cleared AS (UPDATE finance_entries SET detached = true, '
-    r'account_id = NULL, updated_by = $3::uuid, '
-    r'updated_at = greatest(updated_at, $4::timestamptz) '
+    // Старая категория нужна для отметки удаления даже у покупки без счёта.
+    // Данные нового бюджета в этой строке не сохраняются.
+    'WITH cleared AS (INSERT INTO finance_entries (id, budget_id, kind, '
+    'amount_kopecks, expense_id, category_id, updated_by, updated_at, detached) '
+    "SELECT id, budget_id, 'assignment', 0, id, category_id, "
+    r'$3::uuid, $4::timestamptz, true FROM expenses '
     r'WHERE id = $1::uuid AND budget_id = $2::uuid '
-    "AND kind = 'assignment' AND deleted_at IS NULL AND NOT detached RETURNING id) "
+    'ON CONFLICT (id, budget_id) DO UPDATE SET detached = true, '
+    'account_id = NULL, category_id = excluded.category_id, '
+    'updated_by = excluded.updated_by, '
+    'updated_at = greatest(finance_entries.updated_at, excluded.updated_at) '
+    "WHERE finance_entries.kind = 'assignment' AND finance_entries.deleted_at IS NULL "
+    'RETURNING id) '
     'INSERT INTO finance_entries (id, budget_id, kind, amount_kopecks, '
     'expense_id, updated_by, updated_at) '
     r"SELECT id, $5::uuid, 'assignment', 0, id, $3::uuid, $4::timestamptz FROM cleared "
-    'ON CONFLICT (id, budget_id) DO UPDATE SET detached = false, '
+    'ON CONFLICT (id, budget_id) DO UPDATE SET detached = false, category_id = NULL, '
     'updated_at = excluded.updated_at, updated_by = excluded.updated_by '
     'WHERE finance_entries.detached',
     parameters: [

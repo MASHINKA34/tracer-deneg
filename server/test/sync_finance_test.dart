@@ -460,6 +460,48 @@ void main() {
     );
   });
 
+  test(
+    'перенос без счёта в личный бюджет убирает покупку у прежнего участника',
+    () async {
+      final source = (await createSharedBudget(api, anna)).id;
+      final boris = await registerTestUser(api, 'boris');
+      await joinBudget(api, boris, await inviteCodeFor(api, anna, source));
+      final initial = purchase.copyWith(
+        budgetId: source,
+        categoryId: await firstCategoryOf(api, source),
+      );
+      expect((await save(initial)).applied, [initial.id]);
+      final before = await pullAs(api, boris);
+      expect(before.expenses.single.isDeleted, isFalse);
+      final moved = purchase.copyWith(
+        updatedAt: minutesAgo(5),
+        comment: 'private-test',
+      );
+      expect((await save(moved)).applied, [moved.id]);
+      final after = await pullUntilDone(
+        api,
+        boris,
+        cursor: before.cursor,
+        limit: 1,
+      );
+      final old = after.all((p) => p.expenses).single;
+      expect(old.id, purchase.id);
+      expect(old.isDeleted, isTrue);
+      expect(old.budgetId, source);
+      expect(old.amount, Money.zero);
+      expect(old.comment, isEmpty);
+      expect(old.categoryId, isNot(category));
+      expect(
+        (await pullAs(api, boris, cursor: after.cursor)).expenses,
+        isEmpty,
+      );
+      final mine = (await pullAs(api, anna)).expenses.single;
+      expect(mine.budgetId, personal);
+      expect(mine.comment, 'private-test');
+      expect(mine.isDeleted, isFalse);
+    },
+  );
+
   test('при переносе участники видят только счета своего бюджета', () async {
     final source = (await createSharedBudget(api, anna)).id;
     final target = (await createSharedBudget(api, anna)).id;
@@ -497,6 +539,16 @@ void main() {
     expect(cleared.id, first.id);
     expect(cleared.accountId, isNull);
     expect(cleared.budgetId, source);
+    final removedExpense = (await pullAs(
+      api,
+      boris,
+      cursor: before.cursor,
+    )).expenses.single;
+    expect(removedExpense.id, expense.id);
+    expect(removedExpense.budgetId, source);
+    expect(removedExpense.isDeleted, isTrue);
+    expect(removedExpense.comment, isEmpty);
+    expect((await pullAs(api, anna)).expenses.single.budgetId, target);
     expect((await save(first, user: boris)).rejected, isNotEmpty);
     expect(
       (await save(next.copyWith(accountId: cash.id), user: dina)).rejected,

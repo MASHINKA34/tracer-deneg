@@ -54,11 +54,27 @@ const String _categoriesSql =
     'color_hex, icon, author_id FROM categories '
     'WHERE budget_id IN (SELECT id FROM active) AND $_range';
 
+// Участнику обоих бюджетов нужна действующая запись. Остальным доступна
+// только последняя из отметок снятия в их собственных бюджетах.
+const _lastVisibleMove =
+    'NOT EXISTS (SELECT 1 FROM finance_entries other '
+    'WHERE other.id = f.id AND other.budget_id IN (SELECT id FROM active) '
+    'AND (NOT other.detached OR other.seq > f.seq))';
+
 const String _expensesSql =
-    '${_activeBudgets}SELECT id, budget_id, category_id, amount_kopecks, '
+    '${_activeBudgets}SELECT * FROM ('
+    'SELECT id, budget_id, category_id, amount_kopecks, '
     'spent_on::text, comment, author_id, recurring_id, recurring_month, '
     'created_at, updated_at, updated_by, deleted_at, seq FROM expenses '
-    'WHERE budget_id IN (SELECT id FROM active) AND $_range';
+    'WHERE budget_id IN (SELECT id FROM active) '
+    // Прежний участник получает обычное удаление с датой переноса.
+    // Совпадающий seq связывает его со снятием счёта на одной странице.
+    'UNION ALL SELECT f.id, f.budget_id, f.category_id, 0::bigint, '
+    "(f.updated_at AT TIME ZONE 'UTC')::date::text, '', f.updated_by, NULL, NULL, "
+    'f.updated_at, f.updated_at, f.updated_by, f.updated_at, f.seq '
+    'FROM finance_entries f WHERE f.detached AND f.category_id IS NOT NULL '
+    'AND f.budget_id IN (SELECT id FROM active) AND $_lastVisibleMove'
+    ') visible WHERE $_range';
 
 const String _recurringSql =
     '${_activeBudgets}SELECT id, budget_id, category_id, title, '
@@ -74,13 +90,10 @@ const String _paydayPlansSql =
 const String _financeSql =
     '${_activeBudgets}SELECT id, budget_id, kind, amount_kopecks, '
     'saved_kopecks, title, account_id, target_account_id, expense_id, '
-    'category_id, occurred_on::text, updated_at, updated_by, deleted_at, seq '
+    'CASE WHEN detached THEN NULL ELSE category_id END AS category_id, '
+    'occurred_on::text, updated_at, updated_by, deleted_at, seq '
     'FROM finance_entries f WHERE budget_id IN (SELECT id FROM active) '
-    // Участнику обоих бюджетов нужна только действующая версия привязки.
-    // Остальным видна последняя доступная им отметка снятия без новых данных.
-    'AND (NOT f.detached OR NOT EXISTS (SELECT 1 FROM finance_entries other '
-    'WHERE other.id = f.id AND other.budget_id IN (SELECT id FROM active) '
-    'AND (NOT other.detached OR other.seq > f.seq))) AND $_range';
+    'AND (NOT f.detached OR $_lastVisibleMove) AND $_range';
 
 const String _profilesSql =
     'WITH shared_budgets AS (SELECT m.budget_id AS id FROM budget_members m '
