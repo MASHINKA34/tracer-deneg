@@ -10,6 +10,7 @@ import '../../core/clock.dart';
 import '../../core/router.dart';
 import '../../data/db/redact_db_error.dart';
 import '../../data/providers.dart';
+import '../../data/queries/net_amount.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/expense_row.dart';
@@ -39,9 +40,13 @@ String? expenseTime(Expense expense) {
   return DateFormat.Hm('ru').format(created);
 }
 
-String? expenseSubtitle(Expense expense) {
+String? expenseSubtitle(Expense expense, {Money refund = Money.zero}) {
   final time = expenseTime(expense);
-  final parts = [if (expense.comment.isNotEmpty) expense.comment, ?time];
+  final parts = [
+    if (refund.isPositive) 'Возврат ${refund.format()}',
+    if (expense.comment.isNotEmpty) expense.comment,
+    ?time,
+  ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
 
@@ -56,12 +61,15 @@ String spokenAmount(AppLocalizations l10n, Money amount) {
 String expenseLabel(
   AppLocalizations l10n,
   Expense expense,
-  String categoryName,
-) => [
+  String categoryName, {
+  Money? net,
+}) => [
   categoryName,
   if (expense.comment.isNotEmpty) expense.comment,
   ?expenseTime(expense),
-  spokenAmount(l10n, expense.amount),
+  spokenAmount(l10n, net ?? expense.amount),
+  if (net != null && net < expense.amount)
+    'Возврат ${spokenAmount(l10n, expense.amount - net)}',
 ].join(', ');
 
 Category? expenseCategory(Expense expense, List<Category> categories) {
@@ -138,16 +146,41 @@ Future<void> showDaySheet(
   );
 }
 
+Widget swipeDayExpense({
+  required List<Expense> rows,
+  required Expense expense,
+  required String from,
+  required Category? category,
+  required ExpenseAuthorView? author,
+  required ValueChanged<Expense> onOpen,
+}) {
+  final purchase = rows is NetExpenseRows ? rows.originalOf(expense) : expense;
+  return ExpenseSwipeToDelete(
+    key: ValueKey<String>(expense.id),
+    expense: purchase,
+    from: from,
+    child: DayExpenseRow(
+      expense: purchase,
+      net: expense.amount,
+      category: category,
+      author: author,
+      onTap: () => onOpen(purchase),
+    ),
+  );
+}
+
 class DayExpenseRow extends StatelessWidget {
   const DayExpenseRow({
     super.key,
     required this.expense,
     required this.category,
+    this.net,
     this.onTap,
     this.author,
   });
 
   final Expense expense;
+  final Money? net;
   final Category? category;
   final VoidCallback? onTap;
   final ExpenseAuthorView? author;
@@ -159,7 +192,8 @@ class DayExpenseRow extends StatelessWidget {
     final category = this.category;
     final title = category?.name ?? other.name;
     final author = this.author;
-    final label = expenseLabel(l10n, expense, title);
+    final amount = net ?? expense.amount;
+    final label = expenseLabel(l10n, expense, title, net: amount);
     return expenseSyncRow(
       context,
       expense,
@@ -181,8 +215,8 @@ class DayExpenseRow extends StatelessWidget {
             categoryId: category?.id,
             syncBadge: badge,
             title: title,
-            subtitle: expenseSubtitle(expense),
-            amount: expense.amount.format(),
+            subtitle: expenseSubtitle(expense, refund: expense.amount - amount),
+            amount: amount.format(),
             author: author == null ? null : expenseRowAuthor(l10n, author),
             onTap: onTap,
           ),
@@ -428,16 +462,13 @@ class _DaySheetState extends ConsumerState<DaySheet> {
                 child: Column(
                   children: [
                     for (final expense in expenses)
-                      ExpenseSwipeToDelete(
-                        key: ValueKey<String>(expense.id),
+                      swipeDayExpense(
+                        rows: expenses,
                         expense: expense,
                         from: 'day sheet',
-                        child: DayExpenseRow(
-                          expense: expense,
-                          category: _categoryOf(expense, categories, budgetId!),
-                          author: authors?.of(expense.authorId),
-                          onTap: () => _open(expense),
-                        ),
+                        category: _categoryOf(expense, categories, budgetId!),
+                        author: authors?.of(expense.authorId),
+                        onOpen: _open,
                       ),
                   ],
                 ),

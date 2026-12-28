@@ -5,6 +5,7 @@ import '../db/app_database.dart';
 import '../db/converters.dart';
 import '../repositories/expenses_repository.dart';
 import '../repositories/records.dart';
+import 'net_amount.dart';
 import 'query_runner.dart';
 
 final class PaydaySpending {
@@ -42,7 +43,7 @@ final class DriftPaydayQueries {
     final end = payday.addDays(-1);
     final e = _db.expenses;
     final regular = e.recurringId.isNotNull();
-    final total = e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final recorded = _db.selectOnly(e)
       ..addColumns([e.spentOn, regular, total])
       ..where(
@@ -55,7 +56,7 @@ final class DriftPaydayQueries {
     return _runner.watch(
       'payday',
       'budget=$budgetId period=${describePeriod(startOn, end)}',
-      tables: {e, _db.recurringRules},
+      tables: {_db.financeRecords, e, _db.recurringRules},
       rows: (_) => 1,
       run: () => _db.transaction(() async {
         var before = Money.zero;

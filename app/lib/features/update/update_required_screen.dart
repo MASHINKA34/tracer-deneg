@@ -102,7 +102,12 @@ class _UpdateRequiredScreenState extends ConsumerState<UpdateRequiredScreen> {
                         ),
                       ),
                       const SizedBox(height: 28),
-                      if (phase.shownInPlaceOfButtons)
+                      if (storeBuild)
+                        const Text(
+                          'Установи новую версию в RuStore',
+                          textAlign: TextAlign.center,
+                        )
+                      else if (phase.shownInPlaceOfButtons)
                         const InAppUpdateStatus(
                           from: 'update screen',
                           buttonSize: AppButtonSize.l,

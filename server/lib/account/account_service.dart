@@ -785,7 +785,7 @@ class AccountService {
         'budgetId=$budgetId userId=$userId '
         'erased categories=${erased.categories} '
         'expenses=${erased.expenses} recurring=${erased.recurring} '
-        'paydayPlansErased=${erased.paydayPlans}',
+        'paydayPlansErased=${erased.paydayPlans} financeErased=${erased.finance}',
       );
       return _SharedExit.deleted;
     }

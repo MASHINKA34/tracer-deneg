@@ -243,6 +243,18 @@ final class DriftBudgetsRepository implements BudgetsRepository {
         await (_db.delete(
           _db.localPrefs,
         )..where((p) => p.key.isInQuery(receipts))).go();
+        for (final id in ids) {
+          await (_db.delete(_db.localPrefs)..where(
+                (p) =>
+                    p.key.equals('reportFilters:$id') |
+                    p.key.equals('qaTariffDemo:$id') |
+                    (p.key.like('csvImport.v1.%') & p.key.like('%.$id')),
+              ))
+              .go();
+        }
+        final financeIds = _db.selectOnly(_db.financeRecords)
+          ..addColumns([_db.financeRecords.id])
+          ..where(_db.financeRecords.budgetId.isIn(ids));
         final categoryIds = _db.selectOnly(_db.categories)
           ..addColumns([_db.categories.id])
           ..where(_db.categories.budgetId.isIn(ids));
@@ -254,6 +266,8 @@ final class DriftBudgetsRepository implements BudgetsRepository {
                   (o) =>
                       (o.entity.equalsValue(SyncEntity.budget) &
                           o.entityId.isIn(ids)) |
+                      (o.entity.equalsValue(SyncEntity.finance) &
+                          o.entityId.isInQuery(financeIds)) |
                       (o.entity.equalsValue(SyncEntity.paydayPlan) &
                           o.entityId.isIn(ids)) |
                       (o.entity.equalsValue(SyncEntity.expense) &
@@ -264,6 +278,9 @@ final class DriftBudgetsRepository implements BudgetsRepository {
                           o.entityId.isInQuery(ruleIds)),
                 ))
                 .go();
+        await (_db.delete(
+          _db.financeRecords,
+        )..where((p) => p.budgetId.isIn(ids))).go();
         final plans = await (_db.delete(
           _db.paydayPlans,
         )..where((p) => p.id.isIn(ids))).go();

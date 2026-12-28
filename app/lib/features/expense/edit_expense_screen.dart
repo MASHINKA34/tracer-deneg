@@ -26,6 +26,7 @@ import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
 import '../budgets/expense_authors.dart';
 import '../categories/categories_budget.dart';
+import '../finance/entry_editor.dart';
 import '../month/day_sheet.dart' show expenseCategory, spokenAmount;
 import 'category_grid.dart';
 import 'edit_expense_controller.dart';
@@ -618,6 +619,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                 : () => _save(expense),
             expand: true,
           ),
+          if (changed.isEmpty && !edits.saving)
+            PurchaseActions(expense: expense),
           const SizedBox(height: 16),
           AppButton(
             label: l10n.expenseEditDelete,

@@ -90,7 +90,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getSize(button).height, greaterThanOrEqualTo(52));
 
-        final hint = _inExport(find.textContaining('CSV нужен для просмотра'));
+        final hint = _inExport(find.textContaining('Импорт CSV доступен'));
         expect(hint, findsOneWidget);
         expect(
           tester.widget<Text>(hint).data,

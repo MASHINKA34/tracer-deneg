@@ -22,6 +22,7 @@ export 'src/models/category.dart';
 export 'src/models/client_error_report.dart';
 export 'src/models/expense.dart';
 export 'src/models/feedback_report.dart';
+export 'src/models/finance_entry.dart';
 export 'src/models/json.dart';
 export 'src/models/member_profile.dart';
 export 'src/models/payday_plan.dart';

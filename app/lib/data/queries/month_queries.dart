@@ -3,7 +3,7 @@ import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
 import '../db/converters.dart';
-import '../repositories/records.dart';
+import 'net_amount.dart';
 import 'query_runner.dart';
 
 abstract interface class MonthQueries {
@@ -38,7 +38,7 @@ final class DriftMonthQueries implements MonthQueries {
 
   @override
   Stream<Map<int, Money>> watchDayTotals(String budgetId, YearMonth month) {
-    final total = _e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final query = _db.selectOnly(_e)
       ..addColumns([_e.spentOn, total])
       ..where(_liveInMonth(budgetId, month))
@@ -46,7 +46,7 @@ final class DriftMonthQueries implements MonthQueries {
     return _runner.watch(
       'day-totals',
       _params(budgetId, month.firstDay, month.lastDay),
-      tables: {_e},
+      tables: {_db.financeRecords, _e},
       rows: (totals) => totals.length,
       run: () async => {
         for (final row in await query.get())
@@ -59,14 +59,14 @@ final class DriftMonthQueries implements MonthQueries {
 
   @override
   Stream<Money> watchMonthTotal(String budgetId, YearMonth month) {
-    final total = _e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final query = _db.selectOnly(_e)
       ..addColumns([total])
       ..where(_liveInMonth(budgetId, month));
     return _runner.watch(
       'month-total',
       _params(budgetId, month.firstDay, month.lastDay),
-      tables: {_e},
+      tables: {_db.financeRecords, _e},
       rows: (_) => 1,
       run: () async => Money((await query.getSingle()).read(total) ?? 0),
     );
@@ -74,23 +74,20 @@ final class DriftMonthQueries implements MonthQueries {
 
   @override
   Stream<List<Expense>> watchDayExpenses(String budgetId, LocalDate day) {
-    final query = _db.select(_e)
+    final query = _db.select(_e).join([])
+      ..addColumns([netKopecks])
       ..where(
-        (e) =>
-            e.budgetId.equals(budgetId) &
-            e.deletedAt.isNull() &
-            e.spentOn.equalsValue(day),
+        _e.budgetId.equals(budgetId) &
+            _e.deletedAt.isNull() &
+            _e.spentOn.equalsValue(day),
       )
-      ..orderBy([
-        (e) => OrderingTerm.asc(e.createdAt),
-        (e) => OrderingTerm.asc(e.id),
-      ]);
+      ..orderBy([OrderingTerm.asc(_e.createdAt), OrderingTerm.asc(_e.id)]);
     return _runner.watch(
       'day-expenses',
       _params(budgetId, day, day),
-      tables: {_e},
+      tables: {_db.financeRecords, _e},
       rows: (expenses) => expenses.length,
-      run: () async => [for (final r in await query.get()) expenseFromRow(r)],
+      run: () async => NetExpenseRows(_e, await query.get()),
     );
   }
 }

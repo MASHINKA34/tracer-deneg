@@ -48,6 +48,7 @@ final class PullCounts {
     this.categories = 0,
     this.expenses = 0,
     this.recurring = 0,
+    this.finance = 0,
     this.paydayPlans = 0,
     this.removed = 0,
   });
@@ -59,6 +60,7 @@ final class PullCounts {
     categories: page.categories.length,
     expenses: page.expenses.length,
     recurring: page.recurring.length,
+    finance: page.finance.length,
     paydayPlans: page.paydayPlans.length,
     removed: page.removedBudgetIds.length,
   );
@@ -69,6 +71,7 @@ final class PullCounts {
   final int categories;
   final int expenses;
   final int recurring;
+  final int finance;
   final int paydayPlans;
   final int removed;
 
@@ -79,6 +82,7 @@ final class PullCounts {
       categories +
       expenses +
       recurring +
+      finance +
       paydayPlans +
       removed;
 
@@ -89,6 +93,7 @@ final class PullCounts {
     categories: categories + other.categories,
     expenses: expenses + other.expenses,
     recurring: recurring + other.recurring,
+    finance: finance + other.finance,
     paydayPlans: paydayPlans + other.paydayPlans,
     removed: removed + other.removed,
   );
@@ -102,6 +107,7 @@ final class PullCounts {
       other.categories == categories &&
       other.expenses == expenses &&
       other.recurring == recurring &&
+      other.finance == finance &&
       other.paydayPlans == paydayPlans &&
       other.removed == removed;
 
@@ -113,6 +119,7 @@ final class PullCounts {
     categories,
     expenses,
     recurring,
+    finance,
     paydayPlans,
     removed,
   );
@@ -121,7 +128,8 @@ final class PullCounts {
   String toString() =>
       'budgets=$budgets members=$members profiles=$profiles '
       'categories=$categories expenses=$expenses recurring=$recurring '
-      'paydayPlans=$paydayPlans removed=$removed';
+      'paydayPlans=$paydayPlans removed=$removed'
+      '${finance == 0 ? '' : ' finance=$finance'}';
 }
 
 final class RemovedBudget {
@@ -439,6 +447,9 @@ class PullService {
     for (final MapEntry(key: entity, value: ids) in byEntity.entries) {
       final seqs = await _serverSeqs(entity, ids.toList());
       unknown += ids.length - seqs.length;
+      if (entity == SyncEntity.finance && seqs.length < ids.length) {
+        lowest = 0;
+      }
       for (final seq in seqs.values) {
         if (lowest == null || seq < lowest) lowest = seq;
       }
@@ -461,6 +472,11 @@ class PullService {
       Expression<int> seq,
     ) = switch (entity) {
       SyncEntity.budget => (_db.budgets, _db.budgets.id, _db.budgets.serverSeq),
+      SyncEntity.finance => (
+        _db.financeRecords,
+        _db.financeRecords.id,
+        _db.financeRecords.serverSeq,
+      ),
       SyncEntity.paydayPlan => (
         _db.paydayPlans,
         _db.paydayPlans.id,
@@ -546,6 +562,22 @@ class PullService {
       kept += guarded.kept;
       if (guarded.apply.isNotEmpty) {
         await _budgets.applyFromServer(guarded.apply);
+      }
+    }
+    if (page.finance.isNotEmpty) {
+      final guarded = await _guard(
+        SyncEntity.finance,
+        page.finance,
+        _localFinance,
+        (entry, deletedAt) => entry.copyWith(deletedAt: deletedAt),
+      );
+      kept += guarded.kept;
+      if (guarded.apply.isNotEmpty) {
+        await _db.batch((batch) {
+          batch.insertAllOnConflictUpdate(_db.financeRecords, [
+            for (final entry in guarded.apply) financeToRow(entry),
+          ]);
+        });
       }
     }
     if (page.paydayPlans.isNotEmpty) {
@@ -715,6 +747,13 @@ class PullService {
   Future<Map<String, _LocalVersion>> _localBudgets(List<String> ids) async => {
     for (final r in await (_db.select(
       _db.budgets,
+    )..where((t) => t.id.isIn(ids))).get())
+      r.id: (updatedAt: r.updatedAt, deletedAt: r.deletedAt),
+  };
+
+  Future<Map<String, _LocalVersion>> _localFinance(List<String> ids) async => {
+    for (final r in await (_db.select(
+      _db.financeRecords,
     )..where((t) => t.id.isIn(ids))).get())
       r.id: (updatedAt: r.updatedAt, deletedAt: r.deletedAt),
   };

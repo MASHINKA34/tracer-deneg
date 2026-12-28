@@ -15,6 +15,7 @@ import '../../core/clock.dart';
 import '../../core/router.dart';
 import '../../core/screen_timer.dart';
 import '../../data/db/redact_db_error.dart';
+import '../../data/finance.dart';
 import '../../data/providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
@@ -31,6 +32,8 @@ import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
 import '../categories/categories_budget.dart';
+import '../expense_tools/split_receipt_screen.dart';
+import '../finance/entry_editor.dart';
 import '../month/day_sheet.dart' show spokenAmount;
 import 'category_grid.dart';
 import 'expense_comment_sheet.dart';
@@ -291,12 +294,36 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     if (_controller.pickCategory(category.id, from: from)) _revealSaveButton();
   }
 
+  String? _accountId;
+  String? _accountBudget;
+
+  Future<void> _split(String id) async {
+    final state = ref.read(_provider);
+    if (state.saving) return;
+    _log.info('receipt opened from new expense');
+    final done = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SplitReceiptScreen(
+          budgetId: id,
+          initialAccountId: _accountBudget == id ? _accountId : null,
+          initialAmount: state.input.canSave ? state.input.amount : null,
+          initialDate: state.date,
+          initialComment: state.comment,
+        ),
+      ),
+    );
+    if (mounted && done == true) _leave('split');
+  }
+
   Future<void> _save(Category category) async {
     final input = ref.read(_provider).input;
     _log.fine(
       'save requested category=${category.id} amount>0=${input.canSave}',
     );
-    final result = await _controller.save(category);
+    final result = await _controller.save(
+      category,
+      accountId: _accountBudget == category.budgetId ? _accountId : null,
+    );
     if (!mounted) return;
     switch (result) {
       case NewExpenseSave.saved:
@@ -378,6 +405,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
       actions: false,
     );
     if (!mounted || choice is! BudgetPicked) return;
+    if (choice.budgetId != current) _accountId = null;
     _controller.setBudget(
       choice.budgetId,
       selected: ref.read(selectedBudgetIdProvider).value,
@@ -556,6 +584,17 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
         .where((c) => c.id == state.categoryId)
         .firstOrNull;
     final blocked = repeating && budget == null;
+    final accounts = budgetId == null
+        ? const <FinanceEntry>[]
+        : ref
+                  .watch(financeProvider(budgetId))
+                  .value
+                  ?.where((f) => f.kind == FinanceKind.account)
+                  .toList() ??
+              const <FinanceEntry>[];
+    final selectedAccount = _accountBudget == budgetId
+        ? accounts.where((a) => a.id == _accountId).firstOrNull
+        : null;
     final categoryGone =
         repeating &&
         state.categoryId != null &&
@@ -653,6 +692,28 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                                     : commentChipLabel(state.comment),
                                 onTap: _editComment,
                               ),
+                              if (budgetId != null &&
+                                  accounts.isNotEmpty &&
+                                  !blocked)
+                                AppChip(
+                                  label: selectedAccount?.title ?? 'Без счёта',
+                                  dropdown: true,
+                                  selected: selectedAccount != null,
+                                  onTap: () async {
+                                    final picked = await pickAccount(
+                                      context,
+                                      accounts,
+                                      selectedAccount?.id,
+                                    );
+                                    if (!mounted || picked == null) return;
+                                    setState(() {
+                                      _accountId = picked.isEmpty
+                                          ? null
+                                          : picked;
+                                      _accountBudget = budgetId;
+                                    });
+                                  },
+                                ),
                             ],
                           ),
                         ),
@@ -677,7 +738,13 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                           _Categories(
                             categories: categories,
                             selectedId: state.categoryId,
-                            compact: repeating && selected != null,
+                            compact:
+                                (repeating || accounts.isNotEmpty) &&
+                                selected != null,
+                            onSplit:
+                                budgetId == null || repeating || state.saving
+                                ? null
+                                : () => _split(budgetId),
                             onPick: (c) => _pick(c, from: 'grid'),
                             onAll: () => _openAll(categories),
                             onSetup: () => _openSetup(from: 'grid'),
@@ -820,6 +887,7 @@ class _Categories extends StatelessWidget {
     required this.categories,
     required this.selectedId,
     required this.compact,
+    required this.onSplit,
     required this.onPick,
     required this.onAll,
     required this.onSetup,
@@ -828,6 +896,7 @@ class _Categories extends StatelessWidget {
   final List<Category> categories;
   final String? selectedId;
   final bool compact;
+  final VoidCallback? onSplit;
   final ValueChanged<Category> onPick;
   final VoidCallback onAll;
   final VoidCallback onSetup;
@@ -846,7 +915,7 @@ class _Categories extends StatelessWidget {
         _tileBox +
         MediaQuery.textScalerOf(context).scale(selectedName.fontSize!) *
             selectedName.height!;
-    // У повтора одна строка, включая исходную категорию и кнопку «Все».
+    // При выборе счёта или повторе сохраняем на экране сумму, категорию и «Все».
     final offGrid = compact ? null : offGridCategory(categories, selectedId);
     final shown = categories
         .take(compact ? categoryGridColumns - 1 : newExpenseGridCategories)
@@ -888,6 +957,16 @@ class _Categories extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onSplit != null)
+                    IconButton(
+                      tooltip: 'Разделить чек',
+                      onPressed: onSplit,
+                      icon: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 22,
+                        color: mood.accentStrong,
+                      ),
+                    ),
                   Semantics(
                     button: true,
                     label: l10n.newExpenseSetup,

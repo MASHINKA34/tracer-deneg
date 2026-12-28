@@ -58,9 +58,10 @@ void main() {
         '0012_user_consents.sql',
         '0013_session_previous_refresh.sql',
         '0014_payday_plans.sql',
+        '0015_finance_entries.sql',
       ]);
       expect(first.alreadyApplied, 0);
-      expect(first.schemaVersion, 14);
+      expect(first.schemaVersion, 15);
       expect(await _appliedRows(db), [
         [1, '0001_init.sql'],
         [2, '0002_used_refresh_tokens.sql'],
@@ -76,6 +77,7 @@ void main() {
         [12, '0012_user_consents.sql'],
         [13, '0013_session_previous_refresh.sql'],
         [14, '0014_payday_plans.sql'],
+        [15, '0015_finance_entries.sql'],
       ]);
       expect(
         logs.text,
@@ -99,17 +101,17 @@ void main() {
       logs.clear();
       final second = await Migrator(db, directory: _migrations).run();
       expect(second.applied, isEmpty);
-      expect(second.alreadyApplied, 14);
-      expect(second.schemaVersion, 14);
+      expect(second.alreadyApplied, 15);
+      expect(second.schemaVersion, 15);
       expect(
         logs.text,
         contains(
-          'INFO  [db] migrations: nothing to apply, 14 already applied, '
-          'schema version 14 (0014_payday_plans.sql)',
+          'INFO  [db] migrations: nothing to apply, 15 already applied, '
+          'schema version 15 (0015_finance_entries.sql)',
         ),
       );
       expect(logs.text, isNot(contains('applying')));
-      expect(await _appliedRows(db), hasLength(14));
+      expect(await _appliedRows(db), hasLength(15));
     });
 
     test('0014 добавляет пустые планы, сохраняя записи версии 13', () async {
@@ -137,6 +139,37 @@ void main() {
       expect(await db.execute('SELECT * FROM payday_plans'), isEmpty);
       expect(
         (await db.execute('SELECT id, seq FROM budgets')).single.toList(),
+        rows.single.toList(),
+      );
+    });
+
+    test('0015 сохраняет действующий план и курсор версии 14', () async {
+      final db = await openScratchDatabase();
+      const step = '0015_finance_entries.sql';
+      final previous = _tempMigrations({
+        for (final file in _migrations.listSync().whereType<File>())
+          if (file.path.endsWith('.sql') &&
+              file.uri.pathSegments.last.compareTo(step) < 0)
+            file.uri.pathSegments.last: file.readAsStringSync(),
+      });
+      final before = await Migrator(db, directory: previous).run();
+      expect(before.schemaVersion, 14);
+      final rows = await db.execute(
+        'WITH person AS (INSERT INTO users (id, login, display_name, '
+        'password_hash, recovery_hash) VALUES '
+        "(gen_random_uuid(), 'anna', 'Аня', 'hash', 'recovery') RETURNING id), "
+        'wallet AS (INSERT INTO budgets (id, kind, name, emoji, owner_id, created_at, '
+        'updated_at, updated_by) SELECT gen_random_uuid(), '
+        "'personal', 'Кошелёк', '🏠', id, now(), now(), id FROM person RETURNING id, owner_id) "
+        'INSERT INTO payday_plans (budget_id, amount_kopecks, start_on, payday, updated_at, updated_by) '
+        "SELECT id, 100000, '2026-03-01', '2026-03-15', now(), owner_id FROM wallet RETURNING *",
+      );
+      final after = await Migrator(db, directory: _migrations).run();
+      expect(after.applied, [step]);
+      expect(after.schemaVersion, 15);
+      expect(await db.execute('SELECT * FROM finance_entries'), isEmpty);
+      expect(
+        (await db.execute('SELECT * FROM payday_plans')).single.toList(),
         rows.single.toList(),
       );
     });
@@ -276,12 +309,13 @@ void main() {
             '0012_user_consents.sql',
             '0013_session_previous_refresh.sql',
             '0014_payday_plans.sql',
+            '0015_finance_entries.sql',
           ],
           <String>[],
         ]),
       );
-      expect(results.map((r) => r.schemaVersion), everyElement(14));
-      expect(await _appliedRows(first), hasLength(14));
+      expect(results.map((r) => r.schemaVersion), everyElement(15));
+      expect(await _appliedRows(first), hasLength(15));
       expect(logs.text, isNot(contains('ERROR')));
     });
 
@@ -319,6 +353,7 @@ void main() {
             '0012_user_consents.sql',
             '0013_session_previous_refresh.sql',
             '0014_payday_plans.sql',
+            '0015_finance_entries.sql',
           ]);
         });
 
@@ -428,6 +463,7 @@ void main() {
         [12, '0012_user_consents.sql'],
         [13, '0013_session_previous_refresh.sql'],
         [14, '0014_payday_plans.sql'],
+        [15, '0015_finance_entries.sql'],
       ]);
       int at(String text) =>
           logs.lines.indexWhere((line) => line.contains(text));

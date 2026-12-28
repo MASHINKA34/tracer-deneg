@@ -9,8 +9,7 @@ import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/expense_authors.dart' show ExpenseAuthorView;
-import '../expense/expense_swipe_to_delete.dart';
-import '../month/day_sheet.dart' show DayExpenseRow;
+import '../month/day_sheet.dart' show swipeDayExpense;
 import 'search_period.dart';
 
 const double _side = 12;
@@ -105,16 +104,13 @@ class SearchResults extends StatelessWidget {
                   child: Column(
                     children: [
                       for (final expense in day.expenses)
-                        ExpenseSwipeToDelete(
-                          key: ValueKey<String>(expense.id),
+                        swipeDayExpense(
+                          rows: result.expenses,
                           expense: expense,
                           from: 'search',
-                          child: DayExpenseRow(
-                            expense: expense,
-                            category: categoryOf(expense),
-                            author: authorOf?.call(expense),
-                            onTap: () => onOpen(expense),
-                          ),
+                          category: categoryOf(expense),
+                          author: authorOf?.call(expense),
+                          onOpen: onOpen,
                         ),
                     ],
                   ),

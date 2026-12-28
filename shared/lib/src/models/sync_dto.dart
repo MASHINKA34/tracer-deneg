@@ -1,6 +1,7 @@
 import 'budget.dart';
 import 'category.dart';
 import 'expense.dart';
+import 'finance_entry.dart';
 import 'json.dart';
 import 'member_profile.dart';
 import 'payday_plan.dart';
@@ -88,6 +89,7 @@ final class SyncChange {
       SyncEntity.expense => Expense.fromJson(json),
       SyncEntity.recurring => RecurringRule.fromJson(json),
       SyncEntity.paydayPlan => PaydayPlan.fromJson(json),
+      SyncEntity.finance => FinanceEntry.fromJson(json),
     };
     if (record.id != id) {
       throw FormatException(
@@ -254,6 +256,7 @@ final class SyncPullResponse {
     List<Expense> expenses = const [],
     List<RecurringRule> recurring = const [],
     List<PaydayPlan> paydayPlans = const [],
+    List<FinanceEntry> finance = const [],
     List<String> removedBudgetIds = const [],
     List<String> deletedBudgetIds = const [],
     required this.cursor,
@@ -265,6 +268,7 @@ final class SyncPullResponse {
        expenses = List.unmodifiable(expenses),
        recurring = List.unmodifiable(recurring),
        paydayPlans = List.unmodifiable(paydayPlans),
+       finance = List.unmodifiable(finance),
        removedBudgetIds = List.unmodifiable(removedBudgetIds),
        deletedBudgetIds = List.unmodifiable(deletedBudgetIds);
 
@@ -280,6 +284,9 @@ final class SyncPullResponse {
       paydayPlans: r.json['paydayPlans'] == null
           ? const []
           : r.objects('paydayPlans', PaydayPlan.fromJson),
+      finance: r.json['finance'] == null
+          ? const []
+          : r.objects('finance', FinanceEntry.fromJson),
       removedBudgetIds: r.strings('removedBudgetIds'),
       deletedBudgetIds: r.json['deletedBudgetIds'] == null
           ? const []
@@ -296,6 +303,7 @@ final class SyncPullResponse {
   final List<Expense> expenses;
   final List<RecurringRule> recurring;
   final List<PaydayPlan> paydayPlans;
+  final List<FinanceEntry> finance;
 
   /// Бюджеты, где пользователь больше не участник (исключён или удалены).
   final List<String> removedBudgetIds;
@@ -312,6 +320,7 @@ final class SyncPullResponse {
       expenses.length +
       recurring.length +
       paydayPlans.length +
+      finance.length +
       removedBudgetIds.length;
 
   Map<String, Object?> toJson() => {
@@ -323,6 +332,7 @@ final class SyncPullResponse {
     'recurring': [for (final x in recurring) x.toJson()],
     if (paydayPlans.isNotEmpty)
       'paydayPlans': [for (final x in paydayPlans) x.toJson()],
+    if (finance.isNotEmpty) 'finance': [for (final x in finance) x.toJson()],
     'removedBudgetIds': removedBudgetIds,
     'deletedBudgetIds': deletedBudgetIds,
     'cursor': cursor,
@@ -335,5 +345,6 @@ final class SyncPullResponse {
       'profiles=${profiles.length} categories=${categories.length} '
       'expenses=${expenses.length} recurring=${recurring.length} '
       'paydayPlans=${paydayPlans.length} '
+      'finance=${finance.length} '
       'removed=${removedBudgetIds.length} cursor=$cursor hasMore=$hasMore)';
 }

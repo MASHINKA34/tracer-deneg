@@ -17,7 +17,6 @@ import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/expense_authors.dart';
-import '../expense/expense_swipe_to_delete.dart';
 import 'day_sheet.dart';
 
 final _log = Logger('month');
@@ -259,16 +258,13 @@ class _TodayBlockState extends ConsumerState<TodayBlock> {
         child: Column(
           children: [
             for (final expense in expenses)
-              ExpenseSwipeToDelete(
-                key: ValueKey<String>(expense.id),
+              swipeDayExpense(
+                rows: expenses,
                 expense: expense,
                 from: 'today',
-                child: DayExpenseRow(
-                  expense: expense,
-                  category: _categoryOf(expense, categories, budgetId),
-                  author: authors?.of(expense.authorId),
-                  onTap: () => _open(expense),
-                ),
+                category: _categoryOf(expense, categories, budgetId),
+                author: authors?.of(expense.authorId),
+                onOpen: _open,
               ),
           ],
         ),

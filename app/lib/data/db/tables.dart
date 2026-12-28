@@ -112,6 +112,27 @@ class PaydayPlans extends Table with SyncColumns {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@DataClassName('FinanceRow')
+@TableIndex(name: 'finance_by_budget', columns: {#budgetId, #kind})
+@TableIndex(name: 'finance_by_expense', columns: {#expenseId, #kind})
+class FinanceRecords extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get budgetId => text()();
+  TextColumn get kind => textEnum<FinanceKind>()();
+  IntColumn get amountKopecks => integer()();
+  IntColumn get savedKopecks => integer()();
+  TextColumn get title => text()();
+  TextColumn get accountId => text().nullable()();
+  TextColumn get targetAccountId => text().nullable()();
+  TextColumn get expenseId => text().nullable()();
+  TextColumn get categoryId => text().nullable()();
+  TextColumn get occurredOn =>
+      text().map(const LocalDateConverter()).nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DataClassName('MemberProfileEntry')
 class MemberProfiles extends Table {
   TextColumn get userId => text()();

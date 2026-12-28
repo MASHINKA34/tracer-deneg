@@ -17,6 +17,8 @@ import '../../data/repositories/prefs_repository.dart';
 
 final _log = Logger('update');
 
+const bool storeBuild = bool.fromEnvironment('RUSTORE');
+
 const Duration appUpdateCheckInterval = Duration(hours: 6);
 
 const Duration updateBannerHideFor = Duration(days: 3);
@@ -245,7 +247,9 @@ final class AppUpdateController extends Notifier<AppUpdateState> {
     ) {
       if (next != null && !identical(previous, next)) _serverRejected(next);
     });
-    final stored = ref.read(startupAppUpdateProvider);
+    final stored = storeBuild
+        ? StoredAppUpdate.empty
+        : ref.read(startupAppUpdateProvider);
     final current = ref.read(appVersionProvider);
     final initial = _evaluate(
       current: current,
@@ -329,6 +333,10 @@ final class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<void> _check(String reason) {
+    if (storeBuild) {
+      _log.fine('direct updates disabled for store build');
+      return Future.value();
+    }
     final running = _checking;
     if (running != null) {
       _log.fine('check ($reason) joins the check already running');
@@ -429,6 +437,7 @@ final class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<bool> openDownload({required String from}) async {
+    if (storeBuild) return false;
     final sw = Stopwatch()..start();
     var url = state.info?.downloadUrl;
     if (url == null) {

@@ -102,12 +102,14 @@ final class DriftExpensesRepository implements ExpensesRepository {
     required CurrentUser currentUser,
     required OutboxQueue outbox,
     Now now = DateTime.now,
+    bool batch = false,
     this._onTodayExpense,
   }) : _writer = RepositoryWriter(
          _db,
          outbox: outbox,
          currentUser: currentUser,
          now: now,
+         batch: batch,
        );
 
   static const String _entity = 'expense';
@@ -131,7 +133,7 @@ final class DriftExpensesRepository implements ExpensesRepository {
       day: today,
       action: action,
     );
-    _log.fine('$event is for today → today event');
+    if (!_writer.batch) _log.fine('$event is for today → today event');
     try {
       listener(event);
     } catch (e, st) {
@@ -263,6 +265,30 @@ final class DriftExpensesRepository implements ExpensesRepository {
           updatedBy: c.userId,
         );
         _validate(expense);
+        if (expense.budgetId != current.budgetId ||
+            expense.amount < current.amount ||
+            expense.spentOn > current.spentOn) {
+          final refunds =
+              await (_db.select(_db.financeRecords)..where(
+                    (f) =>
+                        f.kind.equalsValue(FinanceKind.refund) &
+                        f.expenseId.equals(id) &
+                        f.budgetId.equals(current.budgetId) &
+                        f.deletedAt.isNull(),
+                  ))
+                  .get();
+          if (refunds.isNotEmpty &&
+              (expense.budgetId != current.budgetId ||
+                  refunds.any((f) => f.occurredOn! < expense.spentOn) ||
+                  refunds.fold(0, (s, x) => s + x.amountKopecks) >
+                      expense.amount.kopecks)) {
+            throw RepositoryException(
+              RepositoryFailure.validation,
+              entity: _entity,
+              id: id,
+            );
+          }
+        }
         await _db
             .into(_db.expenses)
             .insertOnConflictUpdate(expenseToRow(expense));
@@ -300,7 +326,9 @@ final class DriftExpensesRepository implements ExpensesRepository {
           SyncEntity.expense,
           id,
           at: c.now,
-          notBefore: notBefore,
+          // Перед отменой всего импорта уже получено подтверждение.
+          // Для неё нет кнопки возврата и повторного запуска через 5 секунд.
+          notBefore: _writer.batch ? null : notBefore,
         );
         return tombstone;
       },

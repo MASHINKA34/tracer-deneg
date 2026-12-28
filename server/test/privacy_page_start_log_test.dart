@@ -43,7 +43,7 @@ void main() {
     expect(
       logs.text,
       contains(
-        'INFO  [server] privacy page version=1 date=26.11.2026 operator=set '
+        'INFO  [server] privacy page version=3 date=28.12.2026 operator=set '
         'contact=set storage=set logsRetention=set backupRetention=set '
         'transport=set',
       ),
@@ -59,7 +59,7 @@ void main() {
     expect(
       logs.text,
       contains(
-        'INFO  [server] privacy page version=1 date=26.11.2026 '
+        'INFO  [server] privacy page version=3 date=28.12.2026 '
         'operator=missing contact=missing storage=missing '
         'logsRetention=default backupRetention=default transport=default',
       ),

@@ -5,7 +5,9 @@ import 'package:shared/shared.dart';
 
 import '../../core/clock.dart';
 import '../../data/db/redact_db_error.dart';
+import '../../data/finance.dart';
 import '../../data/providers.dart';
+import '../finance/ledger.dart';
 import '../../data/session/session_providers.dart';
 
 final _log = Logger('expense');
@@ -293,7 +295,7 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
     return 'more than ${Money(maxExpenseKopecks).format()}';
   }
 
-  Future<NewExpenseSave> save(Category category) async {
+  Future<NewExpenseSave> save(Category category, {String? accountId}) async {
     final current = state;
     if (current.saving) {
       _log.fine(
@@ -343,15 +345,26 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
         state = current;
         return NewExpenseSave.noCategory;
       }
-      final expense = await ref
-          .read(expensesRepositoryProvider)
-          .create(
-            budgetId: budgetId,
-            categoryId: category.id,
-            amount: current.input.amount,
-            spentOn: current.date,
-            comment: current.comment,
-          );
+      final target = budgetId;
+      final repo = ref.read(expensesRepositoryProvider);
+      Future<Expense> create() => repo.create(
+        budgetId: target,
+        categoryId: category.id,
+        amount: current.input.amount,
+        spentOn: current.date,
+        comment: current.comment,
+      );
+      final Expense expense;
+      if (accountId == null) {
+        expense = await create();
+      } else {
+        final finance = ref.read(financeRepositoryProvider);
+        expense = await ref.read(appDatabaseProvider).transaction(() async {
+          final created = await create();
+          await finance.save(accountForExpense(created, accountId));
+          return created;
+        });
+      }
       _log.info(
         'expense saved id=${expense.id} budgetId=$budgetId '
         'category=${category.id} date=${current.date} '

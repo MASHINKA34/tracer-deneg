@@ -35,6 +35,7 @@ import '../categories/category_photo_sheet.dart';
 import '../expense/expense_snackbar_layer.dart';
 import '../feedback/feedback_service.dart';
 import '../feedback/feedback_sheet.dart';
+import '../finance/finance_screen.dart';
 import '../payday/payday_sheet.dart';
 import '../reminders/reminder_settings.dart';
 import 'profile_account_card.dart';
@@ -681,6 +682,19 @@ class _Budgets extends ConsumerWidget {
                 subtitle: l10n.paydayProfileHint,
                 trailing: const ProfileChevron(),
                 onTap: () => _openPayday(context),
+              ),
+            if (selectedId != null && list != null && list.isNotEmpty)
+              ProfileBudgetRow(
+                key: const ValueKey('finance-profile'),
+                leading: ProfileIconBox(
+                  icon: AppIcons.pieChart,
+                  background: mood.soft,
+                  color: mood.accentStrong,
+                ),
+                title: 'Финансы',
+                subtitle: 'Счета, лимиты, цель, отчёты и CSV',
+                trailing: const ProfileChevron(),
+                onTap: () => openFinance(context, selectedId!),
               ),
             ProfileBudgetRow(
               leading: ProfileIconBox(

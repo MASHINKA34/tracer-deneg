@@ -37,6 +37,18 @@ Future<void> _fillEverything(AppDatabase db) async {
           ),
         ],
         categories: presets,
+        finance: [
+          FinanceEntry(
+            id: 'account',
+            budgetId: personal.id,
+            kind: FinanceKind.account,
+            title: 'Наличные',
+            amountKopecks: 5000,
+            updatedAt: pullT0,
+            updatedBy: pullUserId,
+            seq: 40,
+          ),
+        ],
         paydayPlans: [
           PaydayPlan(
             id: personal.id,
@@ -156,12 +168,13 @@ void main() {
         removal.expenses,
         removal.recurring,
         removal.paydayPlans,
+        removal.finance,
         removal.outbox,
       ),
-      (2, 2, 1, 11, 1, 1, 1, 1),
+      (2, 2, 1, 11, 1, 1, 1, 1, 1),
     );
     expect(removal.prefs, ['holidaysHidden', PrefKeys.localUserId]);
-    expect(removal.total, 22);
+    expect(removal.total, 23);
   });
 
   test('в логе - что очищено и мс, без комментариев и имён', () async {
@@ -176,7 +189,7 @@ void main() {
       contains(
         matches(
           r'account data cleared reason=sign-out budgets=2 members=2 '
-          r'profiles=1 categories=11 expenses=1 recurring=1 paydayPlans=1 outbox=1 '
+          r'profiles=1 categories=11 expenses=1 recurring=1 paydayPlans=1 finance=1 outbox=1 '
           r'syncState=reset prefs=\[holidaysHidden,localUserId\] '
           r'keptPrefs=\[debugTodayOverride,signedInBefore,themeMode\] '
           r'in \d+ms$',

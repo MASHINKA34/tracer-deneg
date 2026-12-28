@@ -25,6 +25,7 @@ const int databaseBusyTimeoutMs = 5000;
     Expenses,
     RecurringRules,
     PaydayPlans,
+    FinanceRecords,
     MemberProfiles,
     Outbox,
     SyncStates,
@@ -39,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   OpeningDetails? _opening;
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,8 +64,28 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<void> _upgradeSchema(Migrator m, int from, int to) =>
-      migrateSchema(m, from: from, to: to, steps: appSchemaSteps);
+  Future<void> _upgradeSchema(Migrator m, int from, int to) async {
+    if (from > to) {
+      return migrateSchema(m, from: from, to: to, steps: appSchemaSteps);
+    }
+    final sw = Stopwatch()..start();
+    await transaction(() async {
+      // WorkManager и экран могут прочитать старую версию одновременно.
+      // Получаем блокировку записи до сверки версии, не меняя строки.
+      await customStatement('UPDATE sync_state SET cursor = cursor WHERE 0');
+      final version = (await customSelect(
+        'PRAGMA user_version',
+      ).getSingle()).read<int>('user_version');
+      if (version == to) {
+        _log.info(
+          'schema migration already applied from=$from to=$to '
+          'waited=${sw.elapsedMilliseconds}ms',
+        );
+        return;
+      }
+      await migrateSchema(m, from: version, to: to, steps: appSchemaSteps);
+    });
+  }
 
   Future<void> _beforeOpen(OpeningDetails details) async {
     _opening = details;

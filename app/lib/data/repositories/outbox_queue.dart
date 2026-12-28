@@ -215,10 +215,44 @@ final class DriftOutboxQueue implements OutboxQueue {
         if (p.change.entity == SyncEntity.expense) p.outboxId: p.change,
     };
     final ids = answered.map((p) => p.outboxId);
-    if (expenses.isEmpty) return remove(ids);
+    final rejectedFinance = {
+      for (final p in answered)
+        if (p.change.entity == SyncEntity.finance &&
+            rejectedIds.contains(p.change.id))
+          p.change.id,
+    };
+    if (expenses.isEmpty && rejectedFinance.isEmpty) return remove(ids);
     return _db.transaction(() async {
       await recordExpenseAnswers(_db, expenses, rejectedIds);
-      return remove(ids);
+      final count = await remove(ids);
+      if (rejectedFinance.isNotEmpty) {
+        // Например, второй офлайн-возврат сверх цены. Не учитывать отказ
+        // в остатке и не скрывать более свежую правку во время отправки.
+        final pending = _db.selectOnly(_db.outbox)
+          ..addColumns([_db.outbox.entityId])
+          ..where(_db.outbox.entity.equalsValue(SyncEntity.finance));
+        final hidden =
+            await (_db.update(_db.financeRecords)..where(
+                  (f) =>
+                      f.id.isIn(rejectedFinance) &
+                      f.serverSeq.isNull() &
+                      f.id.isInQuery(pending).not(),
+                ))
+                .write(
+                  FinanceRecordsCompanion(
+                    deletedAt: Value(normalizeInstant(_now())),
+                  ),
+                );
+        // Ответ уже удалён из очереди. Даже после закрытия приложения
+        // до pull нужно перечитать отклонённую правку с прежним seq.
+        await (_db.update(_db.syncStates)..where((s) => s.id.equals(0))).write(
+          const SyncStatesCompanion(cursor: Value(0)),
+        );
+        _log.warning(
+          'rejected finance rows hidden=$hidden, retry pull from cursor=0',
+        );
+      }
+      return count;
     });
   }
 

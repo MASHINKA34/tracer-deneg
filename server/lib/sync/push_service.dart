@@ -7,6 +7,8 @@ import 'package:shared/shared.dart';
 import '../db/database.dart';
 import 'sync_notifier.dart';
 
+part 'finance_push.dart';
+
 final _log = Logger('sync');
 
 const Duration pushFutureTolerance = Duration(minutes: 5);
@@ -28,6 +30,7 @@ const Map<SyncEntity, String> _tables = {
   SyncEntity.category: 'categories',
   SyncEntity.recurring: 'recurring_rules',
   SyncEntity.expense: 'expenses',
+  SyncEntity.finance: 'finance_entries',
 };
 
 const Map<SyncEntity, String> _wipedOnDelete = {
@@ -48,6 +51,7 @@ const Map<SyncEntity, int> _applyOrder = {
   SyncEntity.category: 2,
   SyncEntity.recurring: 3,
   SyncEntity.expense: 4,
+  SyncEntity.finance: 5,
 };
 
 const String _activeBudgetsSql =
@@ -92,6 +96,8 @@ final class _Stored {
     required this.isPreset,
     required this.colorHex,
     required this.icon,
+    this.financeKind,
+    this.expenseId,
   });
 
   final String budgetId;
@@ -102,6 +108,8 @@ final class _Stored {
   final bool isPreset;
   final String? colorHex;
   final String? icon;
+  final FinanceKind? financeKind;
+  final String? expenseId;
 }
 
 final class _Batch {
@@ -262,8 +270,18 @@ class PushService {
       );
     }
 
+    // Сумма возвратов и связанные счета проверяются под той же блокировкой,
+    // что и правки исходной траты со старых клиентов. Порядок как при выходе.
+    final affectsFinance = request.changes.any(
+      (c) =>
+          c.entity == SyncEntity.finance ||
+          c.entity == SyncEntity.expense ||
+          c.entity == SyncEntity.category && c.op == SyncOp.delete,
+    );
     final memberships = await tx.execute(
-      _activeBudgetsSql,
+      affectsFinance
+          ? '$_activeBudgetsSql ORDER BY b.id FOR NO KEY UPDATE OF b FOR SHARE OF m'
+          : _activeBudgetsSql,
       parameters: [userId],
       what: 'active budgets of pushing user',
       logParams: context,
@@ -281,6 +299,12 @@ class PushService {
           _applyOrder[changes[b].entity]!,
         );
         if (byEntity != 0) return byEntity;
+        if (changes[a].entity == SyncEntity.finance) {
+          // Новый счёт должен существовать до первой операции по нему.
+          final byAccount = _financeOrder(changes[a])
+              .compareTo(_financeOrder(changes[b]));
+          return byAccount != 0 ? byAccount : a.compareTo(b);
+        }
         final byId = changes[a].id.compareTo(changes[b].id);
         return byId != 0 ? byId : a.compareTo(b);
       });
@@ -453,6 +477,13 @@ class PushService {
       );
       return _Done.applied(visibleSeq: stored.seq);
     }
+    if (change.entity == SyncEntity.finance) {
+      return _deleteFinance(tx, batch, change, stored, at);
+    }
+    if (change.entity == SyncEntity.expense ||
+        change.entity == SyncEntity.category) {
+      await _deleteDependents(tx, batch, change, stored, at);
+    }
     final table = _tables[change.entity]!;
     final text = _wipedOnDelete[change.entity]!;
     final cleared = _clearedOnDelete[change.entity];
@@ -533,7 +564,7 @@ class PushService {
       }
       final problem =
           _invalidValue(record, stored) ??
-          await _invalidReference(tx, batch, record, target);
+          await _invalidReference(tx, batch, record, target, stored);
       if (problem != null) {
         if (record is Category && _lookFields.contains(problem.field)) {
           return _lookRejected(batch, record, problem, visibleSeq: stored?.seq);
@@ -593,6 +624,9 @@ class PushService {
           'older than stored version, last edit wins',
         );
       }
+      if (record is Expense && target != stored.budgetId) {
+        await _detachAccount(tx, batch, record, stored.budgetId, at);
+      }
       final seq = await _update(
         tx,
         batch,
@@ -632,6 +666,11 @@ class PushService {
       SyncEntity.expense =>
         'SELECT budget_id, updated_at, deleted_at, seq, $_notCategory '
             r'FROM expenses WHERE id = $1::uuid FOR NO KEY UPDATE',
+      SyncEntity.finance =>
+        'SELECT budget_id, updated_at, CASE WHEN detached THEN updated_at '
+            'ELSE deleted_at END, seq, $_notCategory, kind, expense_id '
+            r'FROM finance_entries WHERE id = $1::uuid '
+            'ORDER BY detached, seq DESC LIMIT 1 FOR NO KEY UPDATE',
     };
     final rows = await tx.execute(
       sql,
@@ -650,6 +689,10 @@ class PushService {
       isPreset: row[5]! as bool,
       colorHex: row[6] as String?,
       icon: row[7] as String?,
+      financeKind: change.entity == SyncEntity.finance
+          ? FinanceKind.values.byName(row[8]! as String)
+          : null,
+      expenseId: change.entity == SyncEntity.finance ? row[9] as String? : null,
     );
   }
 
@@ -658,7 +701,13 @@ class PushService {
     _Batch batch,
     SyncRecord record,
     String target,
+    _Stored? stored,
   ) async {
+    if (record is FinanceEntry) return _financeReferences(tx, batch, record);
+    if (record is Expense && stored != null && stored.deletedAt == null) {
+      final problem = await _checkRefunds(tx, batch, record, stored.budgetId);
+      if (problem != null) return problem;
+    }
     final categoryId = switch (record) {
       Expense(:final categoryId) => categoryId,
       RecurringRule(:final categoryId) => categoryId,
@@ -695,6 +744,10 @@ class PushService {
     DateTime at,
   ) async {
     final (String sql, List<Object?> parameters) = switch (record) {
+      FinanceEntry f => (
+        _financeInsert,
+        _financeParameters(f, at, batch.userId),
+      ),
       PaydayPlan p => (
         'INSERT INTO payday_plans (budget_id, amount_kopecks, start_on, payday, '
             'updated_at, updated_by) '
@@ -789,6 +842,10 @@ class PushService {
     DateTime at,
   ) async {
     final (String sql, List<Object?> parameters) = switch (record) {
+      FinanceEntry f => (
+        _financeUpdate,
+        _financeParameters(f, at, batch.userId),
+      ),
       PaydayPlan p => (
         r'UPDATE payday_plans SET amount_kopecks = $2::bigint, '
             r'start_on = $3::date, payday = $4::date, '
@@ -991,6 +1048,7 @@ List<Object?> _planParameters(PaydayPlan plan, DateTime at, String userId) => [
 String _budgetOf(SyncRecord record) => switch (record) {
   Budget(:final id) => id,
   PaydayPlan(:final id) => id,
+  FinanceEntry(:final budgetId) => budgetId,
   Category(:final budgetId) => budgetId,
   RecurringRule(:final budgetId) => budgetId,
   Expense(:final budgetId) => budgetId,
@@ -1006,6 +1064,13 @@ _Problem? _malformed(SyncRecord record) {
           problem: 'not a canonical lowercase uuid',
         );
   final checks = switch (record) {
+    FinanceEntry f => [
+      uuid('budgetId', f.budgetId),
+      uuid('accountId', f.accountId),
+      uuid('targetAccountId', f.targetAccountId),
+      uuid('categoryId', f.categoryId),
+      uuid('expenseId', f.expenseId),
+    ],
     Category c => [uuid('budgetId', c.budgetId)],
     RecurringRule r => [
       uuid('budgetId', r.budgetId),
@@ -1036,6 +1101,7 @@ _Problem? _invalidValue(SyncRecord record, _Stored? stored) {
       _inRange(value) ? null : failed(field, 'outside years 1-9999');
 
   final checks = switch (record) {
+    FinanceEntry f => [text('title', f.title), _financeValue(f, stored)],
     PaydayPlan p => [
       if (p.amount != null) rule('amountKopecks', validateAmount(p.amount!)),
       if ((p.amount == null) != (p.startOn == null) ||

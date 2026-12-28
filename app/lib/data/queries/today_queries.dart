@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
-import '../repositories/records.dart';
+import 'net_amount.dart';
 import 'query_runner.dart';
 
 final class TodayExpenses {
@@ -30,17 +30,14 @@ final class DriftTodayQueries implements TodayQueries {
 
   @override
   Stream<TodayExpenses> watchToday(String budgetId, LocalDate day) {
-    final today = _db.select(_e)
+    final today = _db.select(_e).join([])
+      ..addColumns([netKopecks])
       ..where(
-        (e) =>
-            e.budgetId.equals(budgetId) &
-            e.deletedAt.isNull() &
-            e.spentOn.equalsValue(day),
+        _e.budgetId.equals(budgetId) &
+            _e.deletedAt.isNull() &
+            _e.spentOn.equalsValue(day),
       )
-      ..orderBy([
-        (e) => OrderingTerm.desc(e.createdAt),
-        (e) => OrderingTerm.desc(e.id),
-      ]);
+      ..orderBy([OrderingTerm.desc(_e.createdAt), OrderingTerm.desc(_e.id)]);
     final any = _db.selectOnly(_e)
       ..addColumns([_e.id])
       ..where(_e.budgetId.equals(budgetId) & _e.deletedAt.isNull())
@@ -48,10 +45,10 @@ final class DriftTodayQueries implements TodayQueries {
     return _runner.watch(
       'today',
       'budget=$budgetId period=${describePeriod(day, day)}',
-      tables: {_e},
+      tables: {_e, _db.financeRecords},
       rows: (result) => result.expenses.length,
       run: () async {
-        final expenses = [for (final r in await today.get()) expenseFromRow(r)];
+        final expenses = NetExpenseRows(_e, await today.get());
         return TodayExpenses(
           expenses: expenses,
           budgetHasExpenses:

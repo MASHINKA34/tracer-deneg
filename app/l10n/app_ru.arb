@@ -781,7 +781,7 @@
   "@syncRejectedCount": { "description": "Количество трат с отказом сервера", "placeholders": { "count": { "type": "int", "format": "decimalPattern" } } },
   "syncPreviously": "Последний обмен · {ago}",
   "@syncPreviously": { "description": "Время последнего успешного обмена", "placeholders": { "ago": { "type": "String" } } },
-  "exportSyncHint": "CSV нужен для просмотра. После входа на другом телефоне появятся только данные, отправленные на сервер.",
+  "exportSyncHint": "Импорт CSV доступен в профиле в разделе «Финансы». После входа на другом телефоне появятся только данные, отправленные на сервер.",
   "@exportSyncHint": { "description": "Назначение файла CSV и восстановление трат после входа" },
   "syncExpenseLegend": "Значки у трат",
   "@syncExpenseLegend": { "description": "Синхронизация трат - Значки у трат" },

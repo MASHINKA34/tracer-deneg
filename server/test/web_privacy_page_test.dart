@@ -98,7 +98,7 @@ void main() {
           '«Милиончик»</h1>',
         ),
       );
-      expect(page.text, contains('Версия 1 от 26.11.2026.'));
+      expect(page.text, contains('Версия 3 от 28.12.2026.'));
       expect(page.html, contains('<a href="/delete-account">'));
     });
 

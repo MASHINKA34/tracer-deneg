@@ -324,7 +324,7 @@ void main() {
             'INFO  \\[budgets\\] budget join ok result=joined '
             'budgetId=${family.id} userId=${boris.id} code=MLN-\\*\\*\\*\\* '
             'role=member avatarColor=orange seqReissued=budget:1,members:2,'
-            'categories:11,recurring:1,expenses:1 paydayPlans=0 '
+            'categories:11,recurring:1,expenses:1 paydayPlans=0 finance=0 '
             'seq=\\d+ in \\d+ms rid=$rid',
           ),
         ),

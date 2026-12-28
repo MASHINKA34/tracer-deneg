@@ -48,8 +48,10 @@ enum WidgetUpdateSource {
   final bool redraw;
 }
 
-typedef WidgetDayTotals =
-    Future<Map<int, Money>> Function(String budgetId, YearMonth month);
+typedef WidgetDayTotals = Future<Map<int, Money>> Function(
+  String budgetId,
+  YearMonth month,
+);
 
 typedef WidgetSignedOutReason = String? Function();
 
@@ -388,7 +390,9 @@ final widgetUpdateTimerProvider = Provider<TriggerTimer>(
 
 final widgetExpenseChangesProvider = Provider<Stream<Set<TableUpdate>>>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  return db.tableUpdates(TableUpdateQuery.onTable(db.expenses));
+  return db.tableUpdates(
+    TableUpdateQuery.onAllTables([db.expenses, db.financeRecords]),
+  );
 }, name: 'widgetExpenseChanges');
 
 final widgetUpdaterProvider = Provider<WidgetUpdater>((ref) {

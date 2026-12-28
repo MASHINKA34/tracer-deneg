@@ -4289,6 +4289,889 @@ class PaydayPlansCompanion extends UpdateCompanion<PaydayPlanEntry> {
   }
 }
 
+class $FinanceRecordsTable extends FinanceRecords
+    with TableInfo<$FinanceRecordsTable, FinanceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FinanceRecordsTable(this.attachedDatabase, [this._alias]);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, String> updatedAt =
+      GeneratedColumn<String>(
+        'updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($FinanceRecordsTable.$converterupdatedAt);
+  static const VerificationMeta _updatedByMeta = const VerificationMeta(
+    'updatedBy',
+  );
+  @override
+  late final GeneratedColumn<String> updatedBy = GeneratedColumn<String>(
+    'updated_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, String> deletedAt =
+      GeneratedColumn<String>(
+        'deleted_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($FinanceRecordsTable.$converterdeletedAtn);
+  static const VerificationMeta _serverSeqMeta = const VerificationMeta(
+    'serverSeq',
+  );
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+    'server_seq',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _budgetIdMeta = const VerificationMeta(
+    'budgetId',
+  );
+  @override
+  late final GeneratedColumn<String> budgetId = GeneratedColumn<String>(
+    'budget_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<FinanceKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<FinanceKind>($FinanceRecordsTable.$converterkind);
+  static const VerificationMeta _amountKopecksMeta = const VerificationMeta(
+    'amountKopecks',
+  );
+  @override
+  late final GeneratedColumn<int> amountKopecks = GeneratedColumn<int>(
+    'amount_kopecks',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _savedKopecksMeta = const VerificationMeta(
+    'savedKopecks',
+  );
+  @override
+  late final GeneratedColumn<int> savedKopecks = GeneratedColumn<int>(
+    'saved_kopecks',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetAccountIdMeta = const VerificationMeta(
+    'targetAccountId',
+  );
+  @override
+  late final GeneratedColumn<String> targetAccountId = GeneratedColumn<String>(
+    'target_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expenseIdMeta = const VerificationMeta(
+    'expenseId',
+  );
+  @override
+  late final GeneratedColumn<String> expenseId = GeneratedColumn<String>(
+    'expense_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<LocalDate?, String> occurredOn =
+      GeneratedColumn<String>(
+        'occurred_on',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<LocalDate?>($FinanceRecordsTable.$converteroccurredOnn);
+  @override
+  List<GeneratedColumn> get $columns => [
+    updatedAt,
+    updatedBy,
+    deletedAt,
+    serverSeq,
+    id,
+    budgetId,
+    kind,
+    amountKopecks,
+    savedKopecks,
+    title,
+    accountId,
+    targetAccountId,
+    expenseId,
+    categoryId,
+    occurredOn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'finance_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FinanceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('updated_by')) {
+      context.handle(
+        _updatedByMeta,
+        updatedBy.isAcceptableOrUnknown(data['updated_by']!, _updatedByMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedByMeta);
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(
+        _serverSeqMeta,
+        serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('budget_id')) {
+      context.handle(
+        _budgetIdMeta,
+        budgetId.isAcceptableOrUnknown(data['budget_id']!, _budgetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_budgetIdMeta);
+    }
+    if (data.containsKey('amount_kopecks')) {
+      context.handle(
+        _amountKopecksMeta,
+        amountKopecks.isAcceptableOrUnknown(
+          data['amount_kopecks']!,
+          _amountKopecksMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountKopecksMeta);
+    }
+    if (data.containsKey('saved_kopecks')) {
+      context.handle(
+        _savedKopecksMeta,
+        savedKopecks.isAcceptableOrUnknown(
+          data['saved_kopecks']!,
+          _savedKopecksMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_savedKopecksMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    }
+    if (data.containsKey('target_account_id')) {
+      context.handle(
+        _targetAccountIdMeta,
+        targetAccountId.isAcceptableOrUnknown(
+          data['target_account_id']!,
+          _targetAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expense_id')) {
+      context.handle(
+        _expenseIdMeta,
+        expenseId.isAcceptableOrUnknown(data['expense_id']!, _expenseIdMeta),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FinanceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FinanceRow(
+      updatedAt: $FinanceRecordsTable.$converterupdatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}updated_at'],
+        )!,
+      ),
+      updatedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_by'],
+      )!,
+      deletedAt: $FinanceRecordsTable.$converterdeletedAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}deleted_at'],
+        ),
+      ),
+      serverSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_seq'],
+      ),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      budgetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}budget_id'],
+      )!,
+      kind: $FinanceRecordsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      amountKopecks: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_kopecks'],
+      )!,
+      savedKopecks: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}saved_kopecks'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      ),
+      targetAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_account_id'],
+      ),
+      expenseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expense_id'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      ),
+      occurredOn: $FinanceRecordsTable.$converteroccurredOnn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}occurred_on'],
+        ),
+      ),
+    );
+  }
+
+  @override
+  $FinanceRecordsTable createAlias(String alias) {
+    return $FinanceRecordsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, String> $converterupdatedAt =
+      const InstantConverter();
+  static TypeConverter<DateTime, String> $converterdeletedAt =
+      const InstantConverter();
+  static TypeConverter<DateTime?, String?> $converterdeletedAtn =
+      NullAwareTypeConverter.wrap($converterdeletedAt);
+  static JsonTypeConverter2<FinanceKind, String, String> $converterkind =
+      const EnumNameConverter<FinanceKind>(FinanceKind.values);
+  static TypeConverter<LocalDate, String> $converteroccurredOn =
+      const LocalDateConverter();
+  static TypeConverter<LocalDate?, String?> $converteroccurredOnn =
+      NullAwareTypeConverter.wrap($converteroccurredOn);
+}
+
+class FinanceRow extends DataClass implements Insertable<FinanceRow> {
+  final DateTime updatedAt;
+  final String updatedBy;
+  final DateTime? deletedAt;
+  final int? serverSeq;
+  final String id;
+  final String budgetId;
+  final FinanceKind kind;
+  final int amountKopecks;
+  final int savedKopecks;
+  final String title;
+  final String? accountId;
+  final String? targetAccountId;
+  final String? expenseId;
+  final String? categoryId;
+  final LocalDate? occurredOn;
+  const FinanceRow({
+    required this.updatedAt,
+    required this.updatedBy,
+    this.deletedAt,
+    this.serverSeq,
+    required this.id,
+    required this.budgetId,
+    required this.kind,
+    required this.amountKopecks,
+    required this.savedKopecks,
+    required this.title,
+    this.accountId,
+    this.targetAccountId,
+    this.expenseId,
+    this.categoryId,
+    this.occurredOn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    {
+      map['updated_at'] = Variable<String>(
+        $FinanceRecordsTable.$converterupdatedAt.toSql(updatedAt),
+      );
+    }
+    map['updated_by'] = Variable<String>(updatedBy);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(
+        $FinanceRecordsTable.$converterdeletedAtn.toSql(deletedAt),
+      );
+    }
+    if (!nullToAbsent || serverSeq != null) {
+      map['server_seq'] = Variable<int>(serverSeq);
+    }
+    map['id'] = Variable<String>(id);
+    map['budget_id'] = Variable<String>(budgetId);
+    {
+      map['kind'] = Variable<String>(
+        $FinanceRecordsTable.$converterkind.toSql(kind),
+      );
+    }
+    map['amount_kopecks'] = Variable<int>(amountKopecks);
+    map['saved_kopecks'] = Variable<int>(savedKopecks);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || accountId != null) {
+      map['account_id'] = Variable<String>(accountId);
+    }
+    if (!nullToAbsent || targetAccountId != null) {
+      map['target_account_id'] = Variable<String>(targetAccountId);
+    }
+    if (!nullToAbsent || expenseId != null) {
+      map['expense_id'] = Variable<String>(expenseId);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
+    }
+    if (!nullToAbsent || occurredOn != null) {
+      map['occurred_on'] = Variable<String>(
+        $FinanceRecordsTable.$converteroccurredOnn.toSql(occurredOn),
+      );
+    }
+    return map;
+  }
+
+  FinanceRecordsCompanion toCompanion(bool nullToAbsent) {
+    return FinanceRecordsCompanion(
+      updatedAt: Value(updatedAt),
+      updatedBy: Value(updatedBy),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverSeq: serverSeq == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSeq),
+      id: Value(id),
+      budgetId: Value(budgetId),
+      kind: Value(kind),
+      amountKopecks: Value(amountKopecks),
+      savedKopecks: Value(savedKopecks),
+      title: Value(title),
+      accountId: accountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountId),
+      targetAccountId: targetAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetAccountId),
+      expenseId: expenseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expenseId),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      occurredOn: occurredOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(occurredOn),
+    );
+  }
+
+  factory FinanceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FinanceRow(
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      updatedBy: serializer.fromJson<String>(json['updatedBy']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      serverSeq: serializer.fromJson<int?>(json['serverSeq']),
+      id: serializer.fromJson<String>(json['id']),
+      budgetId: serializer.fromJson<String>(json['budgetId']),
+      kind: $FinanceRecordsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      amountKopecks: serializer.fromJson<int>(json['amountKopecks']),
+      savedKopecks: serializer.fromJson<int>(json['savedKopecks']),
+      title: serializer.fromJson<String>(json['title']),
+      accountId: serializer.fromJson<String?>(json['accountId']),
+      targetAccountId: serializer.fromJson<String?>(json['targetAccountId']),
+      expenseId: serializer.fromJson<String?>(json['expenseId']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
+      occurredOn: serializer.fromJson<LocalDate?>(json['occurredOn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'updatedBy': serializer.toJson<String>(updatedBy),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'serverSeq': serializer.toJson<int?>(serverSeq),
+      'id': serializer.toJson<String>(id),
+      'budgetId': serializer.toJson<String>(budgetId),
+      'kind': serializer.toJson<String>(
+        $FinanceRecordsTable.$converterkind.toJson(kind),
+      ),
+      'amountKopecks': serializer.toJson<int>(amountKopecks),
+      'savedKopecks': serializer.toJson<int>(savedKopecks),
+      'title': serializer.toJson<String>(title),
+      'accountId': serializer.toJson<String?>(accountId),
+      'targetAccountId': serializer.toJson<String?>(targetAccountId),
+      'expenseId': serializer.toJson<String?>(expenseId),
+      'categoryId': serializer.toJson<String?>(categoryId),
+      'occurredOn': serializer.toJson<LocalDate?>(occurredOn),
+    };
+  }
+
+  FinanceRow copyWith({
+    DateTime? updatedAt,
+    String? updatedBy,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<int?> serverSeq = const Value.absent(),
+    String? id,
+    String? budgetId,
+    FinanceKind? kind,
+    int? amountKopecks,
+    int? savedKopecks,
+    String? title,
+    Value<String?> accountId = const Value.absent(),
+    Value<String?> targetAccountId = const Value.absent(),
+    Value<String?> expenseId = const Value.absent(),
+    Value<String?> categoryId = const Value.absent(),
+    Value<LocalDate?> occurredOn = const Value.absent(),
+  }) => FinanceRow(
+    updatedAt: updatedAt ?? this.updatedAt,
+    updatedBy: updatedBy ?? this.updatedBy,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
+    id: id ?? this.id,
+    budgetId: budgetId ?? this.budgetId,
+    kind: kind ?? this.kind,
+    amountKopecks: amountKopecks ?? this.amountKopecks,
+    savedKopecks: savedKopecks ?? this.savedKopecks,
+    title: title ?? this.title,
+    accountId: accountId.present ? accountId.value : this.accountId,
+    targetAccountId: targetAccountId.present
+        ? targetAccountId.value
+        : this.targetAccountId,
+    expenseId: expenseId.present ? expenseId.value : this.expenseId,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    occurredOn: occurredOn.present ? occurredOn.value : this.occurredOn,
+  );
+  FinanceRow copyWithCompanion(FinanceRecordsCompanion data) {
+    return FinanceRow(
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      updatedBy: data.updatedBy.present ? data.updatedBy.value : this.updatedBy,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+      id: data.id.present ? data.id.value : this.id,
+      budgetId: data.budgetId.present ? data.budgetId.value : this.budgetId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      amountKopecks: data.amountKopecks.present
+          ? data.amountKopecks.value
+          : this.amountKopecks,
+      savedKopecks: data.savedKopecks.present
+          ? data.savedKopecks.value
+          : this.savedKopecks,
+      title: data.title.present ? data.title.value : this.title,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      targetAccountId: data.targetAccountId.present
+          ? data.targetAccountId.value
+          : this.targetAccountId,
+      expenseId: data.expenseId.present ? data.expenseId.value : this.expenseId,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      occurredOn: data.occurredOn.present
+          ? data.occurredOn.value
+          : this.occurredOn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FinanceRow(')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('id: $id, ')
+          ..write('budgetId: $budgetId, ')
+          ..write('kind: $kind, ')
+          ..write('amountKopecks: $amountKopecks, ')
+          ..write('savedKopecks: $savedKopecks, ')
+          ..write('title: $title, ')
+          ..write('accountId: $accountId, ')
+          ..write('targetAccountId: $targetAccountId, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('occurredOn: $occurredOn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    updatedAt,
+    updatedBy,
+    deletedAt,
+    serverSeq,
+    id,
+    budgetId,
+    kind,
+    amountKopecks,
+    savedKopecks,
+    title,
+    accountId,
+    targetAccountId,
+    expenseId,
+    categoryId,
+    occurredOn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FinanceRow &&
+          other.updatedAt == this.updatedAt &&
+          other.updatedBy == this.updatedBy &&
+          other.deletedAt == this.deletedAt &&
+          other.serverSeq == this.serverSeq &&
+          other.id == this.id &&
+          other.budgetId == this.budgetId &&
+          other.kind == this.kind &&
+          other.amountKopecks == this.amountKopecks &&
+          other.savedKopecks == this.savedKopecks &&
+          other.title == this.title &&
+          other.accountId == this.accountId &&
+          other.targetAccountId == this.targetAccountId &&
+          other.expenseId == this.expenseId &&
+          other.categoryId == this.categoryId &&
+          other.occurredOn == this.occurredOn);
+}
+
+class FinanceRecordsCompanion extends UpdateCompanion<FinanceRow> {
+  final Value<DateTime> updatedAt;
+  final Value<String> updatedBy;
+  final Value<DateTime?> deletedAt;
+  final Value<int?> serverSeq;
+  final Value<String> id;
+  final Value<String> budgetId;
+  final Value<FinanceKind> kind;
+  final Value<int> amountKopecks;
+  final Value<int> savedKopecks;
+  final Value<String> title;
+  final Value<String?> accountId;
+  final Value<String?> targetAccountId;
+  final Value<String?> expenseId;
+  final Value<String?> categoryId;
+  final Value<LocalDate?> occurredOn;
+  final Value<int> rowid;
+  const FinanceRecordsCompanion({
+    this.updatedAt = const Value.absent(),
+    this.updatedBy = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.id = const Value.absent(),
+    this.budgetId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.amountKopecks = const Value.absent(),
+    this.savedKopecks = const Value.absent(),
+    this.title = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.targetAccountId = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.occurredOn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FinanceRecordsCompanion.insert({
+    required DateTime updatedAt,
+    required String updatedBy,
+    this.deletedAt = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    required String id,
+    required String budgetId,
+    required FinanceKind kind,
+    required int amountKopecks,
+    required int savedKopecks,
+    required String title,
+    this.accountId = const Value.absent(),
+    this.targetAccountId = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.occurredOn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : updatedAt = Value(updatedAt),
+       updatedBy = Value(updatedBy),
+       id = Value(id),
+       budgetId = Value(budgetId),
+       kind = Value(kind),
+       amountKopecks = Value(amountKopecks),
+       savedKopecks = Value(savedKopecks),
+       title = Value(title);
+  static Insertable<FinanceRow> custom({
+    Expression<String>? updatedAt,
+    Expression<String>? updatedBy,
+    Expression<String>? deletedAt,
+    Expression<int>? serverSeq,
+    Expression<String>? id,
+    Expression<String>? budgetId,
+    Expression<String>? kind,
+    Expression<int>? amountKopecks,
+    Expression<int>? savedKopecks,
+    Expression<String>? title,
+    Expression<String>? accountId,
+    Expression<String>? targetAccountId,
+    Expression<String>? expenseId,
+    Expression<String>? categoryId,
+    Expression<String>? occurredOn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (updatedBy != null) 'updated_by': updatedBy,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (id != null) 'id': id,
+      if (budgetId != null) 'budget_id': budgetId,
+      if (kind != null) 'kind': kind,
+      if (amountKopecks != null) 'amount_kopecks': amountKopecks,
+      if (savedKopecks != null) 'saved_kopecks': savedKopecks,
+      if (title != null) 'title': title,
+      if (accountId != null) 'account_id': accountId,
+      if (targetAccountId != null) 'target_account_id': targetAccountId,
+      if (expenseId != null) 'expense_id': expenseId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (occurredOn != null) 'occurred_on': occurredOn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FinanceRecordsCompanion copyWith({
+    Value<DateTime>? updatedAt,
+    Value<String>? updatedBy,
+    Value<DateTime?>? deletedAt,
+    Value<int?>? serverSeq,
+    Value<String>? id,
+    Value<String>? budgetId,
+    Value<FinanceKind>? kind,
+    Value<int>? amountKopecks,
+    Value<int>? savedKopecks,
+    Value<String>? title,
+    Value<String?>? accountId,
+    Value<String?>? targetAccountId,
+    Value<String?>? expenseId,
+    Value<String?>? categoryId,
+    Value<LocalDate?>? occurredOn,
+    Value<int>? rowid,
+  }) {
+    return FinanceRecordsCompanion(
+      updatedAt: updatedAt ?? this.updatedAt,
+      updatedBy: updatedBy ?? this.updatedBy,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverSeq: serverSeq ?? this.serverSeq,
+      id: id ?? this.id,
+      budgetId: budgetId ?? this.budgetId,
+      kind: kind ?? this.kind,
+      amountKopecks: amountKopecks ?? this.amountKopecks,
+      savedKopecks: savedKopecks ?? this.savedKopecks,
+      title: title ?? this.title,
+      accountId: accountId ?? this.accountId,
+      targetAccountId: targetAccountId ?? this.targetAccountId,
+      expenseId: expenseId ?? this.expenseId,
+      categoryId: categoryId ?? this.categoryId,
+      occurredOn: occurredOn ?? this.occurredOn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(
+        $FinanceRecordsTable.$converterupdatedAt.toSql(updatedAt.value),
+      );
+    }
+    if (updatedBy.present) {
+      map['updated_by'] = Variable<String>(updatedBy.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(
+        $FinanceRecordsTable.$converterdeletedAtn.toSql(deletedAt.value),
+      );
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (budgetId.present) {
+      map['budget_id'] = Variable<String>(budgetId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $FinanceRecordsTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (amountKopecks.present) {
+      map['amount_kopecks'] = Variable<int>(amountKopecks.value);
+    }
+    if (savedKopecks.present) {
+      map['saved_kopecks'] = Variable<int>(savedKopecks.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (targetAccountId.present) {
+      map['target_account_id'] = Variable<String>(targetAccountId.value);
+    }
+    if (expenseId.present) {
+      map['expense_id'] = Variable<String>(expenseId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (occurredOn.present) {
+      map['occurred_on'] = Variable<String>(
+        $FinanceRecordsTable.$converteroccurredOnn.toSql(occurredOn.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FinanceRecordsCompanion(')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedBy: $updatedBy, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('id: $id, ')
+          ..write('budgetId: $budgetId, ')
+          ..write('kind: $kind, ')
+          ..write('amountKopecks: $amountKopecks, ')
+          ..write('savedKopecks: $savedKopecks, ')
+          ..write('title: $title, ')
+          ..write('accountId: $accountId, ')
+          ..write('targetAccountId: $targetAccountId, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('occurredOn: $occurredOn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MemberProfilesTable extends MemberProfiles
     with TableInfo<$MemberProfilesTable, MemberProfileEntry> {
   @override
@@ -5808,6 +6691,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ExpensesTable expenses = $ExpensesTable(this);
   late final $RecurringRulesTable recurringRules = $RecurringRulesTable(this);
   late final $PaydayPlansTable paydayPlans = $PaydayPlansTable(this);
+  late final $FinanceRecordsTable financeRecords = $FinanceRecordsTable(this);
   late final $MemberProfilesTable memberProfiles = $MemberProfilesTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncStatesTable syncStates = $SyncStatesTable(this);
@@ -5828,6 +6712,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'expenses_recurring_month',
     'CREATE INDEX expenses_recurring_month ON expenses (recurring_id, recurring_month)',
   );
+  late final Index financeByBudget = Index(
+    'finance_by_budget',
+    'CREATE INDEX finance_by_budget ON finance_records (budget_id, kind)',
+  );
+  late final Index financeByExpense = Index(
+    'finance_by_expense',
+    'CREATE INDEX finance_by_expense ON finance_records (expense_id, kind)',
+  );
   late final Index outboxNotBefore = Index(
     'outbox_not_before',
     'CREATE INDEX outbox_not_before ON outbox (not_before, id)',
@@ -5843,6 +6735,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     expenses,
     recurringRules,
     paydayPlans,
+    financeRecords,
     memberProfiles,
     outbox,
     syncStates,
@@ -5851,6 +6744,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     expensesBudgetSpentOn,
     expensesBudgetDeleted,
     expensesRecurringMonth,
+    financeByBudget,
+    financeByExpense,
     outboxNotBefore,
   ];
 }
@@ -7942,6 +8837,422 @@ typedef $$PaydayPlansTableProcessedTableManager =
       PaydayPlanEntry,
       PrefetchHooks Function()
     >;
+typedef $$FinanceRecordsTableCreateCompanionBuilder =
+    FinanceRecordsCompanion Function({
+      required DateTime updatedAt,
+      required String updatedBy,
+      Value<DateTime?> deletedAt,
+      Value<int?> serverSeq,
+      required String id,
+      required String budgetId,
+      required FinanceKind kind,
+      required int amountKopecks,
+      required int savedKopecks,
+      required String title,
+      Value<String?> accountId,
+      Value<String?> targetAccountId,
+      Value<String?> expenseId,
+      Value<String?> categoryId,
+      Value<LocalDate?> occurredOn,
+      Value<int> rowid,
+    });
+typedef $$FinanceRecordsTableUpdateCompanionBuilder =
+    FinanceRecordsCompanion Function({
+      Value<DateTime> updatedAt,
+      Value<String> updatedBy,
+      Value<DateTime?> deletedAt,
+      Value<int?> serverSeq,
+      Value<String> id,
+      Value<String> budgetId,
+      Value<FinanceKind> kind,
+      Value<int> amountKopecks,
+      Value<int> savedKopecks,
+      Value<String> title,
+      Value<String?> accountId,
+      Value<String?> targetAccountId,
+      Value<String?> expenseId,
+      Value<String?> categoryId,
+      Value<LocalDate?> occurredOn,
+      Value<int> rowid,
+    });
+
+class $$FinanceRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $FinanceRecordsTable> {
+  $$FinanceRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnWithTypeConverterFilters<DateTime, DateTime, String> get updatedAt =>
+      $composableBuilder(
+        column: $table.updatedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, String> get deletedAt =>
+      $composableBuilder(
+        column: $table.deletedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get budgetId => $composableBuilder(
+    column: $table.budgetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<FinanceKind, FinanceKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get savedKopecks => $composableBuilder(
+    column: $table.savedKopecks,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetAccountId => $composableBuilder(
+    column: $table.targetAccountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get expenseId => $composableBuilder(
+    column: $table.expenseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<LocalDate?, LocalDate, String>
+  get occurredOn => $composableBuilder(
+    column: $table.occurredOn,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+}
+
+class $$FinanceRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FinanceRecordsTable> {
+  $$FinanceRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedBy => $composableBuilder(
+    column: $table.updatedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get budgetId => $composableBuilder(
+    column: $table.budgetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get savedKopecks => $composableBuilder(
+    column: $table.savedKopecks,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetAccountId => $composableBuilder(
+    column: $table.targetAccountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get expenseId => $composableBuilder(
+    column: $table.expenseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurredOn => $composableBuilder(
+    column: $table.occurredOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FinanceRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FinanceRecordsTable> {
+  $$FinanceRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumnWithTypeConverter<DateTime, String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedBy =>
+      $composableBuilder(column: $table.updatedBy, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get budgetId =>
+      $composableBuilder(column: $table.budgetId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<FinanceKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get amountKopecks => $composableBuilder(
+    column: $table.amountKopecks,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get savedKopecks => $composableBuilder(
+    column: $table.savedKopecks,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get targetAccountId => $composableBuilder(
+    column: $table.targetAccountId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get expenseId =>
+      $composableBuilder(column: $table.expenseId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<LocalDate?, String> get occurredOn =>
+      $composableBuilder(
+        column: $table.occurredOn,
+        builder: (column) => column,
+      );
+}
+
+class $$FinanceRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FinanceRecordsTable,
+          FinanceRow,
+          $$FinanceRecordsTableFilterComposer,
+          $$FinanceRecordsTableOrderingComposer,
+          $$FinanceRecordsTableAnnotationComposer,
+          $$FinanceRecordsTableCreateCompanionBuilder,
+          $$FinanceRecordsTableUpdateCompanionBuilder,
+          (
+            FinanceRow,
+            BaseReferences<_$AppDatabase, $FinanceRecordsTable, FinanceRow>,
+          ),
+          FinanceRow,
+          PrefetchHooks Function()
+        > {
+  $$FinanceRecordsTableTableManager(
+    _$AppDatabase db,
+    $FinanceRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FinanceRecordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FinanceRecordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FinanceRecordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> updatedBy = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> budgetId = const Value.absent(),
+                Value<FinanceKind> kind = const Value.absent(),
+                Value<int> amountKopecks = const Value.absent(),
+                Value<int> savedKopecks = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String?> accountId = const Value.absent(),
+                Value<String?> targetAccountId = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                Value<LocalDate?> occurredOn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FinanceRecordsCompanion(
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
+                deletedAt: deletedAt,
+                serverSeq: serverSeq,
+                id: id,
+                budgetId: budgetId,
+                kind: kind,
+                amountKopecks: amountKopecks,
+                savedKopecks: savedKopecks,
+                title: title,
+                accountId: accountId,
+                targetAccountId: targetAccountId,
+                expenseId: expenseId,
+                categoryId: categoryId,
+                occurredOn: occurredOn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime updatedAt,
+                required String updatedBy,
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                required String id,
+                required String budgetId,
+                required FinanceKind kind,
+                required int amountKopecks,
+                required int savedKopecks,
+                required String title,
+                Value<String?> accountId = const Value.absent(),
+                Value<String?> targetAccountId = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                Value<LocalDate?> occurredOn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FinanceRecordsCompanion.insert(
+                updatedAt: updatedAt,
+                updatedBy: updatedBy,
+                deletedAt: deletedAt,
+                serverSeq: serverSeq,
+                id: id,
+                budgetId: budgetId,
+                kind: kind,
+                amountKopecks: amountKopecks,
+                savedKopecks: savedKopecks,
+                title: title,
+                accountId: accountId,
+                targetAccountId: targetAccountId,
+                expenseId: expenseId,
+                categoryId: categoryId,
+                occurredOn: occurredOn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$FinanceRecordsTable, FinanceRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $FinanceRecordsTable,
+                    FinanceRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FinanceRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FinanceRecordsTable,
+      FinanceRow,
+      $$FinanceRecordsTableFilterComposer,
+      $$FinanceRecordsTableOrderingComposer,
+      $$FinanceRecordsTableAnnotationComposer,
+      $$FinanceRecordsTableCreateCompanionBuilder,
+      $$FinanceRecordsTableUpdateCompanionBuilder,
+      (
+        FinanceRow,
+        BaseReferences<_$AppDatabase, $FinanceRecordsTable, FinanceRow>,
+      ),
+      FinanceRow,
+      PrefetchHooks Function()
+    >;
 typedef $$MemberProfilesTableCreateCompanionBuilder =
     MemberProfilesCompanion Function({
       required String userId,
@@ -8811,6 +10122,8 @@ class $AppDatabaseManager {
       $$RecurringRulesTableTableManager(_db, _db.recurringRules);
   $$PaydayPlansTableTableManager get paydayPlans =>
       $$PaydayPlansTableTableManager(_db, _db.paydayPlans);
+  $$FinanceRecordsTableTableManager get financeRecords =>
+      $$FinanceRecordsTableTableManager(_db, _db.financeRecords);
   $$MemberProfilesTableTableManager get memberProfiles =>
       $$MemberProfilesTableTableManager(_db, _db.memberProfiles);
   $$OutboxTableTableManager get outbox =>

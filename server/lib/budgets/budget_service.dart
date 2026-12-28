@@ -110,6 +110,7 @@ const String deletedBudgetName = 'Удалённый бюджет';
 const String deletedBudgetEmoji = '📦';
 
 typedef BudgetContentErased = ({
+  int finance,
   int categories,
   int expenses,
   int recurring,
@@ -117,6 +118,7 @@ typedef BudgetContentErased = ({
 });
 
 typedef _Erased = ({
+  int finance,
   int categories,
   int expenses,
   int recurring,
@@ -131,6 +133,7 @@ Future<BudgetContentErased> eraseBudgetContent(
 ) async {
   final counts = <String, int>{};
   for (final table in const [
+    'finance_entries',
     'expenses',
     'recurring_rules',
     'categories',
@@ -145,6 +148,7 @@ Future<BudgetContentErased> eraseBudgetContent(
     counts[table] = result.affectedRows;
   }
   return (
+    finance: counts['finance_entries']!,
     categories: counts['categories']!,
     expenses: counts['expenses']!,
     recurring: counts['recurring_rules']!,
@@ -527,6 +531,7 @@ class BudgetService {
         'categories:${counts['categories']},'
         'recurring:${counts['recurring']},expenses:${counts['expenses']} '
         'paydayPlans=${counts['paydayPlans']} '
+        'finance=${counts['finance']} '
         'seq=${joined.budget.seq} in ${sw.elapsedMilliseconds}ms',
       );
       _notify(
@@ -877,6 +882,7 @@ class BudgetService {
       expenses: erased.expenses,
       recurring: erased.recurring,
       paydayPlans: erased.paydayPlans,
+      finance: erased.finance,
       invites: invites,
     );
   }
@@ -1086,6 +1092,9 @@ const Map<String, String> _reissueSql = {
   'paydayPlans':
       'UPDATE payday_plans SET budget_id = budget_id '
       r'WHERE budget_id = $1::uuid',
+  'finance':
+      'UPDATE finance_entries SET budget_id = budget_id '
+      r'WHERE budget_id = $1::uuid AND deleted_at IS NULL',
 };
 
 CategoryColor _nextAvatarColor(List<String> used) {
@@ -1108,7 +1117,7 @@ String _reasonCode(BudgetFailureReason reason) => switch (reason) {
 String _describeErased(_Erased e) =>
     'erased=categories:${e.categories},expenses:${e.expenses},'
     'recurring:${e.recurring} invitesRevoked=${e.invites} '
-    'paydayPlansErased=${e.paydayPlans}';
+    'paydayPlansErased=${e.paydayPlans} financeErased=${e.finance}';
 
 Budget _budgetFromRow(pg.ResultRow row) => Budget(
   id: row[0]! as String,

@@ -13,6 +13,7 @@ const _tables = [
   'expenses',
   'recurring_rules',
   'payday_plans',
+  'finance_records',
   'member_profiles',
   'outbox',
   'sync_state',
@@ -26,6 +27,7 @@ const _syncTables = [
   'expenses',
   'recurring_rules',
   'payday_plans',
+  'finance_records',
 ];
 
 const _syncColumns = ['updated_at', 'updated_by', 'deleted_at', 'server_seq'];
@@ -77,8 +79,8 @@ void main() {
     return [for (final r in rows) r.read<String>('name')];
   }
 
-  test('схема версии 6 создаётся в памяти с десятью таблицами', () async {
-    expect(db.schemaVersion, 6);
+  test('схема версии 7 создаётся в памяти с одиннадцатью таблицами', () async {
+    expect(db.schemaVersion, 7);
     expect(await names('table'), unorderedEquals(_tables));
   });
 
@@ -91,6 +93,8 @@ void main() {
         'expenses_budget_deleted',
         'expenses_recurring_month',
         'outbox_not_before',
+        'finance_by_budget',
+        'finance_by_expense',
       ]),
     );
     expect(await indexColumns('expenses_budget_spent_on'), [
@@ -258,7 +262,7 @@ void main() {
         .where((m) => m.startsWith('schema created'))
         .toList();
     expect(created, hasLength(1));
-    expect(created.single, contains('version=6'));
+    expect(created.single, contains('version=7'));
     expect(created.single, contains('tables=${_tables.join(',')}'));
     expect(created.single, matches(RegExp(r'in \d+ms$')));
   });

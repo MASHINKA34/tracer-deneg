@@ -16,6 +16,7 @@ enum _Kind {
   expense,
   recurring,
   paydayPlan,
+  finance,
   removed,
 }
 
@@ -69,6 +70,17 @@ const String _paydayPlansSql =
     '${_activeBudgets}SELECT budget_id, amount_kopecks, start_on::text, '
     'payday::text, updated_at, updated_by, seq FROM payday_plans '
     'WHERE budget_id IN (SELECT id FROM active) AND $_range';
+
+const String _financeSql =
+    '${_activeBudgets}SELECT id, budget_id, kind, amount_kopecks, '
+    'saved_kopecks, title, account_id, target_account_id, expense_id, '
+    'category_id, occurred_on::text, updated_at, updated_by, deleted_at, seq '
+    'FROM finance_entries f WHERE budget_id IN (SELECT id FROM active) '
+    // Участнику обоих бюджетов нужна только действующая версия привязки.
+    // Остальным видна последняя доступная им отметка снятия без новых данных.
+    'AND (NOT f.detached OR NOT EXISTS (SELECT 1 FROM finance_entries other '
+    'WHERE other.id = f.id AND other.budget_id IN (SELECT id FROM active) '
+    'AND (NOT other.detached OR other.seq > f.seq))) AND $_range';
 
 const String _profilesSql =
     'WITH shared_budgets AS (SELECT m.budget_id AS id FROM budget_members m '
@@ -158,6 +170,7 @@ class PullService {
         'expenses=${response.expenses.length} '
         'recurring=${response.recurring.length} '
         'paydayPlans=${response.paydayPlans.length} '
+        'finance=${response.finance.length} '
         'removed=${response.removedBudgetIds.length} '
         'total=${response.totalCount} hasMore=${response.hasMore} '
         'limit=${query.limit} bound=$bound in ${sw.elapsedMilliseconds}ms',
@@ -287,6 +300,13 @@ class PullService {
         6,
       ),
       ...await select(
+        'pull finance entries',
+        _financeSql,
+        _Kind.finance,
+        _finance,
+        14,
+      ),
+      ...await select(
         'pull removed budgets',
         _removedSql,
         _Kind.removed,
@@ -342,6 +362,7 @@ SyncPullResponse _response(List<_Item> items, int cursor, bool hasMore) {
     expenses: of<Expense>(_Kind.expense),
     recurring: of<RecurringRule>(_Kind.recurring),
     paydayPlans: of<PaydayPlan>(_Kind.paydayPlan),
+    finance: of<FinanceEntry>(_Kind.finance),
     removedBudgetIds: [for (final r in removed) r.id],
     deletedBudgetIds: [
       for (final r in removed)
@@ -425,6 +446,24 @@ PaydayPlan _paydayPlan(pg.ResultRow row) => PaydayPlan(
   updatedAt: row[4]! as DateTime,
   updatedBy: row[5]! as String,
   seq: row[6]! as int,
+);
+
+FinanceEntry _finance(pg.ResultRow row) => FinanceEntry(
+  id: row[0]! as String,
+  budgetId: row[1]! as String,
+  kind: FinanceKind.values.byName(row[2]! as String),
+  amountKopecks: row[3]! as int,
+  savedKopecks: row[4]! as int,
+  title: row[5]! as String,
+  accountId: row[6] as String?,
+  targetAccountId: row[7] as String?,
+  expenseId: row[8] as String?,
+  categoryId: row[9] as String?,
+  occurredOn: row[10] == null ? null : LocalDate.parse(row[10]! as String),
+  updatedAt: row[11]! as DateTime,
+  updatedBy: row[12]! as String,
+  deletedAt: row[13] as DateTime?,
+  seq: row[14]! as int,
 );
 
 RecurringRule _recurring(pg.ResultRow row) => RecurringRule(

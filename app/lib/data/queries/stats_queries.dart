@@ -3,6 +3,7 @@ import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
 import '../db/converters.dart';
+import 'net_amount.dart';
 import 'query_runner.dart';
 
 final class CategoryTotal {
@@ -66,7 +67,7 @@ final class DriftStatsQueries implements StatsQueries {
     required LocalDate to,
   }) {
     final c = _db.categories;
-    final total = _e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final count = countAll();
     final query = _db.selectOnly(_e)
       ..join([
@@ -83,7 +84,7 @@ final class DriftStatsQueries implements StatsQueries {
     return _runner.watch(
       'category-totals',
       _params(budgetId, from, to),
-      tables: {_e, c},
+      tables: {_db.financeRecords, _e, c},
       rows: (totals) => totals.length,
       run: () async => [
         for (final row in await query.get())
@@ -101,7 +102,7 @@ final class DriftStatsQueries implements StatsQueries {
     final from = LocalDate(year, 1, 1);
     final to = LocalDate(year, 12, 31);
     final month = _e.spentOn.substr(1, 7);
-    final total = _e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final query = _db.selectOnly(_e)
       ..addColumns([month, total])
       ..where(_live(budgetId, from, to))
@@ -109,7 +110,7 @@ final class DriftStatsQueries implements StatsQueries {
     return _runner.watch(
       'month-totals',
       _params(budgetId, from, to),
-      tables: {_e},
+      tables: {_db.financeRecords, _e},
       rows: (totals) => totals.where((m) => !m.isZero).length,
       run: () async {
         final totals = List<Money>.filled(12, Money.zero);

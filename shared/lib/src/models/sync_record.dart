@@ -1,5 +1,5 @@
 /// Синхронизируемые сущности — значение `entity` в `/sync/push`.
-enum SyncEntity { budget, category, expense, recurring, paydayPlan }
+enum SyncEntity { budget, category, expense, recurring, paydayPlan, finance }
 
 /// Общие поля синхронизируемых сущностей (00-spec §8).
 abstract interface class SyncRecord {

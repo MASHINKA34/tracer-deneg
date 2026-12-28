@@ -639,7 +639,7 @@ void main() {
           RegExp(
             'INFO  \\[sync\\] pull userId=${anna.id} '
             'cursor=0→${page.cursor} budgets=1 members=1 profiles=0 '
-            'categories=11 expenses=0 recurring=0 paydayPlans=0 removed=0 total=13 '
+            'categories=11 expenses=0 recurring=0 paydayPlans=0 finance=0 removed=0 total=13 '
             r'hasMore=false limit=500 bound=\d+ in \d+ms rid=\S+',
           ),
         ),

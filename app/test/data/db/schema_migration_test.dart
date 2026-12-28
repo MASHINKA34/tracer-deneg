@@ -10,6 +10,25 @@ import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/db/migrations.dart';
 
 import 'app_database/generated/schema.dart';
+import 'app_database/generated/schema_v6.dart' show DatabaseAtV6;
+
+class _RacingOpen extends AppDatabase {
+  _RacingOpen(super.executor, this.waitForOther);
+  final Future<void> Function() waitForOther;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      await waitForOther();
+      await super.migration.onUpgrade(m, from, to);
+    },
+  );
+}
+
+QueryExecutor _executor(File path) => NativeDatabase.createInBackground(
+  path,
+  setup: (db) => db.execute('PRAGMA busy_timeout = $databaseBusyTimeoutMs'),
+);
 
 class _StepsDatabase extends AppDatabase {
   _StepsDatabase(super.executor, this.steps);
@@ -45,6 +64,64 @@ void main() {
     await sub.cancel();
     tmp.deleteSync(recursive: true);
   });
+
+  test(
+    'экран и WorkManager увидели v6 одновременно, схема меняется один раз',
+    () async {
+      final path = File('${tmp.path}/$databaseFileName');
+      final old = DatabaseAtV6(_executor(path));
+      await old.customStatement(
+        'INSERT INTO sync_state (id, cursor) VALUES (0, 27)',
+      );
+      await old.customStatement(
+        "INSERT INTO local_prefs (key, value) VALUES ('theme','dark')",
+      );
+      await old.close();
+
+      final ready = Completer<void>();
+      var arrived = 0;
+      Future<void> barrier() async {
+        if (++arrived == 2) ready.complete();
+        await ready.future.timeout(const Duration(seconds: 10));
+      }
+
+      final foreground = _RacingOpen(_executor(path), barrier);
+      final background = _RacingOpen(_executor(path), barrier);
+      try {
+        final rows = await Future.wait([
+          foreground.select(foreground.financeRecords).get(),
+          background.select(background.financeRecords).get(),
+        ]);
+        expect(rows, everyElement(isEmpty));
+        expect(
+          (await foreground.select(foreground.syncStates).getSingle()).cursor,
+          0,
+        );
+        expect(
+          (await background.select(background.localPrefs).getSingle()).value,
+          'dark',
+        );
+        expect(
+          records.where(
+            (r) => r.message.contains('migration 6 to 7 added finance'),
+          ),
+          hasLength(1),
+        );
+        expect(
+          records.where(
+            (r) => r.message.contains('schema migration already applied'),
+          ),
+          hasLength(1),
+        );
+        final result = await foreground
+            .customSelect('PRAGMA integrity_check')
+            .getSingle();
+        expect(result.data.values.single, 'ok');
+      } finally {
+        await Future.wait([foreground.close(), background.close()]);
+      }
+    },
+  );
 
   List<LogRecord> dbLogs(Level level) => [
     for (final r in records)

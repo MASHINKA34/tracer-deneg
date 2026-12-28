@@ -2,6 +2,42 @@ import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
 
+FinanceEntry financeFromRow(FinanceRow r) => FinanceEntry(
+  id: r.id,
+  budgetId: r.budgetId,
+  kind: r.kind,
+  amountKopecks: r.amountKopecks,
+  savedKopecks: r.savedKopecks,
+  title: r.title,
+  accountId: r.accountId,
+  targetAccountId: r.targetAccountId,
+  expenseId: r.expenseId,
+  categoryId: r.categoryId,
+  occurredOn: r.occurredOn,
+  updatedBy: r.updatedBy,
+  updatedAt: r.updatedAt,
+  deletedAt: r.deletedAt,
+  seq: r.serverSeq,
+);
+
+FinanceRecordsCompanion financeToRow(FinanceEntry r) => FinanceRow(
+  id: r.id,
+  budgetId: r.budgetId,
+  kind: r.kind,
+  amountKopecks: r.amountKopecks,
+  savedKopecks: r.savedKopecks,
+  title: r.title,
+  accountId: r.accountId,
+  targetAccountId: r.targetAccountId,
+  expenseId: r.expenseId,
+  categoryId: r.categoryId,
+  occurredOn: r.occurredOn,
+  updatedBy: r.updatedBy,
+  updatedAt: r.updatedAt,
+  deletedAt: r.deletedAt,
+  serverSeq: r.seq,
+).toCompanion(false);
+
 Budget budgetFromRow(BudgetEntry r) => Budget(
   id: r.id,
   kind: r.kind,

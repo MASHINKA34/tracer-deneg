@@ -38,6 +38,7 @@ Future<String?> localAccountOwner(AppDatabase db) async {
         'OR EXISTS (SELECT 1 FROM expenses) '
         'OR EXISTS (SELECT 1 FROM recurring_rules) '
         'OR EXISTS (SELECT 1 FROM payday_plans) '
+        'OR EXISTS (SELECT 1 FROM finance_records) '
         'OR EXISTS (SELECT 1 FROM outbox) '
         'OR EXISTS (SELECT 1 FROM local_prefs WHERE key GLOB ?) '
         'OR EXISTS (SELECT 1 FROM sync_state WHERE cursor > 0) AS has_data',
@@ -59,6 +60,7 @@ final class AccountDataRemoval {
     required this.categories,
     required this.expenses,
     required this.recurring,
+    this.finance = 0,
     this.paydayPlans = 0,
     required this.outbox,
     required this.prefs,
@@ -71,6 +73,7 @@ final class AccountDataRemoval {
   final int categories;
   final int expenses;
   final int recurring;
+  final int finance;
   final int paydayPlans;
   final int outbox;
   final List<String> prefs;
@@ -92,6 +95,7 @@ final class AccountDataRemoval {
       categories +
       expenses +
       recurring +
+      finance +
       paydayPlans +
       outbox +
       prefs.length;
@@ -100,7 +104,7 @@ final class AccountDataRemoval {
   String toString() =>
       'budgets=$budgets members=$members profiles=$profiles '
       'categories=$categories expenses=$expenses recurring=$recurring '
-      'paydayPlans=$paydayPlans outbox=$outbox syncState=reset '
+      'paydayPlans=$paydayPlans finance=$finance outbox=$outbox syncState=reset '
       'prefs=[$prefsSummary] keptPrefs=[${keptPrefs.join(',')}]';
 }
 
@@ -127,6 +131,7 @@ final class DriftAccountDataCleaner implements AccountDataCleaner {
         final outbox = await _db.delete(_db.outbox).go();
         final expenses = await _db.delete(_db.expenses).go();
         final recurring = await _db.delete(_db.recurringRules).go();
+        final finance = await _db.delete(_db.financeRecords).go();
         final plans = await _db.delete(_db.paydayPlans).go();
         final categories = await _db.delete(_db.categories).go();
         final members = await _db.delete(_db.budgetMembers).go();
@@ -158,6 +163,7 @@ final class DriftAccountDataCleaner implements AccountDataCleaner {
           categories: categories,
           expenses: expenses,
           recurring: recurring,
+          finance: finance,
           paydayPlans: plans,
           outbox: outbox,
           prefs: dropped,

@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -31,7 +32,15 @@ val releaseSigningProblem: String? = when {
     else -> null
 }
 
+// Один flutter --dart-define=RUSTORE=true для нативной и Dart-частей.
+val storeBuild = providers.gradleProperty("dart-defines").orNull
+    ?.split(",")?.any { String(Base64.getDecoder().decode(it), Charsets.UTF_8) == "RUSTORE=true" } == true
+
 android {
+    buildFeatures { buildConfig = true }
+    if (storeBuild) {
+        sourceSets.getByName("release").manifest.srcFile("src/store/AndroidManifest.xml")
+    }
     namespace = "ru.milionchik.app"
     // targetSdk/compileSdk 36 — значение шаблона Flutter 3.47.7; Google Play с 31.08.2026
     // требует не ниже 36. API 37 требует AGP >= 9.1.1 (в шаблоне 9.1.0) — пересмотреть на этапе 15.
@@ -45,6 +54,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "DIRECT_APK", (!storeBuild).toString())
         // Не меняется после публикации в Google Play.
         applicationId = "ru.milionchik.app"
         minSdk = 30 // Android 11

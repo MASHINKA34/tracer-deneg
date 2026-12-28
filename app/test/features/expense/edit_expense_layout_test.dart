@@ -68,9 +68,21 @@ void main() {
 
     final save = _rect(tester, h.saveButton);
     expect(save, const Rect.fromLTWH(16, 488, 328, 52));
+    final refund = _rect(
+      tester,
+      h.inEdit(
+        find.ancestor(
+          of: find.text('Оформить возврат'),
+          matching: find.byWidgetPredicate((w) => w is TextButton),
+        ),
+      ),
+    );
+    expect(refund.top, greaterThanOrEqualTo(save.bottom));
+    expect(refund.height, greaterThanOrEqualTo(48));
+    expect(refund.bottom, lessThanOrEqualTo(604));
     expect(
       _rect(tester, h.inEdit(find.widgetWithText(AppButton, 'Удалить трату'))),
-      const Rect.fromLTWH(16, 556, 328, 52),
+      const Rect.fromLTWH(16, 604, 328, 52),
     );
     expect(
       _rect(tester, h.inEdit(find.bySemanticsLabel('Назад'))),

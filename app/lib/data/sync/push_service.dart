@@ -40,9 +40,17 @@ PushBatch pushBatchOf(
   // в общем ответе, как и план с бюджетом, у которых общий id.
   final entities = <String, SyncEntity>{};
   for (final p in due) {
+    // На сервере покупки применяются до возвратов. Изменение цены
+    // после отмены возврата должно попасть уже в следующую пачку.
+    if (p.change.entity == SyncEntity.expense &&
+        entities.containsValue(SyncEntity.finance)) {
+      break;
+    }
     final previous = entities[p.change.id];
     if (previous != null &&
-        (previous != p.change.entity || previous == SyncEntity.expense)) {
+        (previous != p.change.entity ||
+            previous == SyncEntity.expense ||
+            previous == SyncEntity.finance)) {
       break;
     }
     entities[p.change.id] = p.change.entity;

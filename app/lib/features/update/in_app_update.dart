@@ -21,10 +21,8 @@ import 'app_update.dart';
 
 final _log = Logger('update');
 
-const bool inAppUpdateBuildFlag = bool.fromEnvironment(
-  'IN_APP_UPDATE',
-  defaultValue: true,
-);
+const bool inAppUpdateBuildFlag =
+    !storeBuild && bool.fromEnvironment('IN_APP_UPDATE', defaultValue: true);
 
 const Duration installRequestMaxAge = Duration(minutes: 15);
 

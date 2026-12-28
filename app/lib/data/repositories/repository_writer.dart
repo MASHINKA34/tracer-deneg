@@ -22,12 +22,15 @@ final class RepositoryWriter {
     required this.outbox,
     required this._currentUser,
     required this._now,
+    this.batch = false,
   });
 
   final AppDatabase _db;
   final OutboxQueue outbox;
   final CurrentUser _currentUser;
   final Now _now;
+  // Внешняя транзакция пишет итоги и размер очереди один раз после коммита.
+  final bool batch;
 
   DateTime now() => normalizeInstant(_now());
 
@@ -43,6 +46,7 @@ final class RepositoryWriter {
       final userId = await _currentUser.userId();
       final context = EditContext(now: now(), userId: userId);
       final result = await _db.transaction(() => body(context));
+      if (batch) return result;
       final details = describe == null ? '' : ' ${describe(result)}';
       _log.fine('$entity $op id=$id$details in ${sw.elapsedMilliseconds}ms');
       await outbox.reportSize('$entity.$op');

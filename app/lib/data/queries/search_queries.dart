@@ -3,7 +3,7 @@ import 'package:shared/shared.dart';
 
 import '../db/app_database.dart';
 import '../db/converters.dart';
-import '../repositories/records.dart';
+import 'net_amount.dart';
 import 'query_runner.dart';
 
 const int recentCommentsLimit = 6;
@@ -96,7 +96,7 @@ final class DriftSearchQueries implements SearchQueries {
   );
 
   Expression<bool> _amountMatches(AmountQuery amount) {
-    final kopecks = _e.amountKopecks.abs();
+    final kopecks = netKopecks.abs();
     final rubles = kopecks / const Constant(100);
     final rublesText = rubles.cast<String>();
     final digits = amount.kopecks;
@@ -142,6 +142,7 @@ final class DriftSearchQueries implements SearchQueries {
   Stream<SearchResult> watchSearch(SearchFilters filters) {
     final where = _matches(filters);
     final list = _db.select(_e).join([_categoryJoin()])
+      ..addColumns([netKopecks])
       ..where(where)
       ..orderBy([
         OrderingTerm.desc(_e.spentOn),
@@ -149,7 +150,7 @@ final class DriftSearchQueries implements SearchQueries {
         OrderingTerm.asc(_e.id),
       ]);
     final count = countAll();
-    final total = _e.amountKopecks.sum();
+    final total = netKopecks.sum();
     final summary = _db.selectOnly(_e)
       ..join([_categoryJoin()])
       ..addColumns([count, total])
@@ -161,13 +162,13 @@ final class DriftSearchQueries implements SearchQueries {
           'period=${describePeriod(filters.from, filters.to)} '
           'categories=${filters.categoryIds.length} length=${text.length} '
           'amount=${parseAmountQuery(filters.text) != null}',
-      tables: {_e, _c},
+      tables: {_db.financeRecords, _e, _c},
       rows: (result) => result.count,
       run: () => _db.transaction(() async {
         final rows = await list.get();
         final totals = await summary.getSingle();
         return SearchResult(
-          expenses: [for (final r in rows) expenseFromRow(r.readTable(_e))],
+          expenses: NetExpenseRows(_e, rows),
           count: totals.read(count)!,
           total: Money(totals.read(total) ?? 0),
         );
@@ -194,7 +195,7 @@ final class DriftSearchQueries implements SearchQueries {
     return _runner.watch(
       'recent-comments',
       'budget=$budgetId limit=$limit',
-      tables: {_e},
+      tables: {_db.financeRecords, _e},
       rows: (comments) => comments.length,
       run: () async => List.unmodifiable([
         for (final row in await query.get()) row.read(_e.comment)!,
