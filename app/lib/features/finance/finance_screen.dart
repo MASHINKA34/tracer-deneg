@@ -264,7 +264,7 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
           link(
             Icons.file_open_outlined,
             'Импорт CSV',
-            'Просмотр и отмена',
+            'Выписка банка или экспорт',
             CsvImportScreen(budgetId: id),
           ),
           if (const bool.fromEnvironment('QA_DEMO'))

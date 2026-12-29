@@ -64,17 +64,24 @@ final class CsvLine {
   final String author;
 }
 
-List<CsvLine> parseExpensesCsv(Uint8List bytes) {
+String decodeCsv(Uint8List bytes) {
   if (bytes.length > csvByteLimit) throw CsvFileError.size;
-  final String text;
   try {
-    text = utf8.decode(bytes);
+    return utf8.decode(bytes);
   } on FormatException {
     throw CsvFileError.encoding;
   }
+}
+
+List<CsvLine> parseExpensesCsv(Uint8List bytes) {
+  final text = decodeCsv(bytes);
   final rows = <CsvLine>[];
   var header = false;
-  for (final (number, fields) in _records(text)) {
+  for (final (number, fields) in csvRecords(
+    text,
+    separator: ';',
+    maxFields: csvHeader.length,
+  )) {
     if (!header) {
       if (!listEquals(fields, csvHeader)) throw CsvFileError.header;
       header = true;
@@ -118,7 +125,11 @@ List<CsvLine> parseExpensesCsv(Uint8List bytes) {
 
 // Номер строки указывает на начало записи в исходном документе.
 // Переносы внутри кавычек сохраняем в точности, включая CRLF.
-Iterable<(int, List<String>)> _records(String text) sync* {
+Iterable<(int, List<String>)> csvRecords(
+  String text, {
+  required String separator,
+  required int maxFields,
+}) sync* {
   final cell = StringBuffer();
   var fields = <String>[];
   var line = 1;
@@ -126,8 +137,8 @@ Iterable<(int, List<String>)> _records(String text) sync* {
   var quoted = false;
   var closed = false;
   void finishCell() {
-    // Для ошибки числа столбцов достаточно седьмого поля.
-    if (fields.length <= csvHeader.length) fields.add(cell.toString());
+    // Одного лишнего поля достаточно для ошибки числа столбцов.
+    if (fields.length <= maxFields) fields.add(cell.toString());
     cell.clear();
     closed = false;
   }
@@ -150,7 +161,7 @@ Iterable<(int, List<String>)> _records(String text) sync* {
         if (pair) cell.write(text[++i]);
         if (end) line++;
       }
-    } else if (ch == ';') {
+    } else if (ch == separator) {
       finishCell();
     } else if (end) {
       if (fields.isNotEmpty || cell.isNotEmpty || closed) {
@@ -197,6 +208,10 @@ ExpenseMatch expenseMatch(
 
 enum CsvDuplicate { file, budget }
 
+// Категория банка и текст операции могут отличаться от введённых вручную.
+ExpenseMatch bankExpenseMatch(ExpenseMatch match) =>
+    (day: match.day, amount: match.amount, categoryId: '', comment: '');
+
 final class CsvChoice {
   const CsvChoice(this.line, this.match, this.duplicate, this.problem);
 
@@ -213,6 +228,7 @@ final class CsvPreview {
     required this.lines,
     required this.existing,
     required this.today,
+    this.bank = false,
   });
 
   final String budgetId;
@@ -220,6 +236,7 @@ final class CsvPreview {
   final List<CsvLine> lines;
   final Map<ExpenseMatch, int> existing;
   final LocalDate today;
+  final bool bank;
 
   List<CsvChoice> resolve(
     List<Category> categories,
@@ -258,8 +275,9 @@ final class CsvPreview {
       return CsvChoice(line, null, null, null);
     }
     final match = expenseMatch(line.date!, line.amount!, id, line.comment);
-    final first = seen.add(match);
-    final duplicate = existing.containsKey(match)
+    final key = bank ? bankExpenseMatch(match) : match;
+    final first = seen.add(key);
+    final duplicate = existing.containsKey(key)
         ? CsvDuplicate.budget
         : first
         ? null

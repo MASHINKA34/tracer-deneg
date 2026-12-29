@@ -67,8 +67,11 @@ class _QrSourceState extends ConsumerState<_QrSource> {
     String? message;
     try {
       final raw = await _channel.invokeMethod<String>(source);
-      if (!mounted || raw == null || ModalRoute.of(context)?.isCurrent != true)
+      if (!mounted ||
+          raw == null ||
+          ModalRoute.of(context)?.isCurrent != true) {
         return;
+      }
       final qr = parseReceiptQr(raw, ref.read(clockProvider).today());
       outcome = 'read';
       Navigator.of(context).pop(qr);

@@ -126,14 +126,34 @@ final class ExpenseBatches {
     final lines = bytes.length > 65536
         ? await compute(parseExpensesCsv, bytes)
         : parseExpensesCsv(bytes);
+    return _preview(budgetId, lines, sw, bank: false);
+  }
+
+  Future<CsvPreview> previewBank(String budgetId, List<CsvLine> lines) async {
+    final sw = Stopwatch()..start();
+    if (lines.isEmpty) throw CsvFileError.empty;
+    if (lines.length > csvRowLimit) throw CsvFileError.rows;
+    return _preview(budgetId, List.unmodifiable(lines), sw, bank: true);
+  }
+
+  Future<CsvPreview> _preview(
+    String budgetId,
+    List<CsvLine> lines,
+    Stopwatch sw, {
+    required bool bank,
+  }) async {
+    final job = DateTime.now().microsecondsSinceEpoch;
     final userId = await _access(budgetId);
-    final existing = await _matches(budgetId, lines);
+    final existing = await _matches(budgetId, lines, bank: bank);
+    if (!current()) throw BatchError.access;
     _log.info(
-      'preview ready rows=${lines.length} bytes=${bytes.length} elapsedMs=${sw.elapsedMilliseconds}',
+      'preview job=$job source=${bank ? 'bank' : 'export'} result=ready '
+      'rows=${lines.length} elapsedMs=${sw.elapsedMilliseconds}',
     );
     return CsvPreview(
       budgetId: budgetId,
       userId: userId,
+      bank: bank,
       today: clock.today(),
       lines: lines,
       existing: existing,
@@ -142,8 +162,9 @@ final class ExpenseBatches {
 
   Future<Map<ExpenseMatch, int>> _matches(
     String budgetId,
-    Iterable<CsvLine> lines,
-  ) async {
+    Iterable<CsvLine> lines, {
+    required bool bank,
+  }) async {
     final dates = {
       for (final line in lines)
         if (line.problem == null) line.date!.toString(),
@@ -165,7 +186,11 @@ final class ExpenseBatches {
           row.categoryId,
           row.comment,
         );
-        counts.update(key, (n) => n + 1, ifAbsent: () => 1);
+        counts.update(
+          bank ? bankExpenseMatch(key) : key,
+          (n) => n + 1,
+          ifAbsent: () => 1,
+        );
       }
     }
     return counts;
@@ -192,9 +217,14 @@ final class ExpenseBatches {
       await _categories(budgetId, rows.map((c) => c.match!.categoryId));
       // Сверяем ещё раз под блокировкой записи. В том числе при повторном
       // нажатии и при появлении новой траты после открытия предпросмотра.
-      final now = await _matches(budgetId, rows.map((c) => c.line));
-      if (rows.any((c) => now[c.match] != preview.existing[c.match])) {
-        throw BatchError.stale;
+      final now = await _matches(
+        budgetId,
+        rows.map((c) => c.line),
+        bank: preview.bank,
+      );
+      for (final row in rows) {
+        final key = preview.bank ? bankExpenseMatch(row.match!) : row.match!;
+        if (now[key] != preview.existing[key]) throw BatchError.stale;
       }
 
       final created = <Expense>[];

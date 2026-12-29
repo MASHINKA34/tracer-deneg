@@ -176,6 +176,67 @@ void main() {
     });
 
     test(
+      'банк перепроверяет сумму в бюджете даже после смены категории и текста',
+      () async {
+        final lines = parseExpensesCsv(file('$_line$_other'));
+        final preview = await batches.previewBank(budget, lines);
+        final choices = preview.resolve(categories, {});
+        expect(choices.first.duplicate, isNull);
+        expect(await db.select(db.outbox).get(), isEmpty);
+        await expenses.create(
+          budgetId: budget,
+          categoryId: categories
+              .firstWhere((c) => c.id != choices.first.match!.categoryId)
+              .id,
+          amount: lines.first.amount!,
+          spentOn: lines.first.date!,
+          comment: 'Вручную',
+        );
+        await expectLater(
+          batches.saveImport(preview, choices),
+          throwsA(BatchError.stale),
+        );
+        expect(await batches.lastImport(budget), isNull);
+        expect(await db.select(db.expenses).get(), hasLength(1));
+        final updated = await batches.previewBank(budget, lines);
+        final checked = updated.resolve(categories, {});
+        expect(checked.first.duplicate, CsvDuplicate.budget);
+        expect(checked.last.duplicate, isNull);
+        final result = await batches.saveImport(updated, [checked.last]);
+        expect(result.count, 1);
+        final saved = (await db.select(db.expenses).get()).singleWhere(
+          (r) => r.amountKopecks == 1,
+        );
+        expect(saved.categoryId, checked.last.match!.categoryId);
+        expect(saved.comment, lines.last.comment);
+        expect((await batches.undoImport(budget, result)).removed, 1);
+      },
+    );
+
+    test(
+      'выписка проверяет доступ и лимит строк до показа предпросмотра',
+      () async {
+        final lines = parseExpensesCsv(file(_line));
+        await expectLater(
+          batches.previewBank('unknown', lines),
+          throwsA(BatchError.access),
+        );
+        await expectLater(
+          batches.previewBank(budget, []),
+          throwsA(CsvFileError.empty),
+        );
+        await expectLater(
+          batches.previewBank(
+            budget,
+            List.filled(csvRowLimit + 1, lines.first),
+          ),
+          throwsA(CsvFileError.rows),
+        );
+        expect(await db.select(db.outbox).get(), isEmpty);
+      },
+    );
+
+    test(
       '201 трата в одной операции, повторный вход владельца видит журнал',
       () async {
         final logs = <String>[];
