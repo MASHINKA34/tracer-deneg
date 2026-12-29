@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/core/router.dart';
 import 'package:milionchik/features/budgets/budget_switcher_sheet.dart';
+import 'package:milionchik/features/finance/finance_screen.dart';
 import 'package:milionchik/features/month/month_header.dart';
 import 'package:milionchik/features/month/month_screen.dart';
 import 'package:milionchik/features/profile/profile_screen.dart';
@@ -14,6 +15,8 @@ import 'package:milionchik/ui/components/bottom_nav.dart';
 import 'package:milionchik/ui/icons/app_icon.dart';
 
 import '../../support/app_scope.dart';
+import '../profile/profile_fixture.dart';
+import '../profile/profile_harness.dart';
 import '../shell/shell_harness.dart';
 
 Finder _inHeader(Finder finder) =>
@@ -27,6 +30,44 @@ Iterable<String> _monthDebug(ShellHarness h) => h.records
     .map((r) => r.message);
 
 void main() {
+  testWidgets('кошелёк открывает текущий бюджет на узком экране', (
+    tester,
+  ) async {
+    final h = await ProfileHarness.start(
+      tester,
+      size: const Size(320, 720),
+      textScale: 2,
+    );
+    for (final id in [profilePersonalId, profileFamilyId]) {
+      if (id == profileFamilyId) {
+        await h.openProfile();
+        await h.tap(find.text('Семья').first);
+        await h.tap(
+          find.descendant(
+            of: find.byType(AppBottomNav),
+            matching: find.text('Месяц'),
+          ),
+        );
+      }
+      final wallet = _inHeader(find.bySemanticsLabel('Финансы'));
+      expect(wallet, findsOneWidget);
+      expect(
+        tester.getRect(wallet).right,
+        lessThanOrEqualTo(
+          tester.getRect(_inHeader(find.bySemanticsLabel('Поиск'))).left,
+        ),
+      );
+      await h.tap(wallet);
+      expect(
+        tester.widget<FinanceScreen>(find.byType(FinanceScreen)).budgetId,
+        id,
+      );
+      await tester.binding.handlePopRoute();
+      await h.settle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('название и эмодзи бюджета из базы, буква аватара из названия, '
       'переименование сразу видно в шапке', (tester) async {
     final db = openTestDatabase();
@@ -213,6 +254,7 @@ void main() {
       _inHeader(find.text('Личный бюджет')),
     );
     expect(name.didExceedMaxLines, isTrue);
+    expect(name.size.width, greaterThan(64));
 
     final search = tester.getRect(_icon(AppIcons.search));
     final cloud = tester.getRect(

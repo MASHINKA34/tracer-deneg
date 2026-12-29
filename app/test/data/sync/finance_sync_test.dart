@@ -6,8 +6,10 @@ import 'package:milionchik/data/queries/payday_queries.dart';
 import 'package:milionchik/data/queries/search_queries.dart';
 import 'package:milionchik/data/queries/stats_queries.dart';
 import 'package:milionchik/data/repositories/account_data_cleaner.dart';
+import 'package:milionchik/data/repositories/expense_receipts.dart';
 import 'package:milionchik/data/repositories/expenses_repository.dart';
 import 'package:milionchik/data/repositories/repository_errors.dart';
+import 'package:milionchik/data/sync/expense_sync_status.dart';
 import 'package:milionchik/data/sync/pull_service.dart';
 import 'package:milionchik/data/sync/push_service.dart';
 import 'package:milionchik/features/finance/ledger.dart';
@@ -74,6 +76,41 @@ void main() {
   Future<Ledger> book() async => Ledger(
     await finance.watch(b.id).first,
     await finance.watchNet(b.id).first,
+  );
+
+  test(
+    'счёт и возврат ждут отправки вместе с покупкой, без двойного подсчёта',
+    () async {
+      Future<ExpenseSyncIndex> index() =>
+          readExpenseSyncIndex(db, includeQueueIds: true);
+      await finance.save(entry('cash', FinanceKind.account, 100000));
+      final other = await index();
+      expect(other.statusOf(purchase), ExpenseSyncStatus.confirmed);
+      expect(other.pendingCount, 0);
+      await finance.save(accountForExpense(purchase, 'cash'));
+      expect((await index()).statusOf(purchase), ExpenseSyncStatus.pending);
+      await finance.save(entry('back', FinanceKind.refund, 3025));
+      final combined = await index();
+      expect(combined.pendingIds, {purchase.id});
+      expect(combined.queueSize, 3);
+      expect(combined.queueIds, hasLength(3));
+      final queue = await rig.outbox.pending();
+      await rig.outbox.acknowledge(
+        queue.where((p) => p.change.id != 'back').toList(),
+        {},
+      );
+      expect((await index()).statusOf(purchase), ExpenseSyncStatus.pending);
+      await rig.outbox.acknowledge(await rig.outbox.pending(), {});
+      expect((await index()).statusOf(purchase), ExpenseSyncStatus.confirmed);
+      await finance.remove(
+        (await finance.watch(b.id).first).singleWhere(
+          (e) => e.kind == FinanceKind.refund,
+        ),
+      );
+      expect((await index()).statusOf(purchase), ExpenseSyncStatus.pending);
+      await rig.outbox.acknowledge(await rig.outbox.pending(), {});
+      expect((await index()).statusOf(purchase), ExpenseSyncStatus.confirmed);
+    },
   );
 
   test(
@@ -164,6 +201,26 @@ void main() {
     );
     expect((await book()).purchases.values.single.amount, const Money(50));
   });
+
+  test(
+    'ожидание отправки возврата не скрывает отказ по самой покупке',
+    () async {
+      await db
+          .into(db.localPrefs)
+          .insertOnConflictUpdate(
+            LocalPrefEntry(
+              key: expenseReceiptKey(purchase.id),
+              value: 'R${purchase.updatedAt.millisecondsSinceEpoch}',
+            ),
+          );
+      await finance.save(entry('refund', FinanceKind.refund, 500));
+      final state = await readExpenseSyncIndex(db);
+      expect(state.statusOf(purchase), ExpenseSyncStatus.rejected);
+      expect(state.rejectedCount, 1);
+      expect(state.pendingCount, 0);
+      expect(state.queueSize, 1);
+    },
+  );
 
   test('отказ первой привязки не мешает изменить и снять счёт', () async {
     await finance.save(entry('cash', FinanceKind.account, 20050));

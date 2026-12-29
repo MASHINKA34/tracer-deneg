@@ -27,6 +27,7 @@ import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import '../budgets/budget_switcher_sheet.dart';
 import '../budgets/own_avatar_color.dart';
+import '../finance/finance_screen.dart';
 import 'sync_status_popover.dart';
 
 final _log = Logger('month');
@@ -113,6 +114,12 @@ class MonthHeader extends ConsumerWidget {
           : () {
               _log.fine('header budget tap budgetId=${budget.id} → switcher');
               unawaited(openBudgetSwitcher(context, ref));
+            },
+      onFinanceTap: budget == null
+          ? null
+          : () {
+              _log.fine('header finance tap source=month');
+              unawaited(openFinance(context, budget.id));
             },
       onSearchTap: () {
         _log.fine('header search tap → ${AppRoutes.search}');
@@ -217,6 +224,7 @@ class MonthHeaderView extends StatelessWidget {
     this.avatarImage,
     this.onAvatarImageError,
     this.onBudgetTap,
+    this.onFinanceTap,
     this.onSearchTap,
     this.onAvatarTap,
     this.onSyncTap,
@@ -235,6 +243,7 @@ class MonthHeaderView extends StatelessWidget {
   final Uint8List? avatarImage;
   final ValueChanged<Object>? onAvatarImageError;
   final VoidCallback? onBudgetTap;
+  final VoidCallback? onFinanceTap;
   final VoidCallback? onSearchTap;
   final VoidCallback? onAvatarTap;
   final VoidCallback? onSyncTap;
@@ -311,14 +320,46 @@ class MonthHeaderView extends StatelessWidget {
                 heightFactor: 1,
                 child: name == null
                     ? const SizedBox.shrink()
-                    : _BudgetButton(
-                        name: name,
-                        emoji: budgetEmoji ?? '',
-                        onTap: onBudgetTap,
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _BudgetButton(
+                            name: name,
+                            emoji:
+                                onFinanceTap != null &&
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        18 &&
+                                    MediaQuery.sizeOf(context).width < 400
+                                ? ''
+                                : budgetEmoji ?? '',
+                            onTap: onBudgetTap,
+                          ),
+                          if (debugDay != null && onFinanceTap != null)
+                            _DebugTodayLabel(day: debugDay),
+                        ],
                       ),
               ),
             ),
-            if (debugDay != null) _DebugTodayLabel(day: debugDay),
+            if (debugDay != null && (onFinanceTap == null || name == null))
+              _DebugTodayLabel(day: debugDay),
+            if (onFinanceTap != null)
+              Tooltip(
+                message: l10n.monthFinance,
+                excludeFromSemantics: true,
+                child: _HeaderButton(
+                  label: l10n.monthFinance,
+                  onTap: onFinanceTap,
+                  inset: 14,
+                  child: Center(
+                    child: AppIcon(
+                      AppIcons.wallet,
+                      size: 22,
+                      color: context.mood.accentStrong,
+                    ),
+                  ),
+                ),
+              ),
             _HeaderButton(
               label: l10n.a11ySearch,
               onTap: onSearchTap,

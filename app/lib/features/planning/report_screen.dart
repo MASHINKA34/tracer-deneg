@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared/shared.dart';
 
-import '../../data/session/session_providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/chip.dart';
@@ -12,12 +11,12 @@ import '../../ui/components/text_field.dart';
 import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
-import '../budgets/expense_authors.dart';
 import '../search/search_categories_sheet.dart';
 import '../search/search_period.dart';
 import '../search/search_period_sheet.dart';
 import 'planning_data.dart';
 import 'planning_widgets.dart';
+import 'report_details.dart';
 import 'report_filters.dart';
 import 'saved_filters.dart';
 
@@ -106,39 +105,13 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
     );
   }
 
-  Map<String, String> _authors(AppLocalizations l10n) {
-    if (!widget.shared) return const {};
-    final data = widget.data;
-    final users = ref.watch(expenseAuthorsProvider(data.budgetId));
-    final self = ref.watch(sessionProvider.select((s) => s.userId));
-    final ids = {
-      for (final e in data.expenses) e.authorId,
-      for (final e in data.entries)
-        if (e.kind == FinanceKind.income) e.updatedBy,
-      if (_filter.authorId != null) _filter.authorId!,
-    }.toList()..sort();
-    final names = <String, String>{};
-    final repeated = <String, int>{};
-    for (final id in ids) {
-      final author = users?.of(id);
-      final name = id == self
-          ? 'Я'
-          : author == null
-          ? 'Участник'
-          : expenseAuthorName(l10n, author);
-      final count = repeated[name] = (repeated[name] ?? 0) + 1;
-      names[id] = count == 1 ? name : '$name ($count)';
-    }
-    return names;
-  }
-
   Future<void> _author(Map<String, String> authors) async {
     FocusScope.of(context).unfocus();
     final chosen = await showAppSheet<String>(
       context,
       builder: (context) => [
         FittingText(
-          'Автор',
+          'Автор трат',
           style: AppText.titleM.copyWith(color: context.colors.textPrimary),
         ),
         Flexible(
@@ -169,7 +142,9 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
   Widget build(BuildContext context) {
     final data = widget.data;
     final l10n = AppLocalizations.of(context);
-    final authors = _authors(l10n);
+    final authors = widget.shared
+        ? watchExpenseNames(ref, l10n, data, selected: _filter.authorId)
+        : const <String, String>{};
     final selected = _filter.categoryIds;
     final period = searchPeriodChipLabel(l10n, _filter.period, data.today);
     final categories = switch (selected.length) {
@@ -177,10 +152,10 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
       1 => data.categories[selected.first]?.name ?? 'Категория удалена',
       _ => l10n.searchCategoriesCount(selected.length),
     };
-    final report = PeriodReport(data, _filter);
-    final totals = report.byCategory.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final spent = report.spent;
+    final comparison = ReportComparison(data, _filter);
+    final report = comparison.current;
+    final previous = comparison.previous;
+    final changes = comparison.changes;
     final active =
         selected.isNotEmpty ||
         _filter.query.isNotEmpty ||
@@ -224,7 +199,7 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
                   if (widget.shared)
                     AppChip(
                       key: const ValueKey('report-author'),
-                      label: authors[_filter.authorId] ?? 'Все авторы',
+                      label: authors[_filter.authorId] ?? 'Автор трат',
                       selected: _filter.authorId != null,
                       dropdown: true,
                       onTap: () => _author(authors),
@@ -260,26 +235,61 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
                 PlanningCard(
                   title: 'Итоги',
                   children: [
-                    PlanningRow(label: 'Расходы', value: spent.format()),
-                    const PlanningNote('Возвраты вычтены в день покупки.'),
-                    PlanningRow(label: 'Доходы', value: report.income.format()),
-                    const PlanningNote(
-                      'Категории влияют только на расходы. Переводы между счетами исключены.',
+                    if (previous != null) ...[
+                      PlanningNote(
+                        'Период · ${reportDates(report.filter.period, data.today)}',
+                      ),
+                      const SizedBox(height: 4),
+                      PlanningNote(
+                        'Сравнение · ${reportDates(previous.filter.period, data.today)}',
+                      ),
+                    ] else
+                      PlanningNote(
+                        _filter.period.isAll
+                            ? 'Выбери даты, чтобы сравнить два периода.'
+                            : 'Нет полного периода для сравнения. Выбери другие даты.',
+                      ),
+                    PlanningRow(
+                      label: 'Расходы',
+                      value: report.spent.format(),
+                      note: previous == null
+                          ? null
+                          : reportChange(report.spent, previous.spent),
                     ),
+                    const PlanningNote('Возвраты вычтены в день покупки.'),
+                    PlanningRow(
+                      label: 'Доходы · Весь бюджет',
+                      value: report.income.format(),
+                      note: previous == null
+                          ? null
+                          : reportChange(report.income, previous.income),
+                    ),
+                    PlanningNote(
+                      widget.shared
+                          ? 'Автор и категории влияют только на расходы. Переводы между счетами исключены.'
+                          : 'Категории влияют только на расходы. Переводы между счетами исключены.',
+                    ),
+                    if (widget.shared &&
+                        _filter.authorId == null &&
+                        changes.isNotEmpty)
+                      AuthorBreakdown(
+                        data: data,
+                        comparison: comparison,
+                        names: authors,
+                      ),
                     const PreliminaryNote(),
                   ],
                 ),
-                if (totals.isNotEmpty) ...[
+                if (changes.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   PlanningCard(
                     title: 'По категориям',
                     children: [
-                      for (final total in totals)
-                        PlanningRow(
-                          category: data.categories[total.key],
-                          label: data.categories[total.key]?.name ?? 'Другое',
-                          value: total.value.format(),
-                          progress: total.value.kopecks / spent.kopecks,
+                      for (final change in changes)
+                        CategoryChangeRow(
+                          data: data,
+                          comparison: comparison,
+                          change: change,
                         ),
                     ],
                   ),
@@ -300,18 +310,10 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
           );
         }
         final row = report.rows[index - 2];
-        final category = data.categoryOf(row.categoryId);
-        final author = authors[row.authorId];
-        return PlanningRow(
-          key: ValueKey('report-expense-${row.id}'),
-          category: category,
-          label: category?.name ?? 'Другое',
-          value: row.amount.format(),
-          note: [
-            searchDayTitle(row.spentOn, data.today),
-            ?author,
-            if (row.comment.trim().isNotEmpty) row.comment,
-          ].join(' · '),
+        return ReportExpenseRow(
+          data: data,
+          row: row,
+          author: authors[row.authorId],
         );
       },
     );

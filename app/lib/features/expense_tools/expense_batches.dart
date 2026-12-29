@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show Uint8List, compute;
+import 'package:flutter/foundation.dart' show Uint8List, compute, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
@@ -17,6 +17,7 @@ import '../../data/repositories/prefs_repository.dart';
 import '../../data/repositories/records.dart';
 import '../finance/ledger.dart';
 import 'csv_import.dart';
+import 'receipt_text.dart';
 
 final _log = Logger('expense-tools');
 
@@ -38,6 +39,7 @@ final expenseBatchesProvider = Provider<ExpenseBatches>((ref) {
 enum BatchError implements Exception {
   access('Нет доступа к этому бюджету. Открой бюджет заново.'),
   category('Категории изменились. Проверь выбранные категории.'),
+  changed('Похожие записи изменились. Проверь чек ещё раз.'),
   stale('Траты изменились. Обнови предпросмотр перед импортом.'),
   undo('Журнал импорта изменился. Открой импорт заново.'),
   split('Проверь суммы, дату и категории. Итог должен совпадать с чеком.');
@@ -47,6 +49,21 @@ enum BatchError implements Exception {
 }
 
 typedef SplitPart = ({String categoryId, Money amount});
+
+typedef _Match = ({int position, String id, DateTime? updatedAt});
+
+/// Вторая попытка допускает только те совпадения, которые видел пользователь.
+/// Нулевая позиция означает, что весь чек мог быть записан одной тратой.
+final class ReceiptDuplicates implements Exception {
+  const ReceiptDuplicates._(this._matches);
+
+  final Set<_Match> _matches;
+  bool get sameTotal => _matches.any((m) => m.position == 0);
+  List<int> get positions =>
+      _matches.map((m) => m.position).where((p) => p > 0).toSet().toList()
+        ..sort();
+}
+
 typedef ImportInfo = ({String id, int count});
 typedef UndoResult = ({int removed, int skipped});
 
@@ -299,6 +316,106 @@ final class ExpenseBatches {
     return (removed: removed, skipped: saved.length - removed);
   });
 
+  /// Запрашиваем только по явной команде. Не сохраняем соответствия между
+  /// чеками и не используем системную «Другое» вместо удалённых категорий.
+  Future<Map<String, String>> receiptCategories(
+    String budgetId,
+    Iterable<String> names,
+  ) async {
+    final sw = Stopwatch()..start();
+    final job = newId();
+    final wanted = names.map(receiptNameKey).toSet()..remove('');
+    try {
+      await _access(budgetId);
+      if (wanted.isEmpty || wanted.length > receiptItemLimit) {
+        throw BatchError.split;
+      }
+      final e = db.expenses;
+      final c = db.categories;
+      final query = db.selectOnly(e)
+        ..join([innerJoin(c, c.id.equalsExp(e.categoryId), useColumns: false)])
+        ..addColumns([e.commentSearch, e.categoryId])
+        ..where(
+          e.budgetId.equals(budgetId) &
+              e.deletedAt.isNull() &
+              e.commentSearch.isNotValue('') &
+              c.budgetId.equals(budgetId) &
+              c.deletedAt.isNull() &
+              c.isSystem.equals(false),
+        )
+        ..groupBy([e.commentSearch, e.categoryId]);
+      final unique = <String, String?>{};
+      for (final row in await query.get()) {
+        final key = receiptNameKey(row.read(e.commentSearch)!);
+        if (!wanted.contains(key)) continue;
+        final id = row.read(e.categoryId)!;
+        // После первого конфликта никакая частота не возвращает подсказку.
+        unique.update(key, (old) => old == id ? id : null, ifAbsent: () => id);
+      }
+      await _access(budgetId);
+      if (!current()) throw BatchError.access;
+      final result = {
+        for (final entry in unique.entries)
+          if (entry.value != null) entry.key: entry.value!,
+      };
+      _log.info(
+        'receipt categories source=history job=$job result=ready '
+        'items=${wanted.length} matched=${result.length} elapsedMs=${sw.elapsedMilliseconds}',
+      );
+      return result;
+    } catch (e, st) {
+      _log.warning(
+        'receipt categories source=history job=$job result=manual '
+        'reason=${e is BatchError ? e.name : e.runtimeType} elapsedMs=${sw.elapsedMilliseconds}',
+        null,
+        st,
+      );
+      rethrow;
+    }
+  }
+
+  Future<Set<_Match>> _similar(
+    String budgetId,
+    LocalDate day,
+    Money total,
+    List<SplitPart> rows,
+    List<String> comments,
+    bool named,
+  ) async {
+    final existing =
+        await (db.select(db.expenses)..where(
+              (e) =>
+                  e.budgetId.equals(budgetId) &
+                  e.spentOn.equals(day.toString()) &
+                  e.deletedAt.isNull(),
+            ))
+            .get();
+    final matches = <_Match>{};
+    final byPrice = <int, List<ExpenseEntry>>{};
+    for (final row in existing) {
+      if (rows.length > 1 && row.amountKopecks == total.kopecks) {
+        matches.add((position: 0, id: row.id, updatedAt: row.updatedAt));
+      }
+      (byPrice[row.amountKopecks] ??= []).add(row);
+    }
+
+    final seen = <(Money, String, String)>{};
+    for (final (i, part) in rows.indexed) {
+      final name = receiptNameKey(comments[i]);
+      if (!seen.add((part.amount, part.categoryId, name))) {
+        matches.add((position: i + 1, id: '', updatedAt: null));
+      }
+      for (final row
+          in byPrice[part.amount.kopecks] ?? const <ExpenseEntry>[]) {
+        if (row.categoryId == part.categoryId ||
+            named && receiptNameKey(row.comment) == name) {
+          matches.add((position: i + 1, id: row.id, updatedAt: row.updatedAt));
+        }
+      }
+    }
+    return matches;
+  }
+
   Future<int> split({
     required String budgetId,
     required LocalDate day,
@@ -306,12 +423,20 @@ final class ExpenseBatches {
     required List<SplitPart> parts,
     String comment = '',
     String? accountId,
+    List<String>? itemNames,
+    ReceiptDuplicates? confirmed,
   }) {
     final rows = parts.toList(growable: false);
+    final names = itemNames?.map(normalizeText).toList(growable: false);
     return _transaction('split', rows.length, (_, expenses) async {
       final owner = await _access(budgetId);
-      if (rows.length < 2 ||
+      if (rows.length < (names == null ? 2 : 1) ||
+          names != null &&
+              (names.length != rows.length ||
+                  names.length > receiptItemLimit ||
+                  names.any((s) => s.isEmpty || s.contains('\x00'))) ||
           day > clock.today() ||
+          comment.contains('\x00') ||
           validateComment(comment) != null ||
           validateAmount(total) != null ||
           rows.any((part) => validateAmount(part.amount) != null) ||
@@ -319,13 +444,33 @@ final class ExpenseBatches {
         throw BatchError.split;
       }
       await _categories(budgetId, rows.map((p) => p.categoryId));
-      for (final part in rows) {
+      final comments = [
+        for (var i = 0; i < rows.length; i++)
+          receiptComment(names?[i] ?? '', comment),
+      ];
+      if (comments.any((c) => validateComment(c) != null)) {
+        throw BatchError.split;
+      }
+      final matches = await _similar(
+        budgetId,
+        day,
+        total,
+        rows,
+        comments,
+        names != null,
+      );
+      if (confirmed != null) {
+        if (!setEquals(matches, confirmed._matches)) throw BatchError.changed;
+      } else if (matches.isNotEmpty) {
+        throw ReceiptDuplicates._(matches);
+      }
+      for (final (i, part) in rows.indexed) {
         final entry = await expenses.create(
           budgetId: budgetId,
           categoryId: part.categoryId,
           amount: part.amount,
           spentOn: day,
-          comment: comment,
+          comment: comments[i],
         );
         if (entry.authorId != owner) throw BatchError.access;
         if (accountId != null) {
@@ -362,6 +507,11 @@ final class ExpenseBatches {
         if (!current()) throw BatchError.access;
         return result;
       });
+    } on ReceiptDuplicates {
+      _log.info(
+        '$action source=form job=$job result=confirmation rows=$count elapsedMs=${sw.elapsedMilliseconds}',
+      );
+      rethrow;
     } catch (e, st) {
       _log.warning(
         '$action rolled back job=$job rows=$count elapsedMs=${sw.elapsedMilliseconds} '

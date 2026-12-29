@@ -297,6 +297,31 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
   String? _accountId;
   String? _accountBudget;
 
+  Future<void> _pickAccount(
+    String budgetId,
+    List<FinanceEntry> accounts,
+    String? selected,
+  ) async {
+    final sw = Stopwatch()..start();
+    final picked = await pickAccount(context, accounts, selected);
+    final result = switch (picked) {
+      null => 'cancelled',
+      '' => 'unassigned',
+      _ => 'selected',
+    };
+    _log.fine(
+      'account picker source=new expense result=$result '
+      'in ${sw.elapsedMilliseconds}ms',
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _accountId = picked.isEmpty ? null : picked;
+      _accountBudget = budgetId;
+    });
+    // После выбора «Без счёта» сетка может снова занять два ряда.
+    if (ref.read(_provider).categoryId != null) _revealSaveButton();
+  }
+
   Future<void> _split(String id) async {
     final state = ref.read(_provider);
     if (state.saving) return;
@@ -592,9 +617,12 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                   ?.where((f) => f.kind == FinanceKind.account)
                   .toList() ??
               const <FinanceEntry>[];
-    final selectedAccount = _accountBudget == budgetId
-        ? accounts.where((a) => a.id == _accountId).firstOrNull
-        : null;
+    final chosenAccount = _accountBudget == budgetId ? _accountId : null;
+    final selectedAccount = accounts
+        .where((a) => a.id == chosenAccount)
+        .firstOrNull;
+    final accountGone = chosenAccount != null && selectedAccount == null;
+    final showAccount = accounts.isNotEmpty || accountGone;
     final categoryGone =
         repeating &&
         state.categoryId != null &&
@@ -604,6 +632,10 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
         ? (loadingBudget ? null : l10n.expenseRepeatBudgetMissing)
         : categoryGone
         ? l10n.expenseRepeatCategoryMissing
+        : accountGone && accounts.isEmpty
+        ? 'Для сохранения выбери «Без счёта».'
+        : accountGone
+        ? 'Выбери другой счёт или «Без счёта».'
         : null;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final keypadMin = ExpenseKeypad.minHeightFor(context, bottomInset: bottom);
@@ -617,7 +649,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     final save = _SaveRow(
       key: _saveRow,
       buttonKey: _saveButton,
-      hint: blocked || categoryGone
+      hint: blocked || categoryGone || accountGone
           ? ''
           : selected == null
           ? l10n.newExpenseHint
@@ -625,7 +657,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
           ? l10n.newExpenseNeedAmount
           : '',
       warn: selected != null && _needAmount,
-      onSave: selected == null || blocked || state.saving
+      onSave: selected == null || blocked || accountGone || state.saving
           ? null
           : () => _save(selected),
     );
@@ -692,27 +724,18 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                                     : commentChipLabel(state.comment),
                                 onTap: _editComment,
                               ),
-                              if (budgetId != null &&
-                                  accounts.isNotEmpty &&
-                                  !blocked)
+                              if (budgetId != null && showAccount && !blocked)
                                 AppChip(
-                                  label: selectedAccount?.title ?? 'Без счёта',
+                                  label: accountGone
+                                      ? 'Счёт недоступен'
+                                      : selectedAccount?.title ?? 'Без счёта',
                                   dropdown: true,
                                   selected: selectedAccount != null,
-                                  onTap: () async {
-                                    final picked = await pickAccount(
-                                      context,
-                                      accounts,
-                                      selectedAccount?.id,
-                                    );
-                                    if (!mounted || picked == null) return;
-                                    setState(() {
-                                      _accountId = picked.isEmpty
-                                          ? null
-                                          : picked;
-                                      _accountBudget = budgetId;
-                                    });
-                                  },
+                                  onTap: () => _pickAccount(
+                                    budgetId,
+                                    accounts,
+                                    chosenAccount,
+                                  ),
                                 ),
                             ],
                           ),
@@ -739,8 +762,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                             categories: categories,
                             selectedId: state.categoryId,
                             compact:
-                                (repeating || accounts.isNotEmpty) &&
-                                selected != null,
+                                (repeating || showAccount) && selected != null,
                             onSplit:
                                 budgetId == null || repeating || state.saving
                                 ? null

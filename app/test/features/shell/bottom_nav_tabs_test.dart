@@ -102,7 +102,16 @@ void main() {
       'меню', (tester) async {
     final h = await ShellHarness.start(tester);
 
-    await tester.longPress(find.byType(MonthHeaderView));
+    // В пустой шапке между кнопками нажатие принимает внешний обработчик.
+    final header = find.byType(MonthHeaderView);
+    final detector = find.ancestor(
+      of: header,
+      matching: find.byWidgetPredicate(
+        (w) => w is GestureDetector && w.child is MonthHeader,
+      ),
+    );
+    expect(tester.getRect(detector), tester.getRect(header));
+    await tester.longPress(detector);
     await tester.pumpAndSettle();
     expect(find.byType(CatalogScreen), findsOneWidget);
     expect(find.byType(AppBottomNav), findsNothing);

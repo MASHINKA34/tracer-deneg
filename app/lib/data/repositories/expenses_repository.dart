@@ -59,12 +59,15 @@ abstract interface class ExpensesRepository {
 
   Stream<Expense?> watchById(String id);
 
+  /// Если передан [assignAccount], привязка выполняется внутри транзакции
+  /// покупки. Напоминание можно отменить только после обеих записей.
   Future<Expense> create({
     required String budgetId,
     required String categoryId,
     required Money amount,
     required LocalDate spentOn,
     String comment = '',
+    Future<void> Function(Expense)? assignAccount,
   });
 
   Future<Expense> update(
@@ -203,6 +206,7 @@ final class DriftExpensesRepository implements ExpensesRepository {
     required Money amount,
     required LocalDate spentOn,
     String comment = '',
+    Future<void> Function(Expense)? assignAccount,
   }) async {
     final id = newId();
     late int outboxId;
@@ -229,6 +233,7 @@ final class DriftExpensesRepository implements ExpensesRepository {
         _validate(expense);
         await _db.into(_db.expenses).insert(expenseToRow(expense));
         outboxId = await _outbox.enqueueUpsert(expense);
+        if (assignAccount != null) await assignAccount(expense);
         return expense;
       },
     );

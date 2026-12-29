@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/queries/payday_queries.dart';
 import '../../l10n/app_localizations.dart';
+import '../../ui/components/button.dart';
 import '../../ui/components/fitting_text.dart';
 import '../../ui/icons/app_icon.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../../ui/tokens/tokens.g.dart';
 import 'payday_calculation.dart';
+import 'payday_editor.dart' show paydayDateLabel;
 
 class PaydaySummary extends ConsumerWidget {
   const PaydaySummary({super.key, required this.estimate});
@@ -78,9 +81,14 @@ class PaydaySummary extends ConsumerWidget {
 }
 
 class PaydayBreakdown extends StatelessWidget {
-  const PaydayBreakdown({super.key, required this.estimate});
+  const PaydayBreakdown({
+    super.key,
+    required this.estimate,
+    required this.onTry,
+  });
 
   final PaydayEstimate estimate;
+  final VoidCallback onTry;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +108,15 @@ class PaydayBreakdown extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: PaydaySummary(estimate: estimate),
           ),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          key: const ValueKey('payday-try'),
+          label: l10n.paydayTryPurchase,
+          icon: AppIcons.wallet,
+          expand: true,
+          type: AppButtonType.soft,
+          onPressed: onTry,
         ),
         const SizedBox(height: 16),
         FittingText(
@@ -135,11 +152,66 @@ class PaydayBreakdown extends StatelessWidget {
               ],
             ),
           ),
+        if (spending.payments.isNotEmpty)
+          Material(
+            type: MaterialType.transparency,
+            child: _ReserveDetails(payments: spending.payments),
+          ),
         const SizedBox(height: 8),
         FittingText(
           l10n.paydayExplanation,
           style: AppText.bodyS.copyWith(color: colors.textSecondary),
         ),
+      ],
+    );
+  }
+}
+
+class _ReserveDetails extends StatelessWidget {
+  const _ReserveDetails({required this.payments});
+
+  final List<PaydayPayment> payments;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    final caption = AppText.bodyS.copyWith(color: colors.textSecondary);
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      iconColor: context.mood.accentStrong,
+      collapsedIconColor: context.mood.accentStrong,
+      title: Text(
+        l10n.paydayReserveDetails,
+        style: AppText.labelM.copyWith(color: context.mood.accentStrong),
+      ),
+      children: [
+        Text(l10n.paydayReserveHint, style: caption),
+        for (final p in payments) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Text(
+                p.title.trim().isEmpty ? l10n.paydayReserved : p.title,
+                style: AppText.bodyM.copyWith(color: colors.textPrimary),
+              ),
+              FittingText(
+                p.amount.format(),
+                style: AppText.labelM.tabular.copyWith(
+                  color: colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            '${paydayDateLabel(p.day)} · ${p.recorded ? l10n.paydayReserveRecorded : l10n.paydayReservePending}',
+            style: caption,
+          ),
+        ],
+        const SizedBox(height: 12),
       ],
     );
   }

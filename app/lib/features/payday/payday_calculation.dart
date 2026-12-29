@@ -5,7 +5,7 @@ import '../../data/providers.dart';
 import '../../data/queries/payday_queries.dart';
 import '../../data/sync/sync_status_view.dart';
 
-Money? parsePaydayAmount(String input) {
+Money? parsePaydayAmount(String input, {bool allowZero = false}) {
   final match = RegExp(
     r'^(\d{1,8}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[,.](\d{1,2}))?$',
   ).firstMatch(input.trim());
@@ -13,6 +13,7 @@ Money? parsePaydayAmount(String input) {
   final rubles = int.parse(match[1]!.replaceAll(RegExp(r'\s'), ''));
   final cents = int.parse((match[2] ?? '').padRight(2, '0'));
   final amount = Money.rubles(rubles, cents);
+  if (allowZero && amount.isZero) return Money.zero;
   return validateAmount(amount) == null ? amount : null;
 }
 
@@ -48,6 +49,41 @@ final class PaydayEstimate {
 
   Money get todayLeft => daily - spending.today;
   Money get periodLeft => available - spending.today;
+
+  // Резерв распределяем до расчёта дневного лимита. Накопленную ранее
+  // часть цели пользователь в эту сумму не включает.
+  PaydayEstimate keeping(Money amount) {
+    if (amount.isZero) return this;
+    if (validateAmount(amount) != null) {
+      throw ArgumentError('Invalid savings amount');
+    }
+    return PaydayEstimate(
+      initial: initial - amount,
+      spending: spending,
+      days: days,
+    );
+  }
+
+  Money maxPriceToday({Money? categoryLeft}) {
+    final ceiling = categoryLeft != null && categoryLeft < todayLeft
+        ? categoryLeft
+        : todayLeft;
+    return ceiling.isPositive ? ceiling : Money.zero;
+  }
+
+  ({Money today, Money period, Money? dailyAfter}) tryPurchase(Money price) {
+    if (validateAmount(price) != null) {
+      throw ArgumentError('Invalid purchase amount');
+    }
+    final period = periodLeft - price;
+    return (
+      today: todayLeft - price,
+      period: period,
+      dailyAfter: days == 1 || period.isNegative
+          ? null
+          : Money(period.kopecks ~/ (days - 1)),
+    );
+  }
 }
 
 final paydayEstimateProvider = StreamProvider.autoDispose

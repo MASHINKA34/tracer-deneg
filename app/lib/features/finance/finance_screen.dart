@@ -5,18 +5,21 @@ import 'package:logging/logging.dart';
 import 'package:shared/shared.dart';
 
 import '../../core/router.dart';
-import '../../data/finance.dart';
-import '../../data/providers.dart';
+import '../../l10n/app_localizations.dart';
+import '../../ui/components/fitting_text.dart';
 import '../../ui/theme/app_text.dart';
 import '../../ui/theme/app_theme.dart';
 import '../budgets/budget_switcher_sheet.dart';
 import '../expense_tools/csv_import_screen.dart';
 import '../expense_tools/split_receipt_screen.dart';
 import '../planning/planning_screen.dart';
+import '../planning/planning_widgets.dart';
 import '../planning/report_screen.dart';
 import '../planning/tariff_demo_screen.dart';
+import 'account_statement_screen.dart';
 import 'entry_editor.dart';
 import 'ledger.dart';
+import 'ledger_provider.dart';
 
 final _log = Logger('finance');
 
@@ -54,19 +57,21 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
   }
 
   Future<void> _open(Widget screen) async {
+    final sw = Stopwatch()..start();
     _log.fine('route opened type=${screen.runtimeType}');
     await Navigator.of(context)
         .push<Object?>(MaterialPageRoute<Object?>(builder: (_) => screen));
+    _log.fine(
+      'route closed source=finance type=${screen.runtimeType} '
+      'elapsedMs=${sw.elapsedMilliseconds}',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final budget = ref.watch(budgetProvider(id));
-    final entries = ref.watch(financeProvider(id));
-    final expenses = ref.watch(netExpensesProvider(id));
-    final b = budget.asData?.value;
-    final failed = budget.hasError || entries.hasError || expenses.hasError;
+    final data = ref.watch(ledgerProvider(id));
+    final ledger = data.asData?.value;
     return Scaffold(
       backgroundColor: colors.bgApp,
       appBar: AppBar(
@@ -75,21 +80,24 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: failed || budget.hasValue && b == null
+        child: data.hasError
+            ? LoadProblem(retry: () => ref.invalidate(ledgerProvider(id)))
+            : data.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : ledger == null
             ? Center(
                 child: TextButton(
                   onPressed: _switch,
                   child: const Text('Бюджет недоступен. Выбрать другой'),
                 ),
               )
-            : b == null || !entries.hasValue || !expenses.hasValue
-            ? const Center(child: CircularProgressIndicator())
-            : _body(b, Ledger(entries.requireValue, expenses.requireValue)),
+            : _body(ledger.budget, ledger.book),
       ),
     );
   }
 
   Widget _body(Budget b, Ledger book) {
+    final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final scheme = Theme.of(context).colorScheme;
     final accounts = book.accounts.values;
@@ -199,24 +207,38 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
             ],
           ),
         ),
-        if (accounts.isNotEmpty) ...[
+        if (accounts.isNotEmpty || book.unassigned.isNotEmpty) ...[
+          const PreliminaryNote(),
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text('Выписки и траты', style: AppText.titleM),
+          ),
           const SizedBox(height: 12),
           panel([
             for (final a in accounts)
               ListTile(
+                key: ValueKey('statement-${a.id}'),
                 leading: Icon(
                   Icons.account_balance_wallet_outlined,
                   color: scheme.primary,
                 ),
                 title: Text(a.title, style: AppText.titleS),
-                subtitle: Text(
+                subtitle: FittingText(
                   Money(book.balances[a.id]!).format(),
-                  style: AppText.bodyL,
+                  style: AppText.bodyL.tabular,
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    editEntry(context, id, FinanceKind.account, existing: a),
+                onTap: () => _open(
+                  AccountStatementScreen(budgetId: b.id, accountId: a.id),
+                ),
               ),
+            link(
+              Icons.receipt_long_outlined,
+              'Без счёта',
+              '${l10n.statsExpenses(book.unassigned.length)} · ${book.unassignedTotal.format()}',
+              AccountStatementScreen(budgetId: b.id),
+            ),
           ]),
         ],
         const SizedBox(height: 18),

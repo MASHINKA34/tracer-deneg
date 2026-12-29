@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:milionchik/data/finance.dart';
 import 'package:milionchik/data/providers.dart';
+import 'package:milionchik/data/queries/payday_queries.dart';
+import 'package:milionchik/data/queries/stats_queries.dart';
 import 'package:milionchik/data/repositories/payday_plans_repository.dart';
 import 'package:milionchik/features/budgets/budget_switcher_sheet.dart';
+import 'package:milionchik/features/payday/payday_calculation.dart';
 import 'package:milionchik/features/payday/payday_editor.dart';
+import 'package:milionchik/features/payday/payday_preview.dart';
 import 'package:milionchik/ui/components/bottom_nav.dart';
 import 'package:milionchik/ui/components/dialog.dart';
 import 'package:shared/shared.dart';
@@ -68,6 +75,258 @@ class _FailedSave implements PaydayPlansRepository {
 }
 
 void main() {
+  testWidgets(
+    'лимит и непокрытая часть цели только для этого бюджета, обновление без записи',
+    (tester) async {
+      final today = LocalDate(2026, 10, 19);
+      final now = DateTime.utc(2026, 10, 19);
+      const id = profilePersonalId;
+      final plan = PaydayPlan(
+        id: id,
+        amount: const Money.rubles(1000),
+        startOn: today,
+        payday: today.addDays(2),
+        updatedAt: now,
+        updatedBy: profileUserId,
+      );
+      final finance = StreamController<List<FinanceEntry>>.broadcast();
+      addTearDown(finance.close);
+      final h = await ProfileHarness.start(
+        tester,
+        size: const Size(320, 640),
+        textScale: 2,
+        platformBrightness: Brightness.dark,
+        overrides: [
+          paydayPlanProvider(id).overrideWith((_) => Stream.value(plan)),
+          financeProvider(id).overrideWith((_) => finance.stream),
+          categoriesProvider(id).overrideWith(
+            (_) => Stream.value([
+              Category(
+                id: 'coffee',
+                budgetId: id,
+                name: 'Кафе',
+                emoji: '☕',
+                color: CategoryColor.blue,
+                sortOrder: 1,
+                isSystem: false,
+                updatedAt: now,
+                updatedBy: profileUserId,
+              ),
+            ]),
+          ),
+          categoryTotalsProvider((
+            budgetId: id,
+            from: today.yearMonth.firstDay,
+            to: today,
+          )).overrideWith(
+            (_) => Stream.value(const [
+              CategoryTotal(categoryId: 'coffee', total: Money(1025), count: 2),
+            ]),
+          ),
+        ],
+      );
+      await h.tap(_key('card'));
+      await h.tap(_key('try'));
+      await h.enter('Цена покупки, ₽', '400');
+      final before = await tester.runAsync(
+        () => h.db.select(h.db.outbox).get(),
+      );
+      await h.tap(_key('options'));
+      finance.add([
+        for (final budget in [profileFamilyId, id])
+          FinanceEntry(
+            id: budget,
+            budgetId: budget,
+            kind: FinanceKind.goal,
+            amountKopecks: 30000,
+            savedKopecks: 9999,
+            title: budget == id ? 'Лето' : 'Чужая цель',
+            updatedBy: profileUserId,
+            updatedAt: now,
+          ),
+        FinanceEntry(
+          id: 'coffee',
+          budgetId: id,
+          kind: FinanceKind.limit,
+          amountKopecks: 41024,
+          categoryId: 'coffee',
+          updatedAt: now,
+          updatedBy: profileUserId,
+        ),
+      ]);
+      await h.settle();
+      expect(find.textContaining('Чужая цель'), findsNothing);
+      await h.tap(find.text('Кафе'));
+      await h.tap(find.textContaining('на «Лето»'));
+      const hold = 'Сколько оставить до зарплаты, ₽';
+      expect(
+        tester.widget<TextField>(h.input(hold)).controller!.text,
+        '200,01',
+      );
+      expect(find.text('Сверх лимита категории'), findsOneWidget);
+      expect(find.text('Перерасход за день'), findsOneWidget);
+      expect(find.text(const Money(1).format()), findsNWidgets(2));
+      expect(find.text(const Money(39999).format()), findsNWidgets(3));
+      await h.enter(hold, '-1');
+      expect(h.errorUnder(hold), isNotNull);
+      expect(find.text('После покупки'), findsNothing);
+      await h.enter(hold, '0');
+      expect(find.text('Перерасход за день'), findsNothing);
+      expect(find.text('Максимум с учётом категории'), findsOneWidget);
+      expect(find.text('Общий остаток на день'), findsOneWidget);
+      finance.add([]);
+      await h.settle();
+      expect(
+        find.textContaining('Этот лимит больше недоступен'),
+        findsOneWidget,
+      );
+      expect(find.text('После покупки'), findsNothing);
+      await h.tap(find.text('Не учитывать'));
+      expect(find.text('После покупки'), findsOneWidget);
+      await h.tap(_key('options'));
+      expect(find.text('Максимальная цена сегодня'), findsNothing);
+      expect(
+        await tester.runAsync(() => h.db.select(h.db.outbox).get()),
+        before,
+      );
+      await _close(h);
+      await _close(h);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'примерка не создаёт расхода, пересчитывается и скрывается при потере доступа',
+    (tester) async {
+      final h = await ProfileHarness.start(tester);
+      final repo = h.container.read(paydayPlansRepositoryProvider);
+      Future<void> save(Money amount) async {
+        final write = repo.save(
+          profileFamilyId,
+          amount: amount,
+          startOn: LocalDate(2026, 10, 19),
+          payday: LocalDate(2026, 10, 23),
+        );
+        await h.settle();
+        await write;
+      }
+
+      await save(const Money(149960));
+      await h.openProfile();
+      await _openPlan(h, profileFamilyId);
+      final before = await tester.runAsync(
+        () => h.db.select(h.db.outbox).get(),
+      );
+      await h.tap(_key('try'));
+      const price = 'Цена покупки, ₽';
+      await h.enter(price, '0');
+      expect(h.errorUnder(price), isNotNull);
+      await h.enter(price, '400');
+      expect(h.errorUnder(price), isNull);
+      expect(find.text('Перерасход за день'), findsOneWidget);
+      expect(find.text(const Money(2510).format()), findsOneWidget);
+      expect(find.text(const Money(109960).format()), findsOneWidget);
+      expect(find.text(const Money(36653).format()), findsOneWidget);
+      expect(find.text('На каждый следующий день'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PaydayPreview),
+          matching: find.textContaining('Предварительно'),
+        ),
+        findsOneWidget,
+      );
+      await h.enter(price, '1500');
+      expect(find.text('Не хватает до зарплаты'), findsOneWidget);
+      expect(find.text(const Money(40).format()), findsOneWidget);
+      expect(find.text('На каждый следующий день'), findsNothing);
+      expect(
+        await tester.runAsync(() => h.db.select(h.db.outbox).get()),
+        before,
+      );
+      expect(
+        await tester.runAsync(() => h.db.select(h.db.expenses).get()),
+        isEmpty,
+      );
+      await save(const Money.rubles(1800));
+      expect(find.text(const Money.rubles(100).format()), findsOneWidget);
+      expect(find.text('Не хватает до зарплаты'), findsNothing);
+      final removal = h.container
+          .read(budgetsRepositoryProvider)
+          .removeBudgetData([profileFamilyId]);
+      await h.settle();
+      await removal;
+      expect(find.text('Этот бюджет больше недоступен'), findsNWidgets(2));
+      expect(find.text('После покупки'), findsNothing);
+      await _close(h);
+      await _close(h);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'в резерве различаются будущий и записанный платёж, на последний день нет делителя',
+    (tester) async {
+      final today = LocalDate(2026, 10, 19);
+      final plan = PaydayPlan(
+        id: profilePersonalId,
+        amount: const Money.rubles(500),
+        startOn: today,
+        payday: today.addDays(1),
+        updatedAt: DateTime.utc(2026, 10, 19),
+        updatedBy: profileUserId,
+      );
+      final h = await ProfileHarness.start(
+        tester,
+        size: const Size(320, 640),
+        textScale: 2,
+        platformBrightness: Brightness.dark,
+        overrides: [
+          paydayPlanProvider(profilePersonalId)
+              .overrideWith((_) => Stream.value(plan)),
+          paydayEstimateProvider((plan: plan, today: today)).overrideWith(
+            (_) => Stream.value(
+              PaydayEstimate(
+                initial: plan.amount!,
+                days: 1,
+                spending: PaydaySpending(
+                  beforeToday: Money.zero,
+                  reserved: const Money.rubles(150),
+                  today: Money.zero,
+                  payments: [
+                    (
+                      day: today,
+                      title: 'Телефон',
+                      amount: const Money.rubles(100),
+                      recorded: true,
+                    ),
+                    (
+                      day: today,
+                      title: 'Проезд',
+                      amount: const Money.rubles(50),
+                      recorded: false,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+      await h.tap(_key('card'));
+      await h.tap(find.text('Какие платежи учтены'));
+      expect(find.text('Телефон'), findsOneWidget);
+      expect(find.textContaining('Уже в истории'), findsOneWidget);
+      expect(find.textContaining('По плану'), findsOneWidget);
+      await h.tap(_key('try'));
+      await h.enter('Цена покупки, ₽', '350');
+      expect(find.textContaining('Сегодня последний день'), findsOneWidget);
+      expect(find.text('На каждый следующий день'), findsNothing);
+      await _close(h);
+      await _close(h);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('выбор бюджета в профиле можно отменить без смены бюджета', (
     tester,
   ) async {

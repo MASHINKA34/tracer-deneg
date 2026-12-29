@@ -67,7 +67,7 @@ Stream<ExpenseSyncIndex> watchExpenseSyncIndex(AppDatabase db) async* {
       .watch<ExpenseSyncIndex>(
         'expense-sync-index',
         'all budgets',
-        tables: {db.outbox, db.localPrefs},
+        tables: {db.outbox, db.localPrefs, db.financeRecords},
         run: () => readExpenseSyncIndex(db),
         rows: (index) => index.queueSize + index.answeredAt.length,
       )
@@ -82,10 +82,16 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(
   // и учитываем отложенные удаления, даже если их пока нельзя отправить.
   final rows = await db
       .customSelect(
-        'SELECT id, entity, entity_id, NULL AS receipt FROM outbox '
+        'SELECT o.id, o.entity, o.entity_id, NULL AS receipt, '
+        'f.expense_id AS related_expense FROM outbox o '
+        'LEFT JOIN finance_records f ON o.entity = ? AND f.id = o.entity_id '
+        'AND f.kind IN (?, ?) '
         'UNION ALL '
-        'SELECT NULL, NULL, substr(key, ?), value FROM local_prefs WHERE key GLOB ?',
+        'SELECT NULL, NULL, substr(key, ?), value, NULL FROM local_prefs WHERE key GLOB ?',
         variables: [
+          Variable.withString(SyncEntity.finance.name),
+          Variable.withString(FinanceKind.assignment.name),
+          Variable.withString(FinanceKind.refund.name),
           Variable.withInt(expenseReceiptPrefix.length + 1),
           Variable.withString('$expenseReceiptPrefix*'),
         ],
@@ -94,6 +100,7 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(
   var size = 0;
   final queueIds = <int>{};
   final pending = <String>{};
+  final related = <String>{};
   final rejected = <String>{};
   final answers = <String, int>{};
   for (final row in rows) {
@@ -104,6 +111,9 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(
       if (includeQueueIds) queueIds.add(row.read<int>('id'));
       if (row.read<String>('entity') == SyncEntity.expense.name) {
         pending.add(id);
+      } else if (row.readNullable<String>('related_expense')
+          case final purchase?) {
+        related.add(purchase);
       }
       continue;
     }
@@ -114,6 +124,9 @@ Future<ExpenseSyncIndex> readExpenseSyncIndex(
     if (receipt[0] == 'R') rejected.add(id);
   }
   rejected.removeAll(pending);
+  // Счёт, возвраты и их отмены видны в карточке той же покупки.
+  // Их отправка не должна скрывать отказ по самой трате.
+  pending.addAll(related.where((id) => !rejected.contains(id)));
   return ExpenseSyncIndex(
     pendingIds: Set.unmodifiable(pending),
     rejectedIds: Set.unmodifiable(rejected),

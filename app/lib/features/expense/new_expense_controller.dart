@@ -345,26 +345,20 @@ final class NewExpenseController extends Notifier<NewExpenseState> {
         state = current;
         return NewExpenseSave.noCategory;
       }
-      final target = budgetId;
       final repo = ref.read(expensesRepositoryProvider);
-      Future<Expense> create() => repo.create(
-        budgetId: target,
+      final finance = accountId == null
+          ? null
+          : ref.read(financeRepositoryProvider);
+      final expense = await repo.create(
+        budgetId: budgetId,
         categoryId: category.id,
         amount: current.input.amount,
         spentOn: current.date,
         comment: current.comment,
+        assignAccount: finance == null
+            ? null
+            : (created) => finance.save(accountForExpense(created, accountId)),
       );
-      final Expense expense;
-      if (accountId == null) {
-        expense = await create();
-      } else {
-        final finance = ref.read(financeRepositoryProvider);
-        expense = await ref.read(appDatabaseProvider).transaction(() async {
-          final created = await create();
-          await finance.save(accountForExpense(created, accountId));
-          return created;
-        });
-      }
       _log.info(
         'expense saved id=${expense.id} budgetId=$budgetId '
         'category=${category.id} date=${current.date} '

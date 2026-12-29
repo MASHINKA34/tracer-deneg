@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 import '../../core/clock.dart';
 import '../../data/finance.dart';
 import '../../ui/components/button.dart';
+import '../../ui/components/dialog.dart';
 import '../../ui/components/snackbar.dart';
 import '../../ui/components/text_field.dart';
 import '../../ui/icons/app_icon.dart';
@@ -17,6 +18,8 @@ import '../finance/entry_editor.dart' show pickAccount;
 import 'csv_import.dart';
 import 'expense_batches.dart';
 import 'expense_tools_ui.dart';
+import 'receipt_text.dart';
+import 'receipt_text_screen.dart';
 
 final _log = Logger('expense-tools');
 
@@ -40,9 +43,42 @@ class SplitReceiptScreen extends ConsumerStatefulWidget {
 }
 
 final class _Part {
-  final input = TextEditingController();
+  _Part([ReceiptItem? item])
+    : input = TextEditingController(
+        text: item == null ? null : csvAmount(item.amount),
+      ),
+      name = TextEditingController(text: item?.name);
+
+  final TextEditingController input;
+  final TextEditingController name;
   String? categoryId;
+  String? suggestedFor;
   Money? get amount => parseExpenseAmount(input.text);
+
+  String? get lookupKey {
+    if (categoryId != null) return null;
+    final key = receiptNameKey(name.text);
+    return key.isEmpty ? null : key;
+  }
+
+  void updateName(String value) {
+    if (suggestedFor == null || suggestedFor == receiptNameKey(value)) return;
+    suggestedFor = null;
+    categoryId = null;
+  }
+
+  String? nameError(String comment) {
+    if (name.text.trim().isEmpty) return 'Укажи название товара.';
+    if (validateComment(receiptComment(name.text, comment)) != null) {
+      return 'Сократи название или общий комментарий. Вместе до $commentMaxLength знаков.';
+    }
+    return null;
+  }
+
+  void dispose() {
+    input.dispose();
+    name.dispose();
+  }
 }
 
 class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
@@ -53,6 +89,8 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
   late LocalDate _day;
   late String? _accountId = widget.initialAccountId;
   bool _busy = false;
+  bool _matching = false;
+  bool _named = false;
 
   @override
   void initState() {
@@ -70,9 +108,56 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
     _total.dispose();
     _comment.dispose();
     for (final part in _parts) {
-      part.input.dispose();
+      part.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _fromText() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final receipt = await Navigator.of(context).push<ParsedReceipt>(
+      MaterialPageRoute(
+        builder: (_) => ReceiptTextScreen(budgetId: widget.budgetId),
+      ),
+    );
+    if (!mounted || receipt == null) return;
+    if (_parts.any(
+          (p) =>
+              p.input.text.isNotEmpty ||
+              p.categoryId != null ||
+              p.name.text.isNotEmpty,
+        ) ||
+        _total.text.isNotEmpty &&
+            parseExpenseAmount(_total.text) != receipt.total) {
+      final replace = await showAppDialog<bool>(
+        context,
+        builder: (context) => AppDialog(
+          title: 'Заменить введённые части?',
+          message:
+              'Итог из текста - ${receipt.total.format()}. Дата, счёт и общий комментарий сохранятся. Категории нужно будет выбрать заново.',
+          primary: AppDialogAction(
+            'Заменить',
+            () => Navigator.pop(context, true),
+          ),
+          secondary: AppDialogAction(
+            'Оставить как есть',
+            () => Navigator.pop(context, false),
+          ),
+        ),
+      );
+      if (!mounted || replace != true) return;
+    }
+    for (final part in _parts) {
+      part.dispose();
+    }
+    setState(() {
+      _named = true;
+      _total.text = csvAmount(receipt.total);
+      _parts
+        ..clear()
+        ..addAll(receipt.items.map(_Part.new));
+    });
+    _log.fine('receipt source=text result=review rows=${_parts.length}');
   }
 
   Future<void> _date() async {
@@ -89,7 +174,54 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
     );
     if (!mounted || category == null) return;
     _log.fine('receipt category selected');
-    setState(() => part.categoryId = category.id);
+    setState(() {
+      part.suggestedFor = null;
+      part.categoryId = category.id;
+    });
+  }
+
+  Future<void> _applyHistory() async {
+    if (_matching || _busy || !_named) return;
+    final targets = {
+      for (final part in _parts)
+        if (part.lookupKey case final String key) part: key,
+    };
+    if (targets.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _matching = true);
+    try {
+      final hints = await _batches.receiptCategories(
+        widget.budgetId,
+        targets.values,
+      );
+      if (!mounted) return;
+      var applied = 0;
+      for (final part in _parts) {
+        final key = targets[part];
+        if (key == null || part.lookupKey != key) continue;
+        final id = hints[key];
+        if (id == null) continue;
+        part.suggestedFor = key;
+        part.categoryId = id;
+        applied++;
+      }
+      if (applied == 0) {
+        showAppSnackbar(
+          context,
+          text: 'Нет однозначных совпадений. Выбери категории вручную.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackbar(
+        context,
+        text: e is BatchError
+            ? e.message
+            : 'Не удалось проверить историю. Выбери категории вручную.',
+      );
+    } finally {
+      if (mounted) setState(() => _matching = false);
+    }
   }
 
   Future<void> _pickAccount(List<FinanceEntry> accounts) async {
@@ -101,21 +233,60 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
   }
 
   Future<void> _save(Money total) async {
-    if (_busy) return;
+    if (_busy || _matching) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
+    final parts = [
+      for (final part in _parts)
+        (categoryId: part.categoryId!, amount: part.amount!),
+    ];
+    final names = _named ? [for (final p in _parts) p.name.text] : null;
+    final comment = _comment.text;
+    Future<int> save([ReceiptDuplicates? confirmed]) => _batches.split(
+      budgetId: widget.budgetId,
+      day: _day,
+      total: total,
+      comment: comment,
+      accountId: _accountId,
+      parts: parts,
+      itemNames: names,
+      confirmed: confirmed,
+    );
     try {
-      await _batches.split(
-        budgetId: widget.budgetId,
-        day: _day,
-        total: total,
-        comment: _comment.text,
-        accountId: _accountId,
-        parts: [
-          for (final part in _parts)
-            (categoryId: part.categoryId!, amount: part.amount!),
-        ],
-      );
+      try {
+        await save();
+      } on ReceiptDuplicates catch (similar) {
+        if (!mounted) return;
+        setState(() => _busy = false);
+        final positions = similar.positions;
+        final agreed = await showAppDialog<bool>(
+          context,
+          builder: (context) => AppDialog(
+            title: 'Похожие траты',
+            icon: AppIcons.alertCircle,
+            message: [
+              if (similar.sameTotal)
+                'За этот день уже записана трата на всю сумму чека.',
+              if (positions.isNotEmpty)
+                'В чеке или бюджете есть похожие позиции - ${positions.join(', ')}.',
+              'Добавить все позиции как новую покупку?',
+            ].join(' '),
+            primary: AppDialogAction(
+              'Вернуться к чеку',
+              () => Navigator.pop(context, false),
+            ),
+            secondary: AppDialogAction(
+              'Это новая покупка',
+              () => Navigator.pop(context, true),
+            ),
+          ),
+        );
+        if (!mounted) return;
+        _log.fine('receipt duplicates confirmed=${agreed == true}');
+        if (agreed != true || _busy) return;
+        setState(() => _busy = true);
+        await save(similar);
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
@@ -138,35 +309,100 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
     return ExpenseToolsPage(
       title: 'Разделить чек',
       budgetId: widget.budgetId,
-      busy: _busy,
-      builder: (_, categories) => _form(accounts, categories),
+      busy: _busy || _matching,
+      builder: (_, categories) => LayoutBuilder(
+        builder: (_, constraints) => _form(
+          accounts,
+          categories,
+          scrollActions: constraints.maxHeight < 280,
+        ),
+      ),
     );
   }
 
-  Widget _form(List<FinanceEntry> accounts, List<Category> categories) {
+  Widget _form(
+    List<FinanceEntry> accounts,
+    List<Category> categories, {
+    required bool scrollActions,
+  }) {
     final account = accounts.where((a) => a.id == _accountId).firstOrNull;
     final missingAccount = _accountId != null && account == null;
     final byId = {for (final c in categories) c.id: c};
+    final suggested = _parts
+        .where(
+          (part) =>
+              part.suggestedFor != null && byId.containsKey(part.categoryId),
+        )
+        .length;
     final total = parseExpenseAmount(_total.text);
     final assigned = Money.sum(_parts.map((p) => p.amount ?? Money.zero));
     final left = total == null ? null : total - assigned;
-    final ready =
-        total != null &&
-        !missingAccount &&
-        left == Money.zero &&
-        _parts.every((p) => p.amount != null && byId.containsKey(p.categoryId));
+    String? missingField() {
+      if (missingAccount) return 'Выбери доступный счёт или «Без счёта»';
+      for (final (index, part) in _parts.indexed) {
+        final number = index + 1;
+        if (part.amount == null) return 'Укажи сумму позиции $number';
+        if (!byId.containsKey(part.categoryId)) {
+          return 'Выбери категорию для позиции $number';
+        }
+        if (_named && part.nameError(_comment.text) != null) {
+          return 'Проверь название позиции $number';
+        }
+      }
+      return null;
+    }
+
+    final missing = left == Money.zero ? missingField() : null;
+    final ready = total != null && left == Money.zero && missing == null;
     final message = switch (left) {
       null => 'Введи итог чека',
-      Money(isZero: true) => 'Суммы совпадают',
+      Money(isZero: true) => missing ?? 'Суммы совпадают',
       Money(isNegative: true) => 'Лишние ${left.abs.format()}',
       _ => 'Осталось ${left.format()}',
     };
+    // При открытой клавиатуре и крупном шрифте оставляем место для полей.
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppText.labelL.tabular.copyWith(
+              color: left != null && left.isNegative
+                  ? context.colors.statusDanger
+                  : ready
+                  ? context.colors.statusSuccess
+                  : context.colors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: _busy
+              ? 'Сохраняем…'
+              : _parts.length == 1
+              ? 'Сохранить трату'
+              : 'Сохранить траты · ${_parts.length}',
+          onPressed: _busy || _matching || !ready ? null : () => _save(total),
+        ),
+      ],
+    );
     return Column(
       children: [
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
             children: [
+              AppButton(
+                label: 'Вставить текст чека',
+                icon: AppIcons.copy,
+                type: AppButtonType.soft,
+                size: AppButtonSize.m,
+                onPressed: _fromText,
+              ),
+              const SizedBox(height: 8),
               ToolCard(
                 children: [
                   _money('Итог чека, ₽', _total),
@@ -193,6 +429,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                     label: 'Общий комментарий',
                     placeholder: 'Например, магазин',
                     controller: _comment,
+                    onChanged: _named ? (_) => setState(() {}) : null,
                     inputFormatters: [
                       LengthLimitingTextInputFormatter(commentMaxLength),
                     ],
@@ -200,14 +437,45 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              const ToolNote(
-                'Каждая часть станет отдельной тратой с общей датой и комментарием.',
-              ),
+              if (_named) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: ToolNote(
+                    suggested > 0
+                        ? 'Из истории - $suggested. Проверь категории. Названия товаров войдут в комментарии.'
+                        : 'Названия товаров войдут в комментарии. Из истории заполним только пустые категории.',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                AppButton(
+                  label: 'Категории из истории',
+                  icon: AppIcons.tag,
+                  type: AppButtonType.soft,
+                  size: AppButtonSize.m,
+                  onPressed:
+                      !_matching &&
+                          !_busy &&
+                          _parts.any((p) => p.lookupKey != null)
+                      ? _applyHistory
+                      : null,
+                ),
+              ] else
+                const ToolNote(
+                  'Каждая часть станет отдельной тратой с общей датой и комментарием.',
+                ),
               for (final (i, part) in _parts.indexed) ...[
                 const SizedBox(height: 10),
                 ToolCard(
                   key: ObjectKey(part),
                   children: [
+                    if (_named)
+                      AppTextField(
+                        label: 'Товар ${i + 1}',
+                        controller: part.name,
+                        errorText: part.nameError(_comment.text),
+                        onChanged: (value) =>
+                            setState(() => part.updateName(value)),
+                      ),
                     Row(
                       children: [
                         Expanded(
@@ -216,12 +484,12 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                             onTap: () => _category(part, categories),
                           ),
                         ),
-                        if (_parts.length > 2)
+                        if (_parts.length > (_named ? 1 : 2))
                           IconButton(
                             tooltip: 'Убрать часть ${i + 1}',
                             onPressed: () {
                               setState(() => _parts.remove(part));
-                              part.input.dispose();
+                              part.dispose();
                               _log.fine(
                                 'receipt part removed count=${_parts.length}',
                               );
@@ -239,7 +507,9 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                       const ToolNote(
                         'Категория недоступна. Выбери другую.',
                         error: true,
-                      ),
+                      )
+                    else if (part.suggestedFor != null)
+                      const ToolNote('Из истории покупок'),
                     _money('Часть ${i + 1}, ₽', part.input),
                     if (left != null &&
                         left.isPositive &&
@@ -255,47 +525,25 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                 ),
               ],
               const SizedBox(height: 12),
-              AppButton(
-                label: 'Добавить часть',
-                icon: AppIcons.plus,
-                type: AppButtonType.outline,
-                onPressed: () {
-                  setState(() => _parts.add(_Part()));
-                  _log.fine('receipt part added count=${_parts.length}');
-                },
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: AppText.labelL.tabular.copyWith(
-                    color: left != null && left.isNegative
-                        ? context.colors.statusDanger
-                        : left == Money.zero
-                        ? context.colors.statusSuccess
-                        : context.colors.textPrimary,
-                  ),
+              if (!_named || _parts.length < receiptItemLimit)
+                AppButton(
+                  label: 'Добавить часть',
+                  icon: AppIcons.plus,
+                  type: AppButtonType.outline,
+                  onPressed: () {
+                    setState(() => _parts.add(_Part()));
+                    _log.fine('receipt part added count=${_parts.length}');
+                  },
                 ),
-              ),
-              const SizedBox(height: 8),
-              AppButton(
-                label: _busy
-                    ? 'Сохраняем…'
-                    : 'Сохранить траты · ${_parts.length}',
-                onPressed: _busy || !ready ? null : () => _save(total),
-              ),
+              if (scrollActions) ...[const SizedBox(height: 12), actions],
             ],
           ),
         ),
+        if (!scrollActions)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            child: actions,
+          ),
       ],
     );
   }

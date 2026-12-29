@@ -107,6 +107,7 @@ void main() {
 
     expect(_traversal(tester), [
       'Личный бюджет, выбрать бюджет',
+      'Финансы',
       'Поиск',
       'Ждут отправки · 122',
       'Профиль',
@@ -127,6 +128,10 @@ void main() {
       'Регулярные',
       'Профиль',
     ]);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Финансы')),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
     expect(
       tester.getSemantics(
         find.bySemanticsLabel('Продукты, Пятёрочка, 18:40, 640 рублей'),

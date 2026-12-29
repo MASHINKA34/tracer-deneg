@@ -17,6 +17,35 @@ void main() {
     }
   });
 
+  test('цена ограничена и планом с накоплениями, и месячным лимитом', () {
+    final plan = PaydayEstimate(
+      initial: const Money(12501),
+      days: 3,
+      spending: const PaydaySpending(
+        beforeToday: Money(1500),
+        reserved: Money(2000),
+        today: Money(500),
+      ),
+    );
+    expect(parsePaydayAmount('0,00', allowZero: true), Money.zero);
+    final kept = plan.keeping(const Money(3000));
+    expect(kept.periodLeft, const Money(5501));
+    expect(kept.maxPriceToday(), const Money(1500));
+    expect(
+      kept.maxPriceToday(categoryLeft: const Money(1501)),
+      const Money(1500),
+    );
+    expect(
+      kept.maxPriceToday(categoryLeft: const Money(1499)),
+      const Money(1499),
+    );
+    expect(kept.maxPriceToday(categoryLeft: const Money(-1)), Money.zero);
+    expect(kept.tryPurchase(const Money(1500)).dailyAfter, const Money(2000));
+    expect(plan.keeping(const Money(12000)).maxPriceToday(), Money.zero);
+    expect(plan.periodLeft, const Money(8501));
+    expect(() => plan.keeping(const Money(-1)), throwsArgumentError);
+  });
+
   test('округление вниз до копейки и отдельный перерасход за день', () {
     final estimate = PaydayEstimate(
       initial: const Money.rubles(100),
@@ -53,6 +82,41 @@ void main() {
       ),
       throwsRangeError,
     );
+  });
+
+  test('примерка с резервом и уже записанными расходами в копейках', () {
+    final estimate = PaydayEstimate(
+      initial: const Money.rubles(2299, 60),
+      spending: const PaydaySpending(
+        beforeToday: Money.zero,
+        reserved: Money.rubles(800),
+        today: Money.zero,
+      ),
+      days: 4,
+    );
+    expect(estimate.todayLeft, const Money(37490));
+    final preview = estimate.tryPurchase(const Money.rubles(400));
+    expect(preview.today, const Money(-2510));
+    expect(preview.period, const Money(109960));
+    expect(preview.dailyAfter, const Money(36653));
+    expect(estimate.tryPurchase(const Money(149960)).dailyAfter, Money.zero);
+    final deficit = estimate.tryPurchase(const Money(149961));
+    expect(deficit.period, const Money(-1));
+    expect(deficit.dailyAfter, isNull);
+    expect(estimate.periodLeft, const Money(149960));
+    expect(() => estimate.tryPurchase(Money.zero), throwsArgumentError);
+    final last = PaydayEstimate(
+      initial: const Money.rubles(1000),
+      spending: const PaydaySpending(
+        beforeToday: Money.rubles(40),
+        reserved: Money.rubles(800),
+        today: Money.rubles(10),
+      ),
+      days: 1,
+    ).tryPurchase(const Money.rubles(140));
+    expect(last.today, const Money.rubles(10));
+    expect(last.period, last.today);
+    expect(last.dailyAfter, isNull);
   });
 
   test('период с первого дня до дня зарплаты, максимум 366 дней', () {
@@ -126,6 +190,18 @@ void main() {
         expect(estimate.days, 14);
         expect(estimate.spending.beforeToday, const Money.rubles(12000));
         expect(estimate.spending.reserved, const Money.rubles(4000));
+        expect(estimate.spending.payments.map((p) => p.day), [
+          r.today,
+          october.dayOf(31),
+        ]);
+        expect(estimate.spending.payments.map((p) => p.recorded), [
+          true,
+          false,
+        ]);
+        expect(
+          Money.sum(estimate.spending.payments.map((p) => p.amount)),
+          estimate.spending.reserved,
+        );
         expect(estimate.spending.today, const Money.rubles(350));
         expect(estimate.todayLeft, const Money.rubles(650));
         r.today = r.today.addDays(1);
@@ -159,6 +235,8 @@ void main() {
         final edited = await spending().first;
         expect(edited.beforeToday, Money.zero);
         expect(edited.reserved, const Money.rubles(745));
+        expect(edited.payments.single.recorded, isTrue);
+        expect(edited.payments.single.amount, const Money.rubles(745));
         expect(edited.today, Money.zero);
         await r.repo.expenses.delete(id);
         expect((await spending().first).reserved, Money.zero);
@@ -180,6 +258,7 @@ void main() {
             )
             .first;
         expect(moved.reserved, const Money.rubles(745));
+        expect(moved.payments.single.day, r.today);
       },
     );
 

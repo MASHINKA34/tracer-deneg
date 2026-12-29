@@ -15,25 +15,36 @@ import '../../ui/theme/app_theme.dart';
 import '../holidays/mood_controller.dart';
 import 'payday_calculation.dart';
 import 'payday_editor.dart';
+import 'payday_preview.dart';
 import 'payday_summary.dart';
 
 final _log = Logger('payday');
 
-Future<void> showPaydaySheet(BuildContext context, String budgetId) async {
+Future<void> showPaydaySheet(
+  BuildContext context,
+  String budgetId, {
+  bool preview = false,
+}) async {
   final sw = Stopwatch()..start();
   final root = Navigator.of(context, rootNavigator: true);
-  _log.fine('sheet opened budget=$budgetId');
+  final event = preview ? 'preview' : 'sheet';
+  _log.fine('$event opened budget=$budgetId');
   await showAppSheet<void>(
     root.context,
-    builder: (_) => [Flexible(child: _PaydaySheet(budgetId: budgetId))],
+    builder: (_) => [
+      Flexible(
+        child: _PaydaySheet(budgetId: budgetId, preview: preview),
+      ),
+    ],
   );
-  _log.fine('sheet closed budget=$budgetId in ${sw.elapsedMilliseconds}ms');
+  _log.fine('$event closed budget=$budgetId in ${sw.elapsedMilliseconds}ms');
 }
 
 class _PaydaySheet extends ConsumerStatefulWidget {
-  const _PaydaySheet({required this.budgetId});
+  const _PaydaySheet({required this.budgetId, required this.preview});
 
   final String budgetId;
+  final bool preview;
 
   @override
   ConsumerState<_PaydaySheet> createState() => _PaydaySheetState();
@@ -44,10 +55,14 @@ class _PaydaySheetState extends ConsumerState<_PaydaySheet> {
   bool _saving = false;
   bool _failed = false;
   final _scroll = ScrollController();
+  // При смене плана поток остатка создаётся заново. Цена живёт до
+  // закрытия примерки, включая ожидание нового расчёта.
+  late final _trial = widget.preview ? PurchaseDraft() : null;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _trial?.dispose();
     super.dispose();
   }
 
@@ -174,28 +189,45 @@ class _PaydaySheetState extends ConsumerState<_PaydaySheet> {
           )
         else
           switch (result) {
-            AsyncData(:final value) => PaydayBreakdown(estimate: value),
+            AsyncData(:final value) =>
+              widget.preview
+                  ? PaydayPreview(
+                      estimate: value,
+                      draft: _trial!,
+                      budgetId: widget.budgetId,
+                      today: today,
+                    )
+                  : PaydayBreakdown(
+                      estimate: value,
+                      onTry: () => showPaydaySheet(
+                        context,
+                        widget.budgetId,
+                        preview: true,
+                      ),
+                    ),
             AsyncError() => _retry(
               l10n.paydayEstimateFailed,
               () => ref.invalidate(provider),
             ),
             _ => FittingText(l10n.paydayCalculating, style: hintStyle),
           },
-        const SizedBox(height: 16),
-        AppButton(
-          key: const ValueKey('payday-edit'),
-          label: ended ? l10n.paydayNew : l10n.paydayEdit,
-          onPressed: _saving ? null : () => _edit(true),
-          expand: true,
-        ),
-        AppButton(
-          key: const ValueKey('payday-disable'),
-          label: l10n.paydayDisable,
-          onPressed: _saving ? null : _disable,
-          type: AppButtonType.text,
-          size: AppButtonSize.m,
-          expand: true,
-        ),
+        if (!widget.preview) ...[
+          const SizedBox(height: 16),
+          AppButton(
+            key: const ValueKey('payday-edit'),
+            label: ended ? l10n.paydayNew : l10n.paydayEdit,
+            onPressed: _saving ? null : () => _edit(true),
+            expand: true,
+          ),
+          AppButton(
+            key: const ValueKey('payday-disable'),
+            label: l10n.paydayDisable,
+            onPressed: _saving ? null : _disable,
+            type: AppButtonType.text,
+            size: AppButtonSize.m,
+            expand: true,
+          ),
+        ],
       ],
     );
   }
@@ -228,12 +260,14 @@ class _PaydaySheetState extends ConsumerState<_PaydaySheet> {
           current.name,
           style: AppText.labelM.copyWith(color: context.mood.accentStrong),
         ),
-        if (shared) ...[
+        if (shared && !widget.preview) ...[
           const SizedBox(height: 4),
           FittingText(l10n.paydayShared, style: style),
         ],
         const SizedBox(height: 12),
-        if (_editing || plan == null || !validPaydayPlan(plan))
+        if (widget.preview && (plan == null || !validPaydayPlan(plan)))
+          FittingText(l10n.paydayFinished, style: style)
+        else if (_editing || plan == null || !validPaydayPlan(plan))
           PaydayEditor(
             initial: plan != null && activePaydayPlan(plan, today)
                 ? plan
@@ -282,7 +316,9 @@ class _PaydaySheetState extends ConsumerState<_PaydaySheet> {
                     child: Semantics(
                       header: true,
                       child: FittingText(
-                        l10n.paydayTitle,
+                        widget.preview
+                            ? l10n.paydayTryPurchase
+                            : l10n.paydayTitle,
                         style: AppText.titleL.copyWith(
                           color: context.colors.textPrimary,
                         ),

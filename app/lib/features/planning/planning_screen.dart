@@ -15,6 +15,8 @@ import '../search/search_period.dart';
 import 'planning_data.dart';
 import 'planning_editor.dart';
 import 'planning_widgets.dart';
+import 'report_details.dart';
+import 'report_filters.dart';
 
 class PlanningScreen extends StatelessWidget {
   const PlanningScreen({super.key, required this.budgetId});
@@ -27,7 +29,11 @@ class PlanningScreen extends StatelessWidget {
     builder: (data, budget) => ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        _Week(data: data),
+        _Week(
+          key: ValueKey(data.budgetId),
+          data: data,
+          shared: budget.kind == BudgetKind.shared,
+        ),
         const SizedBox(height: 12),
         _Limits(data: data),
         const SizedBox(height: 12),
@@ -51,18 +57,26 @@ String _days(LocalDate start, LocalDate end) {
   return start == end ? date(end) : '${date(start)} - ${date(end)}';
 }
 
-class _Week extends StatelessWidget {
-  const _Week({required this.data});
+class _Week extends StatefulWidget {
+  const _Week({super.key, required this.data, required this.shared});
   final PlanningData data;
+  final bool shared;
+
+  @override
+  State<_Week> createState() => _WeekState();
+}
+
+class _WeekState extends State<_Week> {
+  bool _expanded = false;
+  static const _previewCount = 3;
 
   @override
   Widget build(BuildContext context) {
-    final current = data.weekTotal();
-    final previous = data.weekTotal(previous: true);
-    final difference = current - previous;
-    final comparison = difference.isZero
-        ? 'Столько же, сколько в те же дни прошлой недели'
-        : 'На ${difference.abs.format()} ${difference.isNegative ? 'меньше' : 'больше'}, чем в те же дни прошлой недели';
+    final data = widget.data;
+    final comparison = ReportComparison.week(data);
+    final current = comparison.current.spent;
+    final previous = comparison.previous;
+    final changes = comparison.changes;
     return PlanningCard(
       title: 'Расходы на этой неделе',
       children: [
@@ -71,20 +85,52 @@ class _Week extends StatelessWidget {
           style: AppText.displayS.copyWith(color: context.colors.textPrimary),
         ),
         const SizedBox(height: 4),
-        PlanningNote(_days(data.monday, data.today)),
-        const SizedBox(height: 12),
-        FittingText(
-          comparison,
-          style: AppText.labelL.copyWith(color: context.mood.accentStrong),
-        ),
-        const SizedBox(height: 4),
-        PlanningNote(
-          '${_days(data.monday.addDays(-7), data.today.addDays(-7))} · ${previous.format()}',
-        ),
+        PlanningNote(reportDates(comparison.current.filter.period, data.today)),
+        if (previous != null) ...[
+          const SizedBox(height: 12),
+          FittingText(
+            _difference(current - previous.spent),
+            style: AppText.labelL.copyWith(color: context.mood.accentStrong),
+          ),
+          const SizedBox(height: 4),
+          PlanningNote(
+            '${reportDates(previous.filter.period, data.today)} · ${previous.spent.format()}',
+          ),
+        ],
+        if (changes.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final change
+              in _expanded ? changes : changes.take(_previewCount))
+            CategoryChangeRow(
+              data: data,
+              comparison: comparison,
+              change: change,
+              weekly: true,
+            ),
+          if (changes.length > _previewCount)
+            AppButton(
+              key: const ValueKey('week-expand'),
+              label: _expanded
+                  ? 'Свернуть'
+                  : 'Все категории · ${changes.length}',
+              type: AppButtonType.text,
+              size: AppButtonSize.m,
+              onPressed: () {
+                setState(() => _expanded = !_expanded);
+                planningLog.fine('categories source=week expanded=$_expanded');
+              },
+            ),
+          if (widget.shared)
+            AuthorBreakdown(data: data, comparison: comparison, weekly: true),
+        ],
         const PreliminaryNote(),
       ],
     );
   }
+
+  String _difference(Money difference) => difference.isZero
+      ? 'Столько же, сколько в те же дни прошлой недели'
+      : 'На ${difference.abs.format()} ${difference.isNegative ? 'меньше' : 'больше'}, чем в те же дни прошлой недели';
 }
 
 class _Limits extends StatelessWidget {

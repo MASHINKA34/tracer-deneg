@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -333,6 +333,241 @@ void main() {
         expect(await expenses.watchByBudget(budget).first, hasLength(2));
       },
     );
+
+    test(
+      'категория по точному названию, конфликт не решается большинством',
+      () async {
+        final food = categories.first.id;
+        final home = categories[1].id;
+        Future<void> add(String comment, String categoryId) async {
+          await expenses.create(
+            budgetId: budget,
+            categoryId: categoryId,
+            amount: const Money(5723),
+            spentOn: day,
+            comment: comment,
+          );
+        }
+
+        await add('Зелёный  чай · Касса', food);
+        await add('ЗЕЛЕНЫЙ ЧАЙ · Кофейня', food);
+        await add('Чайник', home);
+        await add('Мыло · Магазин', home);
+        await add('Мыло', food);
+        await add('Мыло · Ещё одна покупка', home);
+        await add('Салфетки', categories.singleWhere((c) => c.isSystem).id);
+        final saved = await db.select(db.outbox).get();
+        final oldLevel = Logger.root.level;
+        Logger.root.level = Level.ALL;
+        final records = <String>[];
+        final sub = Logger('expense-tools').onRecord
+            .listen((r) => records.add(r.message));
+        addTearDown(() async {
+          Logger.root.level = oldLevel;
+          await sub.cancel();
+        });
+        final hints = await batches.receiptCategories(budget, [
+          ' Зеленый\u00a0чай ',
+          'ЧАЙ',
+          'мыло',
+          'салфетки',
+          'Зелёный чай',
+          '',
+        ]);
+        expect(hints, {'зеленый чай': food});
+        expect(await db.select(db.outbox).get(), saved);
+        expect(await db.select(db.expenses).get(), hasLength(7));
+        final other = scope('другой').read(expenseBatchesProvider);
+        await expectLater(
+          other.receiptCategories(budget, ['Мыло']),
+          throwsA(BatchError.access),
+        );
+        final logs = records
+            .where((r) => r.startsWith('receipt categories '))
+            .join('\n');
+        expect(logs, contains('matched=1'));
+        expect(logs, contains('reason=access'));
+        expect(logs.toLowerCase(), isNot(contains('чай')));
+        expect(logs.toLowerCase(), isNot(contains('мыло')));
+        expect(logs, isNot(contains('Касса')));
+        expect(logs, isNot(contains(budget)));
+        expect(logs, isNot(contains(food)));
+      },
+    );
+
+    test('история учитывает бюджет, удалённые записи, категории и выход из общего бюджета', () async {
+      var index = 0;
+      final family = buildPresetCategories(
+        budgetId: profileFamilyId,
+        updatedBy: profileUserId,
+        now: testNow,
+        newId: () => 'family-cat-${index++}',
+      );
+      await container
+          .read(categoriesRepositoryProvider)
+          .applyFromServer(family);
+      final personal = categories.first.id;
+      final shared = family.first.id;
+      Expense item(
+        String name,
+        String category, {
+        String target = budget,
+        bool removed = false,
+      }) => Expense(
+        id: 'item-${index++}',
+        budgetId: target,
+        categoryId: category,
+        amount: const Money(1000),
+        spentOn: day,
+        comment: name,
+        authorId: profileUserId,
+        createdAt: testNow,
+        updatedAt: testNow,
+        updatedBy: profileUserId,
+        deletedAt: removed ? testNow : null,
+      );
+      await expenses.applyFromServer([
+        item('Хлеб', personal),
+        item('Хлеб', shared, target: profileFamilyId),
+        item('Кофе', shared, target: profileFamilyId),
+        item('Хлеб', categories[1].id, removed: true),
+        item('Чай', categories[1].id),
+        item('Сыр', shared),
+      ]);
+      await (db.update(db.categories)
+            ..where((c) => c.id.equals(categories[1].id)))
+          .write(CategoriesCompanion(deletedAt: Value(testNow)));
+      const products = ['Хлеб', 'Кофе', 'Чай', 'Сыр'];
+      expect(await batches.receiptCategories(budget, products), {
+        'хлеб': personal,
+      });
+      expect(await batches.receiptCategories(profileFamilyId, products), {
+        'хлеб': shared,
+        'кофе': shared,
+      });
+      await (db.update(db.budgetMembers)..where(
+            (m) =>
+                m.budgetId.equals(profileFamilyId) &
+                m.userId.equals(profileUserId),
+          ))
+          .write(BudgetMembersCompanion(leftAt: Value(testNow)));
+      await expectLater(
+        batches.receiptCategories(profileFamilyId, products),
+        throwsA(BatchError.access),
+      );
+      expect(await db.select(db.outbox).get(), isEmpty);
+    });
+
+    Future<int> saveText({
+      ReceiptDuplicates? confirmed,
+      String? accountId,
+      List<String> names = const ['Хлеб', 'Мыло'],
+      String comment = 'Магазин',
+    }) => batches.split(
+      budgetId: budget,
+      day: day,
+      total: const Money(10001),
+      accountId: accountId,
+      itemNames: names,
+      confirmed: confirmed,
+      comment: comment,
+      parts: [
+        (categoryId: categories.first.id, amount: const Money(6000)),
+        (categoryId: categories[1].id, amount: const Money(4001)),
+      ],
+    );
+
+    test('текстовый чек сохраняет названия в одном бюджете и один раз меняет остаток после возврата', () async {
+      await createAccount();
+      expect(await saveText(accountId: 'card'), 2);
+      final purchases = await expenses.watchByBudget(budget).first;
+      expect(
+        purchases.map((e) => e.comment),
+        unorderedEquals(['Хлеб · Магазин', 'Мыло · Магазин']),
+      );
+      expect(
+        purchases.every((e) => e.spentOn == day && e.authorId == profileUserId),
+        isTrue,
+      );
+      final soap = purchases.singleWhere((e) => e.amount == const Money(4001));
+      expect(soap.categoryId, categories[1].id);
+      await batches.finance.save(
+        FinanceEntry(
+          id: 'back',
+          budgetId: budget,
+          kind: FinanceKind.refund,
+          amountKopecks: 1000,
+          expenseId: soap.id,
+          occurredOn: day,
+          updatedAt: testNow,
+          updatedBy: profileUserId,
+        ),
+      );
+      final net = await batches.finance.watchNet(budget).first;
+      expect(Money.sum(net.map((e) => e.amount)), const Money(9001));
+      final ledger = Ledger(await batches.finance.watch(budget).first, net);
+      expect(ledger.total, const Money(999));
+      expect(ledger.assigned, {for (final e in purchases) e.id: 'card'});
+      await expectLater(saveText(), throwsA(isA<ReceiptDuplicates>()));
+      expect(await db.select(db.outbox).get(), hasLength(6));
+    });
+
+    test('повтор чека требует подтверждения, изменение совпадений требует новой проверки', () async {
+      await saveText();
+      late ReceiptDuplicates duplicates;
+      try {
+        await saveText();
+        fail('Повтор добавлен без проверки');
+      } on ReceiptDuplicates catch (e) {
+        duplicates = e;
+      }
+      expect(duplicates.positions, [1, 2]);
+      expect(duplicates.sameTotal, isFalse);
+      expect(await db.select(db.outbox).get(), hasLength(2));
+      expect(await saveText(confirmed: duplicates), 2);
+      await expectLater(
+        saveText(confirmed: duplicates),
+        throwsA(BatchError.changed),
+      );
+      expect(await db.select(db.expenses).get(), hasLength(4));
+      expect(await db.select(db.outbox).get(), hasLength(4));
+    });
+
+    test('при совпадении с записанным итогом, ошибке имени или отсутствии доступа запись блокируется', () async {
+      await expenses.create(
+        budgetId: budget,
+        categoryId: categories.first.id,
+        amount: const Money(10001),
+        spentOn: day,
+      );
+      await expectLater(
+        saveText(),
+        throwsA(
+          isA<ReceiptDuplicates>().having((e) => e.sameTotal, 'итог', true),
+        ),
+      );
+      for (final names in [
+        ['Хлеб'],
+        ['Хлеб', ' '],
+        ['Хлеб', 'Мыло\x00'],
+        ['Хлеб', 'я' * 99],
+      ]) {
+        await expectLater(saveText(names: names), throwsA(BatchError.split));
+      }
+      final other = scope('другой').read(expenseBatchesProvider);
+      await expectLater(
+        other.split(
+          budgetId: budget,
+          day: day,
+          total: const Money(1),
+          parts: [(categoryId: categories.first.id, amount: const Money(1))],
+          itemNames: ['Хлеб'],
+        ),
+        throwsA(BatchError.access),
+      );
+      expect(await db.select(db.expenses).get(), hasLength(1));
+      expect(await db.select(db.outbox).get(), hasLength(1));
+    });
 
     test('чек привязывает части к одному счёту и целиком откатывается при его исчезновении', () async {
       Future<int> save() => batches.split(
