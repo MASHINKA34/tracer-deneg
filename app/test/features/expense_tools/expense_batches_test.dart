@@ -458,6 +458,135 @@ void main() {
       expect(await db.select(db.outbox).get(), isEmpty);
     });
 
+    Future<int> saveQr({
+      int category = 0,
+      ReceiptDuplicates? confirmed,
+      LocalDate? qrDay,
+      Money qrTotal = const Money(10001),
+      List<String>? names,
+    }) => batches.split(
+      budgetId: budget,
+      day: day,
+      total: const Money(10001),
+      qr: (day: qrDay ?? day, amount: qrTotal),
+      itemNames: names,
+      confirmed: confirmed,
+      parts: [
+        (categoryId: categories[category].id, amount: const Money(10001)),
+      ],
+    );
+
+    test(
+      'QR разрешает одну трату только с проверенными датой и итогом',
+      () async {
+        await expectLater(
+          batches.split(
+            budgetId: budget,
+            day: day,
+            total: const Money(10001),
+            parts: [
+              (categoryId: categories.first.id, amount: const Money(10001)),
+            ],
+          ),
+          throwsA(BatchError.split),
+        );
+        await expectLater(
+          saveQr(qrDay: day.addDays(-1)),
+          throwsA(BatchError.split),
+        );
+        await expectLater(
+          saveQr(qrTotal: const Money(10000), names: ['Кофе']),
+          throwsA(BatchError.split),
+        );
+        expect(await db.select(db.expenses).get(), isEmpty);
+        expect(await db.select(db.outbox).get(), isEmpty);
+        expect(await saveQr(), 1);
+        final saved = (await db.select(db.expenses).get()).single;
+        expect(saved.comment, isEmpty);
+        expect(saved.spentOn, day);
+        expect(saved.amountKopecks, 10001);
+        expect(await db.select(db.outbox).get(), hasLength(1));
+      },
+    );
+
+    test(
+      'похожий итог QR требует подтверждения даже с другой категорией',
+      () async {
+        expect(await saveQr(), 1);
+        late ReceiptDuplicates warning;
+        try {
+          await saveQr(category: 1);
+          fail('Повтор одной траты не проверен');
+        } on ReceiptDuplicates catch (e) {
+          warning = e;
+        }
+        expect(warning.sameTotal, isTrue);
+        expect(warning.positions, isEmpty);
+        expect(await db.select(db.expenses).get(), hasLength(1));
+        expect(await saveQr(category: 1, confirmed: warning), 1);
+        await expectLater(
+          saveQr(category: 1, confirmed: warning),
+          throwsA(BatchError.changed),
+        );
+        expect(await db.select(db.outbox).get(), hasLength(2));
+      },
+    );
+
+    test('скан после ручной разбивки предупреждает и перепроверяет изменившиеся части', () async {
+      await batches.split(
+        budgetId: budget,
+        day: day,
+        total: const Money(10001),
+        parts: [
+          (categoryId: categories[1].id, amount: const Money(4001)),
+          (categoryId: categories[2].id, amount: const Money(6000)),
+        ],
+      );
+      late ReceiptDuplicates warning;
+      try {
+        await saveQr();
+        fail('Не замечена прежняя разбивка');
+      } on ReceiptDuplicates catch (e) {
+        warning = e;
+      }
+      expect(warning.sameTotal, isTrue);
+      final rows = await db.select(db.expenses).get();
+      expect(rows, hasLength(2));
+      await expenses.update(rows.first.id, amount: const Money(5900));
+      await expectLater(
+        saveQr(confirmed: warning),
+        throwsA(BatchError.changed),
+      );
+      expect(await db.select(db.expenses).get(), hasLength(2));
+      expect(await saveQr(), 1);
+    });
+
+    test(
+      'QR не объединяет траты разных авторов или сделанные в разное время',
+      () async {
+        Expense item(String id, int amount, int seconds, String author) =>
+            Expense(
+              id: id,
+              budgetId: budget,
+              categoryId: categories.first.id,
+              amount: Money(amount),
+              spentOn: day,
+              authorId: author,
+              createdAt: testNow.subtract(Duration(seconds: seconds)),
+              updatedAt: testNow,
+              updatedBy: author,
+            );
+        await expenses.applyFromServer([
+          item('first', 4001, 6, profileUserId),
+          item('second', 6000, 0, profileUserId),
+          item('third', 4001, 0, 'другой'),
+        ]);
+        expect(await saveQr(), 1);
+        expect(await db.select(db.expenses).get(), hasLength(4));
+        expect(await db.select(db.outbox).get(), hasLength(1));
+      },
+    );
+
     Future<int> saveText({
       ReceiptDuplicates? confirmed,
       String? accountId,

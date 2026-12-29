@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:shared/shared.dart';
 
 import '../../ui/components/button.dart';
 import '../../ui/components/text_field.dart';
@@ -11,9 +12,14 @@ import 'receipt_text.dart';
 final _log = Logger('expense-tools');
 
 class ReceiptTextScreen extends StatefulWidget {
-  const ReceiptTextScreen({super.key, required this.budgetId});
+  const ReceiptTextScreen({
+    super.key,
+    required this.budgetId,
+    this.expectedTotal,
+  });
 
   final String budgetId;
+  final Money? expectedTotal;
 
   @override
   State<ReceiptTextScreen> createState() => _ReceiptTextScreenState();
@@ -66,6 +72,15 @@ class _ReceiptTextScreenState extends State<ReceiptTextScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       final receipt = parseReceiptText(_source.text);
+      final expected = widget.expectedTotal;
+      if (expected != null && expected != receipt.total) {
+        _log.fine('receipt review source=text result=qr_total_mismatch');
+        setState(() {
+          _error =
+              'В QR - ${expected.format()}, в тексте - ${receipt.total.format()}. Проверь позиции и итог.';
+        });
+        return;
+      }
       if (ModalRoute.of(context)?.isCurrent == true) {
         Navigator.of(context).pop(receipt);
       }
@@ -89,6 +104,8 @@ class _ReceiptTextScreenState extends State<ReceiptTextScreen> {
             const ToolNote(
               'Каждый товар с ценой на отдельной строке. В конце укажи итог. Оставь только товары, без реквизитов и строк оплаты.',
             ),
+            if (widget.expectedTotal case final total?)
+              ToolNote('Итог должен совпасть с QR - ${total.format()}.'),
             AppTextField(
               label: 'Позиции и итог',
               placeholder: 'Хлеб 60,00\nМыло 40,01\nИтого 100,01',

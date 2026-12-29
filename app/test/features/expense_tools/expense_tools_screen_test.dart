@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,12 +10,15 @@ import 'package:milionchik/data/current_user.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/providers.dart';
 import 'package:milionchik/features/expense_tools/csv_import_screen.dart';
+import 'package:milionchik/features/expense_tools/receipt_qr.dart';
+import 'package:milionchik/features/expense_tools/receipt_qr_screen.dart';
 import 'package:milionchik/features/expense_tools/receipt_text_screen.dart';
 import 'package:milionchik/features/expense_tools/split_receipt_screen.dart';
 import 'package:milionchik/l10n/app_localizations.dart';
 import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/components/category_tile.dart';
 import 'package:milionchik/ui/components/checkbox.dart';
+import 'package:milionchik/ui/components/sheet.dart';
 import 'package:milionchik/ui/components/text_field.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
 import 'package:shared/shared.dart';
@@ -59,6 +63,7 @@ Future<AppDatabase> open(
   WidgetTester tester,
   Widget screen, {
   ValueChanged<bool?>? onReturn,
+  Future<ReceiptQr?> Function(BuildContext)? scan,
 }) async {
   final db = openTestDatabase();
   await tester.runAsync(() => ProfileFixture.mockup(db));
@@ -92,6 +97,7 @@ Future<AppDatabase> open(
         currentUserProvider.overrideWithValue(
           const SessionCurrentUser(profileUserId),
         ),
+        if (scan != null) receiptQrScannerProvider.overrideWithValue(scan),
       ],
     ),
   );
@@ -101,6 +107,208 @@ Future<AppDatabase> open(
 
 void main() {
   setUpAll(() => initializeDateFormatting('ru'));
+
+  final qr = ReceiptQr(
+    day: LocalDate(2026, 10, 17),
+    amount: const Money(10001),
+  );
+  final scanButton = find.text('Сканировать QR чека');
+  Finder field(String label) => find.descendant(
+    of: find.widgetWithText(AppTextField, label),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets(
+    'отмена сканирования и отмена замены оставляют ручной чек на 320 px',
+    (tester) async {
+      var scans = 0;
+      final db = await open(
+        tester,
+        SplitReceiptScreen(
+          budgetId: profilePersonalId,
+          initialAmount: const Money(12511),
+          initialComment: 'Киоск',
+          initialDate: LocalDate(2026, 10, 18),
+        ),
+        scan: (_) async => ++scans == 1 ? null : qr,
+      );
+      expect(scans, 0);
+      await revealReceiptField(tester, field('Часть 1, ₽'));
+      await tester.enterText(field('Часть 1, ₽'), '45,12');
+      await tester.pumpAndSettle();
+      await revealReceiptField(tester, scanButton, backwards: true);
+      await press(tester, scanButton);
+      expect(find.text('Проверь чек'), findsNothing);
+      expect(find.text('125,11'), findsOneWidget);
+      await press(tester, scanButton);
+      final sheet = find.byType(AppSheet);
+      for (final text in [
+        'Проверь чек',
+        'Бюджет «Личный»',
+        'Чек от 17.10.2026',
+        qr.amount.format(),
+      ]) {
+        expect(
+          find.descendant(of: sheet, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+      expect(find.textContaining('введённые части изменятся'), findsOneWidget);
+      await press(tester, find.text('Отмена'));
+      expect(scans, 2);
+      expect(find.text('Киоск'), findsOneWidget);
+      expect(find.text('18.10.2026'), findsOneWidget);
+      expect(find.text('125,11'), findsOneWidget);
+      await revealReceiptField(tester, field('Часть 1, ₽'));
+      expect(find.text('45,12'), findsOneWidget);
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        isEmpty,
+      );
+      expect(await tester.runAsync(() => db.select(db.outbox).get()), isEmpty);
+    },
+  );
+
+  testWidgets('QR одной тратой, предвыбранная категория и двойное нажатие', (
+    tester,
+  ) async {
+    final response = Completer<ReceiptQr?>();
+    var scans = 0;
+    final db = await open(
+      tester,
+      const SplitReceiptScreen(
+        budgetId: profilePersonalId,
+        initialCategoryId: 'cat-personal-0',
+        initialComment: 'Киоск',
+      ),
+      scan: (_) {
+        scans++;
+        return response.future;
+      },
+    );
+    await tester.tap(scanButton);
+    await tester.tap(scanButton);
+    expect(scans, 1);
+    response.complete(qr);
+    await settle(tester);
+    expect(scans, 1);
+    await press(tester, find.text('Одной тратой'));
+    expect(find.text('Чек от 17.10.2026'), findsOneWidget);
+    expect(find.text(qr.amount.format()), findsOneWidget);
+    expect(find.text('Итог чека, ₽'), findsNothing);
+    await revealReceiptField(tester, find.text('Продукты'));
+    expect(find.text('Часть 1, ₽'), findsNothing);
+    expect(await tester.runAsync(() => db.select(db.expenses).get()), isEmpty);
+    final save = find.text('Сохранить трату');
+    await tester.tap(save);
+    await tester.tap(save);
+    await settle(tester);
+    final rows = await tester.runAsync(() => db.select(db.expenses).get());
+    final saved = rows!.single;
+    expect(saved.spentOn, qr.day);
+    expect(saved.amountKopecks, qr.amount.kopecks);
+    expect(saved.categoryId, 'cat-personal-0');
+    expect(saved.comment, 'Киоск');
+    expect(
+      await tester.runAsync(() => db.select(db.outbox).get()),
+      hasLength(1),
+    );
+  });
+
+  testWidgets(
+    'разбивка QR до копейки и предупреждение при повторном сканировании',
+    (tester) async {
+      final db = await open(
+        tester,
+        const SplitReceiptScreen(budgetId: profilePersonalId),
+        scan: (_) async => qr,
+      );
+      await press(tester, scanButton);
+      await press(tester, find.text('Разделить'));
+      final confirm = find.widgetWithText(AppButton, 'Сохранить траты · 2');
+      expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await revealReceiptField(tester, field('Часть 1, ₽'));
+      await tester.enterText(field('Часть 1, ₽'), '60');
+      await tester.pumpAndSettle();
+      await press(tester, find.text('Выбрать категорию').first);
+      await press(tester, find.widgetWithText(CategoryTile, 'Продукты'));
+      await revealReceiptField(tester, field('Часть 2, ₽'));
+      await press(tester, find.text('Выбрать категорию'));
+      await press(tester, find.widgetWithText(CategoryTile, 'Дом'));
+      expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await press(tester, find.textContaining('Весь остаток · 40,01'));
+      expect(tester.widget<AppButton>(confirm).onPressed, isNotNull);
+      await press(tester, confirm);
+      final rows = await tester.runAsync(() => db.select(db.expenses).get());
+      expect(rows!.map((r) => r.amountKopecks), unorderedEquals([6000, 4001]));
+      expect(rows.every((r) => r.spentOn == qr.day), isTrue);
+      await press(tester, find.text('Открыть'));
+      await press(tester, scanButton);
+      await press(tester, find.text('Одной тратой'));
+      await revealReceiptField(tester, find.text('Выбрать категорию'));
+      await press(tester, find.text('Выбрать категорию'));
+      await press(tester, find.widgetWithText(CategoryTile, 'Кафе'));
+      await press(tester, find.text('Сохранить трату'));
+      expect(find.text('Похожие траты'), findsOneWidget);
+      await press(tester, find.text('Вернуться к чеку'));
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        hasLength(2),
+      );
+    },
+  );
+
+  testWidgets(
+    'при расхождении с QR текст остаётся для исправления, при совпадении сохраняется дата',
+    (tester) async {
+      const channel = MethodChannel('ru.milionchik.app/receipt-qr');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'image');
+        return 't=20261017T1612&s=100.01&fn=9999078900000001&i=42&fp=1234567890&n=1';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final db = await open(
+        tester,
+        const SplitReceiptScreen(budgetId: profilePersonalId),
+      );
+      await press(tester, scanButton);
+      await press(tester, find.text('Выбрать картинку'));
+      await press(tester, find.text('Разделить'));
+      await press(tester, find.text('Вставить текст чека'));
+      const wrong = 'Кофе 100\nИтого 100';
+      await tester.enterText(find.byType(TextField), wrong);
+      await tester.pump();
+      await press(tester, find.text('Проверить позиции'));
+      expect(find.textContaining('В QR - 100,01'), findsOneWidget);
+      expect(find.text(wrong), findsOneWidget);
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        isEmpty,
+      );
+      await tester.enterText(
+        find.byType(TextField),
+        'Кофе 100,01\nИтого 100,01',
+      );
+      await tester.pump();
+      await press(tester, find.text('Проверить позиции'));
+      expect(find.text('Чек от 17.10.2026'), findsOneWidget);
+      await revealReceiptField(tester, find.text('Товар 1'));
+      await press(tester, find.text('Выбрать категорию'));
+      await press(tester, find.widgetWithText(CategoryTile, 'Кафе'));
+      final confirm = find.widgetWithText(AppButton, 'Сохранить трату');
+      await tester.enterText(field('Часть 1, ₽'), '99,99');
+      await tester.pump();
+      expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await tester.enterText(field('Часть 1, ₽'), '100,01');
+      await tester.pump();
+      await press(tester, confirm);
+      final rows = await tester.runAsync(() => db.select(db.expenses).get());
+      expect(rows!.single.spentOn, qr.day);
+      expect(rows.single.amountKopecks, qr.amount.kopecks);
+      expect(rows.single.comment, 'Кофе');
+    },
+  );
 
   testWidgets('вставка не затирает введённые данные без подтверждения', (
     tester,
@@ -118,10 +326,10 @@ void main() {
       of: find.widgetWithText(AppTextField, 'Часть 1, ₽'),
       matching: find.byType(TextField),
     );
+    await revealReceiptField(tester, firstPart);
     await tester.enterText(firstPart, '12,45');
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, 420));
-    await tester.pumpAndSettle();
+    await revealReceiptField(tester, scanButton, backwards: true);
     Future<void> replace(String choice) async {
       await press(tester, find.text('Вставить текст чека'));
       await tester.enterText(find.byType(TextField), 'Кофе 100\nИтого 100');
@@ -133,7 +341,9 @@ void main() {
 
     await replace('Оставить как есть');
     expect(find.text('125,11'), findsOneWidget);
+    await revealReceiptField(tester, firstPart);
     expect(find.text('12,45'), findsOneWidget);
+    await revealReceiptField(tester, scanButton, backwards: true);
     await replace('Заменить');
     expect(find.text('Киоск'), findsOneWidget);
     expect(find.text('18.10.2026'), findsOneWidget);
@@ -445,6 +655,7 @@ void main() {
       expect(find.text('Магазин'), findsOneWidget);
       final confirm = find.widgetWithText(AppButton, 'Сохранить траты · 2');
       expect(tester.widget<AppButton>(confirm).onPressed, isNull);
+      await revealReceiptField(tester, field('Часть 1, ₽'));
       await press(tester, find.text('Выбрать категорию').first);
       await press(tester, find.widgetWithText(CategoryTile, 'Продукты'));
       final firstPart = find.descendant(
@@ -457,6 +668,7 @@ void main() {
       expect(find.textContaining('Лишние 0,01'), findsOneWidget);
       await tester.enterText(firstPart, '125,10');
       await tester.pump();
+      await revealReceiptField(tester, field('Часть 2, ₽'));
       await press(tester, find.text('Выбрать категорию'));
       await press(tester, find.widgetWithText(CategoryTile, 'Кафе'));
       await press(tester, find.textContaining('Весь остаток · 0,01'));

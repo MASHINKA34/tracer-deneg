@@ -53,7 +53,7 @@ typedef SplitPart = ({String categoryId, Money amount});
 typedef _Match = ({int position, String id, DateTime? updatedAt});
 
 /// Вторая попытка допускает только те совпадения, которые видел пользователь.
-/// Нулевая позиция означает, что весь чек мог быть записан одной тратой.
+/// Нулевая позиция - совпал итог одной траты или группы частей чека.
 final class ReceiptDuplicates implements Exception {
   const ReceiptDuplicates._(this._matches);
 
@@ -379,24 +379,58 @@ final class ExpenseBatches {
     LocalDate day,
     Money total,
     List<SplitPart> rows,
-    List<String> comments,
-    bool named,
-  ) async {
-    final existing =
-        await (db.select(db.expenses)..where(
-              (e) =>
-                  e.budgetId.equals(budgetId) &
-                  e.spentOn.equals(day.toString()) &
-                  e.deletedAt.isNull(),
-            ))
-            .get();
+    List<String> comments, {
+    required bool named,
+    required bool scanned,
+  }) async {
+    final query = db.select(db.expenses)
+      ..where(
+        (e) =>
+            e.budgetId.equals(budgetId) &
+            e.spentOn.equals(day.toString()) &
+            e.deletedAt.isNull(),
+      );
+    if (scanned) {
+      query.orderBy([
+        (e) => OrderingTerm.asc(e.authorId),
+        (e) => OrderingTerm.asc(e.createdAt),
+      ]);
+    }
+    final existing = await query.get();
     final matches = <_Match>{};
     final byPrice = <int, List<ExpenseEntry>>{};
     for (final row in existing) {
-      if (rows.length > 1 && row.amountKopecks == total.kopecks) {
+      if ((scanned || rows.length > 1) && row.amountKopecks == total.kopecks) {
         matches.add((position: 0, id: row.id, updatedAt: row.updatedAt));
       }
       (byPrice[row.amountKopecks] ??= []).add(row);
+    }
+
+    if (scanned) {
+      // Части чека записываются подряд. Без хранения QR это лишь подсказка:
+      // один автор, близкое время создания, тот же день и сумма. Суммы
+      // положительны, поэтому границы окна двигаются только вперёд.
+      var first = 0;
+      var unchecked = 0;
+      var sum = 0;
+      for (final (last, row) in existing.indexed) {
+        sum += row.amountKopecks;
+        while (first < last &&
+            (sum > total.kopecks ||
+                row.authorId != existing[first].authorId ||
+                row.createdAt.difference(existing[first].createdAt) >
+                    const Duration(seconds: 5))) {
+          sum -= existing[first++].amountKopecks;
+        }
+        if (first == last || sum != total.kopecks) continue;
+        // Перекрывающиеся окна не требуют повторного обхода одних и тех же строк.
+        if (unchecked < first) unchecked = first;
+        while (unchecked <= last) {
+          final part = existing[unchecked++];
+          matches.add((position: 0, id: part.id, updatedAt: part.updatedAt));
+        }
+      }
+      if (rows.length == 1) return matches;
     }
 
     final seen = <(Money, String, String)>{};
@@ -424,13 +458,15 @@ final class ExpenseBatches {
     String comment = '',
     String? accountId,
     List<String>? itemNames,
+    ({LocalDate day, Money amount})? qr,
     ReceiptDuplicates? confirmed,
   }) {
     final rows = parts.toList(growable: false);
     final names = itemNames?.map(normalizeText).toList(growable: false);
     return _transaction('split', rows.length, (_, expenses) async {
       final owner = await _access(budgetId);
-      if (rows.length < (names == null ? 2 : 1) ||
+      if (rows.length < (names == null && qr == null ? 2 : 1) ||
+          qr != null && (qr.day != day || qr.amount != total) ||
           names != null &&
               (names.length != rows.length ||
                   names.length > receiptItemLimit ||
@@ -457,7 +493,8 @@ final class ExpenseBatches {
         total,
         rows,
         comments,
-        names != null,
+        named: names != null,
+        scanned: qr != null,
       );
       if (confirmed != null) {
         if (!setEquals(matches, confirmed._matches)) throw BatchError.changed;

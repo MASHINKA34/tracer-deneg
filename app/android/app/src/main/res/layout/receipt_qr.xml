@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/receipt_qr_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#15171C"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="16dp"
+        android:text="@string/receipt_qr_prompt"
+        android:textColor="#F4F4F8"
+        android:textSize="18sp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.journeyapps.barcodescanner.BarcodeView
+            android:id="@+id/receipt_qr_camera"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.journeyapps.barcodescanner.ViewfinderView
+            android:id="@+id/receipt_qr_frame"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:zxing_viewfinder_laser_visibility="false"
+            app:zxing_viewfinder_mask="#95080D15" />
+    </FrameLayout>
+
+    <Button
+        android:id="@+id/receipt_qr_cancel"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginVertical="12dp"
+        android:minHeight="48dp"
+        android:paddingHorizontal="24dp"
+        android:text="@string/receipt_qr_cancel"
+        android:textAllCaps="false"
+        android:textColor="#A8C8FF"
+        android:textSize="17sp" />
+</LinearLayout>

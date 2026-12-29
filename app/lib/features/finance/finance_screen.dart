@@ -258,7 +258,7 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
           link(
             Icons.receipt_long_outlined,
             'Разделить чек',
-            'По категориям',
+            'QR, текст и категории',
             SplitReceiptScreen(budgetId: id),
           ),
           link(

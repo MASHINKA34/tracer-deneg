@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="receipt_qr_prompt">Наведите рамку на QR-код чека</string>
+    <string name="receipt_qr_cancel">Отмена</string>
+</resources>

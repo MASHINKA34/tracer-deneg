@@ -330,6 +330,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
       MaterialPageRoute(
         builder: (_) => SplitReceiptScreen(
           budgetId: id,
+          initialCategoryId: state.categoryId,
           initialAccountId: _accountBudget == id ? _accountId : null,
           initialAmount: state.input.canSave ? state.input.amount : null,
           initialDate: state.date,
