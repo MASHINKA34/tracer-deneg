@@ -243,7 +243,9 @@ void main() {
       scan: (_) async => qr,
     );
     await press(tester, quickSave);
+    expect(find.text('Чек записан за 17.10.2026'), findsOneWidget);
     await press(tester, find.text('Открыть'));
+    expect(find.text('Чек записан за 17.10.2026'), findsNothing);
     await press(tester, quickSave);
     expect(find.text('Похожие траты'), findsOneWidget);
     await press(tester, find.text('Вернуться к чеку'));

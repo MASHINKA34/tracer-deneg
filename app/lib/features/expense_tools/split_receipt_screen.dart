@@ -143,6 +143,8 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
   Future<void> _fromQr() async {
     if (_openingQr || _busy || _matching) return;
     _openingQr = true;
+    // Уведомление о прошлом чеке не должно перекрыть запись следующего.
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       final scanned = await scanReceiptQr(context);

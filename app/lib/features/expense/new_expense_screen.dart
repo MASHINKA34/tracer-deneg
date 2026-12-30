@@ -971,6 +971,17 @@ class _Categories extends StatelessWidget {
           0.0,
           math.min(_side, (constraints.maxWidth - grid) / 2),
         );
+        // При двух кнопках чека оставляем место обеим подписям даже
+        // с крупным шрифтом. Пока сумма введена, остаётся прежняя раскладка.
+        final setupWidth = onScan == null
+            ? double.infinity
+            : math.max(
+                kMinInteractiveDimension,
+                (constraints.maxWidth -
+                        2 * side -
+                        2 * kMinInteractiveDimension) /
+                    2,
+              );
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: side),
           child: Column(
@@ -1018,12 +1029,18 @@ class _Categories extends StatelessWidget {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: onSetup,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 17, 0, 15),
-                        child: Text(
-                          l10n.newExpenseSetup,
-                          style: AppText.labelS.copyWith(
-                            color: mood.accentStrong,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: setupWidth,
+                          minHeight: kMinInteractiveDimension,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 17, 0, 15),
+                          child: FittingText(
+                            l10n.newExpenseSetup,
+                            style: AppText.labelS.copyWith(
+                              color: mood.accentStrong,
+                            ),
                           ),
                         ),
                       ),
