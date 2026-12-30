@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:milionchik/data/current_user.dart';
 import 'package:milionchik/data/db/app_database.dart';
 import 'package:milionchik/data/providers.dart';
+import 'package:milionchik/data/repositories/records.dart';
 import 'package:milionchik/features/expense_tools/csv_import_screen.dart';
 import 'package:milionchik/features/expense_tools/receipt_qr.dart';
 import 'package:milionchik/features/expense_tools/receipt_qr_screen.dart';
@@ -113,10 +115,207 @@ void main() {
     amount: const Money(10001),
   );
   final scanButton = find.text('Сканировать QR чека');
+  final quickSave = find.widgetWithText(AppButton, 'Подтвердить и записать');
+  Finder reviewText(String label) =>
+      find.descendant(of: find.byType(AppSheet), matching: find.text(label));
   Finder field(String label) => find.descendant(
     of: find.widgetWithText(AppTextField, label),
     matching: find.byType(TextField),
   );
+
+  testWidgets('быстрый вход один раз предлагает источник QR и ждёт выбора', (
+    tester,
+  ) async {
+    const channel = MethodChannel('ru.milionchik.app/receipt-qr');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      calls++;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final db = await open(
+      tester,
+      const SplitReceiptScreen(budgetId: profilePersonalId, startWithQr: true),
+    );
+    expect(find.text('QR с кассового чека'), findsOneWidget);
+    expect(calls, 0);
+    await press(tester, find.text('Отмена'));
+    expect(find.text('Чек и категории'), findsOneWidget);
+    expect(scanButton, findsOneWidget);
+    await tester.enterText(field('Итог чека, ₽'), '81,05');
+    await settle(tester);
+    expect(find.text('QR с кассового чека'), findsNothing);
+    expect(calls, 0);
+    expect(await tester.runAsync(() => db.select(db.expenses).get()), isEmpty);
+    expect(await tester.runAsync(() => db.select(db.outbox).get()), isEmpty);
+  });
+
+  testWidgets(
+    'на 320 px без категории нужно выбрать её, двойное подтверждение пишет один раз',
+    (tester) async {
+      var scans = 0;
+      bool? done;
+      final db = await open(
+        tester,
+        const SplitReceiptScreen(
+          budgetId: profilePersonalId,
+          initialComment: 'Киоск',
+          startWithQr: true,
+        ),
+        scan: (_) async {
+          scans++;
+          return qr;
+        },
+        onReturn: (value) => done = value,
+      );
+      expect(reviewText('Комментарий к покупке - Киоск'), findsOneWidget);
+      expect(find.textContaining('введённые части изменятся'), findsNothing);
+      expect(tester.widget<AppButton>(quickSave).onPressed, isNull);
+      await press(tester, reviewText('Выбрать категорию'));
+      await press(tester, find.widgetWithText(CategoryTile, 'Продукты'));
+      expect(reviewText('Продукты'), findsOneWidget);
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        isEmpty,
+      );
+      await tester.ensureVisible(quickSave);
+      await tester.pumpAndSettle();
+      final confirm = tester.widget<AppButton>(quickSave).onPressed!;
+      await tester.tap(quickSave);
+      confirm();
+      await settle(tester);
+      expect(done, isTrue);
+      expect(scans, 1);
+      expect(find.text('Чек записан за 17.10.2026'), findsOneWidget);
+      final rows = await tester.runAsync(() => db.select(db.expenses).get());
+      final saved = rows!.single;
+      expect(saved.budgetId, profilePersonalId);
+      expect(saved.spentOn, qr.day);
+      expect(saved.amountKopecks, qr.amount.kopecks);
+      expect(saved.categoryId, 'cat-personal-0');
+      expect(saved.comment, 'Киоск');
+      expect(
+        await tester.runAsync(() => db.select(db.outbox).get()),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets('быстрое подтверждение с крупным шрифтом на 320 px', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = await open(
+      tester,
+      const SplitReceiptScreen(
+        budgetId: profilePersonalId,
+        initialCategoryId: 'cat-personal-0',
+        startWithQr: true,
+      ),
+      scan: (_) async => qr,
+    );
+    expect(reviewText('Продукты'), findsOneWidget);
+    expect(reviewText('Бюджет «Личный»'), findsOneWidget);
+    expect(reviewText('Чек от 17.10.2026'), findsOneWidget);
+    expect(reviewText(qr.amount.format()), findsOneWidget);
+    expect(find.textContaining('введённые части изменятся'), findsNothing);
+    await press(tester, quickSave);
+    expect(find.text('Открыть'), findsOneWidget);
+    expect(
+      await tester.runAsync(() => db.select(db.expenses).get()),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('повтор быстрого QR требует отдельного подтверждения', (
+    tester,
+  ) async {
+    final db = await open(
+      tester,
+      const SplitReceiptScreen(
+        budgetId: profilePersonalId,
+        initialCategoryId: 'cat-personal-0',
+        startWithQr: true,
+      ),
+      scan: (_) async => qr,
+    );
+    await press(tester, quickSave);
+    await press(tester, find.text('Открыть'));
+    await press(tester, quickSave);
+    expect(find.text('Похожие траты'), findsOneWidget);
+    await press(tester, find.text('Вернуться к чеку'));
+    expect(find.text('Чек от 17.10.2026'), findsOneWidget);
+    expect(
+      await tester.runAsync(() => db.select(db.expenses).get()),
+      hasLength(1),
+    );
+    expect(
+      await tester.runAsync(() => db.select(db.outbox).get()),
+      hasLength(1),
+    );
+    await press(tester, find.text('Сохранить трату'));
+    await press(tester, find.text('Это новая покупка'));
+    expect(
+      await tester.runAsync(() => db.select(db.expenses).get()),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('пропавшие при проверке счёт или категория блокируют запись QR', (
+    tester,
+  ) async {
+    final db = await open(
+      tester,
+      const SplitReceiptScreen(
+        budgetId: profilePersonalId,
+        initialCategoryId: 'cat-personal-0',
+        startWithQr: true,
+      ),
+      scan: (_) async => qr,
+    );
+    final card = FinanceEntry(
+      id: 'card',
+      budgetId: profilePersonalId,
+      kind: FinanceKind.account,
+      title: 'Карта',
+      amountKopecks: 10000,
+      updatedAt: testNow,
+      updatedBy: profileUserId,
+    );
+    await tester.runAsync(
+      () => db.into(db.financeRecords).insert(financeToRow(card)),
+    );
+    await settle(tester);
+    await press(tester, reviewText('Без счёта'));
+    await press(tester, find.widgetWithText(ListTile, 'Карта'));
+    expect(reviewText('Карта'), findsOneWidget);
+    expect(tester.widget<AppButton>(quickSave).onPressed, isNotNull);
+    await tester.runAsync(
+      () => (db.update(db.financeRecords)..where((f) => f.id.equals(card.id)))
+          .write(FinanceRecordsCompanion(deletedAt: Value(testNow))),
+    );
+    await settle(tester);
+    expect(find.textContaining('Счёт недоступен.'), findsOneWidget);
+    expect(tester.widget<AppButton>(quickSave).onPressed, isNull);
+    await press(tester, reviewText('Выбрать другой счёт'));
+    await press(tester, find.widgetWithText(ListTile, 'Без счёта'));
+    expect(tester.widget<AppButton>(quickSave).onPressed, isNotNull);
+    await tester.runAsync(
+      () =>
+          (db.update(db.categories)
+                ..where((c) => c.id.equals('cat-personal-0')))
+              .write(CategoriesCompanion(deletedAt: Value(testNow))),
+    );
+    await settle(tester);
+    expect(find.textContaining('Категория недоступна.'), findsOneWidget);
+    expect(tester.widget<AppButton>(quickSave).onPressed, isNull);
+    await press(tester, reviewText('Отмена'));
+    expect(find.text('Чек и категории'), findsOneWidget);
+    expect(await tester.runAsync(() => db.select(db.expenses).get()), isEmpty);
+  });
 
   testWidgets(
     'отмена сканирования и отмена замены оставляют ручной чек на 320 px',
@@ -192,7 +391,7 @@ void main() {
     response.complete(qr);
     await settle(tester);
     expect(scans, 1);
-    await press(tester, find.text('Одной тратой'));
+    await press(tester, find.text('Изменить детали'));
     expect(find.text('Чек от 17.10.2026'), findsOneWidget);
     expect(find.text(qr.amount.format()), findsOneWidget);
     expect(find.text('Итог чека, ₽'), findsNothing);
@@ -244,7 +443,7 @@ void main() {
       expect(rows.every((r) => r.spentOn == qr.day), isTrue);
       await press(tester, find.text('Открыть'));
       await press(tester, scanButton);
-      await press(tester, find.text('Одной тратой'));
+      await press(tester, find.text('Изменить детали'));
       await revealReceiptField(tester, find.text('Выбрать категорию'));
       await press(tester, find.text('Выбрать категорию'));
       await press(tester, find.widgetWithText(CategoryTile, 'Кафе'));

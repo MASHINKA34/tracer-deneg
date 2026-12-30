@@ -77,6 +77,15 @@ class _FinanceState extends ConsumerState<FinanceScreen> {
       appBar: AppBar(
         backgroundColor: colors.bgApp,
         title: const Text('Финансы'),
+        actions: [
+          if (ledger != null)
+            IconButton(
+              tooltip: 'Сканировать QR чека',
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: () =>
+                  _open(SplitReceiptScreen(budgetId: id, startWithQr: true)),
+            ),
+        ],
       ),
       body: SafeArea(
         top: false,

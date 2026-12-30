@@ -322,14 +322,15 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
     if (ref.read(_provider).categoryId != null) _revealSaveButton();
   }
 
-  Future<void> _split(String id) async {
+  Future<void> _split(String id, {bool startWithQr = false}) async {
     final state = ref.read(_provider);
     if (state.saving) return;
-    _log.info('receipt opened from new expense');
+    _log.info('receipt opened from new expense scan=$startWithQr');
     final done = await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(
         builder: (_) => SplitReceiptScreen(
           budgetId: id,
+          startWithQr: startWithQr,
           initialCategoryId: state.categoryId,
           initialAccountId: _accountBudget == id ? _accountId : null,
           initialAmount: state.input.canSave ? state.input.amount : null,
@@ -768,6 +769,13 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen>
                                 budgetId == null || repeating || state.saving
                                 ? null
                                 : () => _split(budgetId),
+                            onScan:
+                                budgetId == null ||
+                                    repeating ||
+                                    state.saving ||
+                                    !state.input.isEmpty
+                                ? null
+                                : () => _split(budgetId, startWithQr: true),
                             onPick: (c) => _pick(c, from: 'grid'),
                             onAll: () => _openAll(categories),
                             onSetup: () => _openSetup(from: 'grid'),
@@ -911,6 +919,7 @@ class _Categories extends StatelessWidget {
     required this.selectedId,
     required this.compact,
     required this.onSplit,
+    required this.onScan,
     required this.onPick,
     required this.onAll,
     required this.onSetup,
@@ -920,6 +929,7 @@ class _Categories extends StatelessWidget {
   final String? selectedId;
   final bool compact;
   final VoidCallback? onSplit;
+  final VoidCallback? onScan;
   final ValueChanged<Category> onPick;
   final VoidCallback onAll;
   final VoidCallback onSetup;
@@ -980,6 +990,16 @@ class _Categories extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onScan != null)
+                    IconButton(
+                      tooltip: 'Сканировать QR чека',
+                      onPressed: onScan,
+                      icon: Icon(
+                        Icons.qr_code_scanner,
+                        size: 22,
+                        color: mood.accentStrong,
+                      ),
+                    ),
                   if (onSplit != null)
                     IconButton(
                       tooltip: 'Разделить чек',

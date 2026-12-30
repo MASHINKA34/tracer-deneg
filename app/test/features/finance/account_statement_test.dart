@@ -188,6 +188,16 @@ Future<AppDatabase> _mount(
 }
 
 void main() {
+  testWidgets('из финансов можно сразу выбрать источник QR чека', (
+    tester,
+  ) async {
+    await _mount(tester);
+    await _tap(tester, find.byTooltip('Сканировать QR чека'));
+    await _settle(tester);
+    expect(find.text('Открыть камеру'), findsOneWidget);
+    expect(find.text('Выбрать картинку'), findsOneWidget);
+  });
+
   test('сверка принимает ноль, знаки и копейки без округления и усечения', () {
     expect(parseActualBalance('0'), Money.zero);
     expect(parseActualBalance('-0.01'), const Money(-1));

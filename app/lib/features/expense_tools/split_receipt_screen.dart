@@ -35,6 +35,7 @@ class SplitReceiptScreen extends ConsumerStatefulWidget {
     this.initialComment = '',
     this.initialAccountId,
     this.initialCategoryId,
+    this.startWithQr = false,
   });
   final String budgetId;
   final Money? initialAmount;
@@ -42,6 +43,7 @@ class SplitReceiptScreen extends ConsumerStatefulWidget {
   final String initialComment;
   final String? initialAccountId;
   final String? initialCategoryId;
+  final bool startWithQr;
 
   @override
   ConsumerState<SplitReceiptScreen> createState() => _SplitReceiptScreenState();
@@ -97,6 +99,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
   bool _matching = false;
   bool _named = false;
   bool _openingQr = false;
+  bool _startedQr = false;
   ReceiptQr? _qr;
 
   bool get _singleQr => _qr != null && !_named && _parts.length == 1;
@@ -137,7 +140,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
       ..addAll(parts);
   }
 
-  Future<void> _fromQr(String budgetName) async {
+  Future<void> _fromQr() async {
     if (_openingQr || _busy || _matching) return;
     _openingQr = true;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -151,7 +154,12 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
       final choice = await reviewQr(
         context,
         qr: scanned,
-        budgetName: budgetName,
+        budgetId: widget.budgetId,
+        categoryId: _singleQr
+            ? _parts.single.categoryId
+            : widget.initialCategoryId,
+        accountId: _accountId,
+        comment: _comment.text,
         replacing:
             _hasParts ||
             _total.text.isNotEmpty ||
@@ -162,21 +170,24 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      final single = choice == QrChoice.single;
+      final single = choice.action != QrChoice.split;
       final first = _Part();
       if (single) {
         first.input.text = csvAmount(scanned.amount);
-        first.categoryId = _singleQr
-            ? _parts.single.categoryId
-            : widget.initialCategoryId;
+        first.categoryId = choice.categoryId;
       }
       setState(() {
         _qr = scanned;
         _day = scanned.day;
+        _accountId = choice.accountId;
         _total.text = csvAmount(scanned.amount);
         _named = false;
         _replaceParts([first, if (!single) _Part()]);
       });
+      if (choice.action == QrChoice.save) {
+        _openingQr = false;
+        await _save(scanned.amount);
+      }
     } finally {
       _openingQr = false;
     }
@@ -354,7 +365,15 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
         setState(() => _busy = true);
         await save(similar);
       }
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (qr != null) {
+        showAppSnackbar(
+          context,
+          text: 'Чек записан за ${csvDate(qr.day)}',
+          duration: const Duration(seconds: 3),
+        );
+      }
+      Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -374,22 +393,31 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
         records.value?.where((f) => f.kind == FinanceKind.account).toList() ??
         const <FinanceEntry>[];
     return ExpenseToolsPage(
-      title: 'Разделить чек',
+      title: 'Чек и категории',
       budgetId: widget.budgetId,
       busy: _busy || _matching,
-      builder: (budgetName, categories) => LayoutBuilder(
-        builder: (_, constraints) => _form(
-          budgetName,
-          accounts,
-          categories,
-          scrollActions: constraints.maxHeight < 280,
-        ),
-      ),
+      builder: (_, categories) {
+        if (widget.startWithQr && !_startedQr) {
+          _startedQr = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+              _log.fine('receipt source=shortcut action=select_qr_source');
+              _fromQr();
+            }
+          });
+        }
+        return LayoutBuilder(
+          builder: (_, constraints) => _form(
+            accounts,
+            categories,
+            scrollActions: constraints.maxHeight < 280,
+          ),
+        );
+      },
     );
   }
 
   Widget _form(
-    String budgetName,
     List<FinanceEntry> accounts,
     List<Category> categories, {
     required bool scrollActions,
@@ -469,7 +497,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                 icon: AppIcons.camera,
                 type: AppButtonType.soft,
                 size: AppButtonSize.m,
-                onPressed: () => _fromQr(budgetName),
+                onPressed: _fromQr,
               ),
               const SizedBox(height: 4),
               AppButton(

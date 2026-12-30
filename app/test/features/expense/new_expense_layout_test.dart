@@ -63,6 +63,28 @@ List<Rect> _neighbourAreas(WidgetTester tester) => [
 ];
 
 void main() {
+  testWidgets('QR из плюса открывает выбор источника только при пустой сумме', (
+    tester,
+  ) async {
+    await _open(tester, width: 320, scale: 2);
+    final scan = find.byTooltip('Сканировать QR чека');
+    expect(scan, findsOneWidget);
+    expect(find.byTooltip('Разделить чек'), findsOneWidget);
+    await tester.ensureVisible(scan);
+    await tester.pumpAndSettle();
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(find.text('Открыть камеру'), findsOneWidget);
+    expect(find.text('Выбрать картинку'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await typeKeys(tester, '4');
+    expect(scan, findsNothing);
+    expect(find.byTooltip('Разделить чек'), findsOneWidget);
+  });
+
   testWidgets(
     '360 × 800 под статус-баром 32 — раскладка как на 10:763: шапка '
     '56, сумма, чипы, сетка 4 × 76, кнопка и подсказка, клавиатура от 520 до низа',
