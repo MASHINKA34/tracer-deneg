@@ -151,12 +151,20 @@ final _foreignCode = RegExp(
   r'(?:^| )(?!(?:rub|rur|sum|amt|net|out)(?: |$))[a-z]{3}(?: |$)',
 );
 final _rublesHeader = RegExp(r' (?:rub|rur|руб|рублей|₽|643)$');
+// В выгрузках встречаются и отдельные слова, и слитные имена полей.
 final _status = RegExp(
-  r'(?:^| )(?:статус|состояние|результат|status|result)(?: |$)',
+  r'(?:^| )(?:(?:статус|состояние|результат)(?:операции|платежа|транзакции)?|'
+  r'(?:transaction|payment|operation)?(?:status|result))(?: |$)|'
+  r'^(?:(?:transaction|payment|operation) ?)?state$',
 );
-final _currency = RegExp(r'(?:^| )(?:валюта|валюты|currency|ccy)(?: |$)');
+final _currency = RegExp(
+  r'(?:^| )(?:(?:код)?валют[аы](?:операции|платежа|счета|транзакции)?|'
+  r'(?:transaction|payment|operation|account)?(?:currency|ccy)(?:code)?)(?: |$)',
+);
 final _operation = RegExp(
-  r'(?:^| )(?:тип|вид|операция|назначение|описание|категория|направление|комментарий|детали|operation|category|description|memo|purpose|type|direction)(?: |$)',
+  r'(?:^| )(?:операция|operation|'
+  r'(?:тип|вид|назначение|описание|категория|направление|комментарий|детали)(?:операции|платежа|транзакции)?|'
+  r'(?:transaction|payment|operation)?(?:category|description|memo|purpose|type|direction))(?: |$)',
 );
 final _skip = RegExp(
   r'(?:^| )(?:перевод(?:а|ы|ом)?|возврат(?:а|ы)?|возмещение|зачислен[а-я]*|'

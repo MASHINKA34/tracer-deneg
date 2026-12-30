@@ -40,6 +40,43 @@ void main() {
   setUpAll(() => initializeDateFormatting('ru'));
 
   testWidgets(
+    'исключение переживает смену столбцов, но не переносится в новый файл',
+    (tester) async {
+      _mockFile(
+        tester,
+        'Дата;Сумма;Категория;Описание\n'
+        '19.10.2026;-120;Кафе;Личная покупка',
+      );
+      final db = await open(tester, _screen);
+      await _tap(tester, find.text('Выписка банка'));
+      final check = find.widgetWithText(AppButton, 'Проверить списания');
+      await _tap(tester, check);
+      expect(find.textContaining('Выбрано 1 из 1'), findsOneWidget);
+      await _tap(tester, find.byType(AppCheckbox));
+      expect(find.textContaining('Выбрано 0 из 1'), findsOneWidget);
+      await _tap(tester, find.text('Изменить столбцы'));
+      await _tap(tester, find.byKey(const ValueKey('bank-comment')));
+      await _tap(tester, find.byKey(const ValueKey('bank-column-3')));
+      await _tap(tester, check);
+      expect(find.textContaining('Выбрано 0 из 1'), findsOneWidget);
+      final add = find.widgetWithText(AppButton, 'Добавить выбранные');
+      expect(tester.widget<AppButton>(add).onPressed, isNull);
+      _mockFile(
+        tester,
+        'Дата;Сумма;Категория;Описание\n'
+        '19.10.2026;-45;Продукты;Хлеб',
+      );
+      await _tap(tester, find.text('Выбрать другой CSV'));
+      await _tap(tester, check);
+      expect(find.textContaining('Выбрано 1 из 1'), findsOneWidget);
+      await _tap(tester, add);
+      final rows = await tester.runAsync(() => db.select(db.expenses).get());
+      expect(rows!.single.amountKopecks, 4500);
+      expect(rows.single.comment, isEmpty);
+    },
+  );
+
+  testWidgets(
     '320 px, только расходы, описание по выбору, второй такой же платёж вручную',
     (tester) async {
       _mockFile(

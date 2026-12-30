@@ -97,14 +97,14 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
     _bytes = null;
     _bank = null;
     _columns = const BankColumns();
-    _clearSelection();
+    _excluded.clear();
+    _clearMapping();
     _result = null;
   }
 
-  void _clearSelection() {
+  void _clearMapping() {
     _mapping.clear();
     _included.clear();
-    _excluded.clear();
     _filter = _Filter.all;
   }
 
@@ -143,8 +143,10 @@ class _CsvImportScreenState extends ConsumerState<CsvImportScreen> {
     setState(() {
       _preview = null;
       _error = null;
-      _clearSelection();
+      // Номера строк остаются прежними, даже если изменился столбец описания.
+      _clearMapping();
     });
+    _log.fine('bank edit columns excluded=${_excluded.length}');
   }
 
   Future<void> _refresh() => _run('refresh', () async {

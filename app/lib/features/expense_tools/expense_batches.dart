@@ -165,20 +165,32 @@ final class ExpenseBatches {
     Iterable<CsvLine> lines, {
     required bool bank,
   }) async {
-    final dates = {
-      for (final line in lines)
-        if (line.problem == null) line.date!.toString(),
-    }.toList();
+    final days = <LocalDate, Set<int>>{};
+    for (final line in lines) {
+      if (line.problem != null) continue;
+      final amounts = days.putIfAbsent(line.date!, () => <int>{});
+      if (bank) amounts.add(line.amount!.kopecks);
+    }
+    final dates = days.keys.map((day) => day.toString()).toList();
     final counts = <ExpenseMatch, int>{};
     for (var i = 0; i < dates.length; i += 400) {
-      final rows =
-          await (db.select(db.expenses)..where(
-                (e) =>
-                    e.budgetId.equals(budgetId) &
-                    e.deletedAt.isNull() &
-                    e.spentOn.isIn(dates.skip(i).take(400)),
-              ))
-              .get();
+      final query = db.select(db.expenses)
+        ..where(
+          (e) =>
+              e.budgetId.equals(budgetId) &
+              e.deletedAt.isNull() &
+              e.spentOn.isIn(dates.skip(i).take(400)),
+        );
+      if (bank) {
+        query.orderBy([
+          (e) => OrderingTerm.asc(e.spentOn),
+          (e) => OrderingTerm.asc(e.authorId),
+          (e) => OrderingTerm.asc(e.createdAt),
+        ]);
+        _countBankMatches(await query.get(), days, counts);
+        continue;
+      }
+      final rows = await query.get();
       for (final row in rows) {
         final key = expenseMatch(
           row.spentOn,
@@ -186,14 +198,36 @@ final class ExpenseBatches {
           row.categoryId,
           row.comment,
         );
-        counts.update(
-          bank ? bankExpenseMatch(key) : key,
-          (n) => n + 1,
-          ifAbsent: () => 1,
-        );
+        counts.update(key, (n) => n + 1, ifAbsent: () => 1);
       }
     }
     return counts;
+  }
+
+  bool _sameReceipt(ExpenseEntry first, ExpenseEntry last) =>
+      first.spentOn == last.spentOn &&
+      first.authorId == last.authorId &&
+      last.createdAt.difference(first.createdAt) <= const Duration(seconds: 5);
+
+  // В выписке один платёж может соответствовать нескольким частям чека.
+  // Это только подсказка о повторе. Оставляем пользователю выбор строки.
+  void _countBankMatches(
+    List<ExpenseEntry> rows,
+    Map<LocalDate, Set<int>> days,
+    Map<ExpenseMatch, int> counts,
+  ) {
+    for (final (last, row) in rows.indexed) {
+      final amounts = days[row.spentOn]!;
+      var sum = 0;
+      for (var i = last; i >= 0 && last - i < receiptItemLimit; i--) {
+        if (!_sameReceipt(rows[i], row)) break;
+        sum += rows[i].amountKopecks;
+        if (sum > maxExpenseKopecks) break;
+        if (!amounts.contains(sum)) continue;
+        final key = expenseMatch(row.spentOn, Money(sum), '', '');
+        counts.update(key, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
   }
 
   Future<ImportInfo> saveImport(CsvPreview preview, List<CsvChoice> selected) {
@@ -446,10 +480,7 @@ final class ExpenseBatches {
       for (final (last, row) in existing.indexed) {
         sum += row.amountKopecks;
         while (first < last &&
-            (sum > total.kopecks ||
-                row.authorId != existing[first].authorId ||
-                row.createdAt.difference(existing[first].createdAt) >
-                    const Duration(seconds: 5))) {
+            (sum > total.kopecks || !_sameReceipt(existing[first], row))) {
           sum -= existing[first++].amountKopecks;
         }
         if (first == last || sum != total.kopecks) continue;

@@ -83,6 +83,39 @@ void main() {
     );
   });
 
+  test('State и слитные имена полей исключают ожидание, возврат и валюту', () {
+    for (final (status, type, currency) in [
+      ('State', 'TransactionType', 'TransactionCurrency'),
+      ('TransactionStatus', 'PaymentDescription', 'CurrencyCode'),
+      ('TransactionState', 'OperationType', 'AccountCurrency'),
+      ('СтатусОперации', 'ВидОперации', 'ВалютаОперации'),
+      ('СостояниеПлатежа', 'ОписаниеОперации', 'КодВалюты'),
+    ]) {
+      final table = _read(
+        'Дата;Сумма;Категория;$status;$type;$currency\n'
+        '19.10.2026;-100;Кафе;Pending;Оплата;RUB\n'
+        '19.10.2026;-200;Кафе;OK;Refund;RUB\n'
+        '19.10.2026;-300;Кафе;OK;Возврат покупки;RUB\n'
+        '19.10.2026;-400;Кафе;OK;Оплата;USD\n'
+        '19.10.2026;-500;Кафе;OK;Оплата;RUB',
+      );
+      final rows = table.lines(table.defaults);
+      expect(rows.map((row) => row.amount?.kopecks), [
+        null,
+        null,
+        null,
+        null,
+        50000,
+      ], reason: status);
+      expect(rows.take(4).every((row) => row.problem != null), isTrue);
+    }
+  });
+
+  test('поле Merchant State не считается статусом операции', () {
+    final table = _read('Date;Amount;Merchant State\n2026-10-19;-4;CA');
+    expect(table.lines(table.defaults).single.amount, const Money(400));
+  });
+
   test('отдельный столбец списаний не затрагивает приход или баланс', () {
     final table = _read(
       'Date,Debit,Credit,Currency,Status,Description,Balance\n'

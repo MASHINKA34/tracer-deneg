@@ -667,6 +667,79 @@ void main() {
       ],
     );
 
+    test(
+      'банк распознаёт итог разбитого чека и сверяет его снова перед записью',
+      () async {
+        final lines = [
+          for (final (index, date) in [day, day.addDays(-1)].indexed)
+            CsvLine(
+              index + 2,
+              date: date,
+              amount: const Money(10001),
+              category: categories[2].name,
+            ),
+        ];
+        final before = await batches.previewBank(budget, lines);
+        final choices = before.resolve(categories, {});
+        expect(choices.first.duplicate, isNull);
+        expect(await saveText(), 2);
+        await expectLater(
+          batches.saveImport(before, [choices.first]),
+          throwsA(BatchError.stale),
+        );
+        final after = await batches.previewBank(budget, lines);
+        final checked = after.resolve(categories, {});
+        expect(checked.first.duplicate, CsvDuplicate.budget);
+        expect(checked.last.duplicate, isNull);
+        expect(await db.select(db.expenses).get(), hasLength(2));
+        final result = await batches.saveImport(after, [checked.first]);
+        expect(result.count, 1);
+        expect(await db.select(db.expenses).get(), hasLength(3));
+      },
+    );
+
+    test(
+      'банк не складывает разные дни, авторов и разнесённые во времени траты',
+      () async {
+        Expense item(
+          String id,
+          int amount,
+          LocalDate date,
+          String author,
+          int seconds,
+        ) => Expense(
+          id: id,
+          budgetId: budget,
+          categoryId: categories.first.id,
+          amount: Money(amount),
+          spentOn: date,
+          authorId: author,
+          createdAt: testNow.subtract(Duration(seconds: seconds)),
+          updatedAt: testNow,
+          updatedBy: author,
+        );
+        await expenses.applyFromServer([
+          item('first', 4001, day, profileUserId, 6),
+          item('second', 6000, day, profileUserId, 0),
+          item('third', 4001, day, 'другой', 0),
+          item('fourth', 4001, day.addDays(-1), profileUserId, 0),
+        ]);
+        final preview = await batches.previewBank(budget, [
+          for (final (index, date) in [day, day.addDays(-1)].indexed)
+            CsvLine(
+              index + 2,
+              date: date,
+              amount: const Money(10001),
+              category: categories.first.name,
+            ),
+        ]);
+        expect(preview.resolve(categories, {}).map((c) => c.duplicate), [
+          null,
+          null,
+        ]);
+      },
+    );
+
     test('текстовый чек сохраняет названия в одном бюджете и один раз меняет остаток после возврата', () async {
       await createAccount();
       expect(await saveText(accountId: 'card'), 2);
