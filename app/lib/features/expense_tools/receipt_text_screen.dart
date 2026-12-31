@@ -16,10 +16,12 @@ class ReceiptTextScreen extends StatefulWidget {
     super.key,
     required this.budgetId,
     this.expectedTotal,
+    this.fromTotal = false,
   });
 
   final String budgetId;
   final Money? expectedTotal;
+  final bool fromTotal;
 
   @override
   State<ReceiptTextScreen> createState() => _ReceiptTextScreenState();
@@ -74,10 +76,10 @@ class _ReceiptTextScreenState extends State<ReceiptTextScreen> {
       final receipt = parseReceiptText(_source.text);
       final expected = widget.expectedTotal;
       if (expected != null && expected != receipt.total) {
-        _log.fine('receipt review source=text result=qr_total_mismatch');
+        _log.fine('receipt review source=text result=total_mismatch');
         setState(() {
           _error =
-              'В QR - ${expected.format()}, в тексте - ${receipt.total.format()}. Проверь позиции и итог.';
+              '${widget.fromTotal ? 'В чеке' : 'В QR'} - ${expected.format()}, в тексте - ${receipt.total.format()}. Проверь позиции и итог.';
         });
         return;
       }
@@ -105,7 +107,9 @@ class _ReceiptTextScreenState extends State<ReceiptTextScreen> {
               'Каждый товар с ценой на отдельной строке. В конце укажи итог. Оставь только товары, без реквизитов и строк оплаты.',
             ),
             if (widget.expectedTotal case final total?)
-              ToolNote('Итог должен совпасть с QR - ${total.format()}.'),
+              ToolNote(
+                'Итог должен совпасть с ${widget.fromTotal ? 'чеком' : 'QR'} - ${total.format()}.',
+              ),
             AppTextField(
               label: 'Позиции и итог',
               placeholder: 'Хлеб 60,00\nМыло 40,01\nИтого 100,01',

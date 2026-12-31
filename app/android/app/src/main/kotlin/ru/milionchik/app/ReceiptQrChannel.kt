@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 internal class ReceiptQrChannel(
     private val activity: Activity,
@@ -31,10 +32,11 @@ internal class ReceiptQrChannel(
 
     private class Job(val method: String, val result: MethodChannel.Result) {
         val started = SystemClock.elapsedRealtime()
+        var imageTask: Future<*>? = null
 
         fun log(outcome: String, cause: Throwable? = null) {
             val elapsed = SystemClock.elapsedRealtime() - started
-            val success = outcome == "start" || outcome == "success" || outcome == "cancel"
+            val success = outcome in setOf("start", "success", "cancel", "total", "manual")
             val level = if (success) "INFO" else "WARN"
             // Сообщение исключения и стек провайдера могут содержать URI документа.
             val reason = if (cause == null) "" else " type=${cause.javaClass.simpleName}"
@@ -51,6 +53,14 @@ internal class ReceiptQrChannel(
 
     fun attach() {
         channel.setMethodCallHandler { call, result ->
+            if (call.method == "cancelImage" && call.arguments == null) {
+                pending?.takeIf { it.method == "image" }?.let {
+                    it.imageTask?.cancel(true)
+                    finish(it)
+                }
+                result.success(null)
+                return@setMethodCallHandler
+            }
             if (call.method != "camera" && call.method != "image") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -95,7 +105,8 @@ internal class ReceiptQrChannel(
 
     private fun openCamera(job: Job) {
         try {
-            activity.startActivityForResult(Intent(activity, ReceiptQrActivity::class.java), CAMERA)
+            val intent = Intent(activity, ReceiptQrActivity::class.java).putExtra(ReceiptQrActivity.JOB, job.started)
+            activity.startActivityForResult(intent, CAMERA)
         } catch (e: Exception) {
             finish(job, error = "unavailable", cause = e)
         }
@@ -126,6 +137,13 @@ internal class ReceiptQrChannel(
                 }
                 ReceiptQrActivity.DENIED -> finish(job, error = "denied")
                 ReceiptQrActivity.INVALID -> finish(job, error = "invalid")
+                ReceiptQrActivity.TOTAL -> finish(
+                    job,
+                    total = ReceiptTotal(
+                        data?.getStringExtra(ReceiptQrActivity.AMOUNT),
+                        data?.getStringExtra(ReceiptQrActivity.DATE),
+                    ),
+                )
                 else -> finish(job, error = "unavailable")
             }
         } else {
@@ -148,11 +166,24 @@ internal class ReceiptQrChannel(
 
     private fun readImage(job: Job, uri: Uri) {
         val resolver = activity.applicationContext.contentResolver
-        worker.execute {
+        job.imageTask = worker.submit {
             try {
-                val text = ReceiptQrImage.read(resolver, uri)
-                main.post {
-                    if (validText(text)) finish(job, text) else finish(job, error = "invalid")
+                val frame = ReceiptQrImage.read(resolver, uri)
+                val scan = ReceiptQrReader.read(frame, photo = true)
+                if (Thread.currentThread().isInterrupted) return@submit
+                when (scan.kind) {
+                    ReceiptQrReader.Kind.FISCAL -> main.post { finish(job, scan.text) }
+                    ReceiptQrReader.Kind.MULTIPLE -> main.post { finish(job, error = "multiple") }
+                    else -> {
+                        val total = readReceiptTotal(activity.applicationContext, frame, "image", job.started)
+                        main.post {
+                            if (scan.kind == ReceiptQrReader.Kind.OTHER && total.amount == null) {
+                                finish(job, error = "invalid")
+                            } else {
+                                finish(job, total = total)
+                            }
+                        }
+                    }
                 }
             } catch (e: ReceiptQrImage.Failure) {
                 main.post { finish(job, error = e.code) }
@@ -164,10 +195,23 @@ internal class ReceiptQrChannel(
         }
     }
 
-    private fun finish(job: Job, text: String? = null, error: String? = null, cause: Throwable? = null) {
+    private fun finish(
+        job: Job,
+        text: String? = null,
+        error: String? = null,
+        cause: Throwable? = null,
+        total: ReceiptTotal? = null,
+    ) {
         if (pending !== job) return
         pending = null
-        job.log(error ?: if (text == null) "cancel" else "success", cause)
-        if (error == null) job.result.success(text) else job.result.error(error, null, null)
+        val outcome = when {
+            error != null -> error
+            text != null -> "success"
+            total == null -> "cancel"
+            total.amount == null -> "manual"
+            else -> "total"
+        }
+        job.log(outcome, cause)
+        if (error == null) job.result.success(total?.asMap() ?: text) else job.result.error(error, null, null)
     }
 }

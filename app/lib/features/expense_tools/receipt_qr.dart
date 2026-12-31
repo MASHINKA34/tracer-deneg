@@ -4,10 +4,35 @@ import 'csv_import.dart' show parseExpenseAmount;
 
 /// В черновик передаются только день покупки и сумма в копейках.
 final class ReceiptQr {
-  const ReceiptQr({required this.day, required this.amount});
+  const ReceiptQr({
+    required this.day,
+    required this.amount,
+    this.fromTotal = false,
+  });
 
   final LocalDate day;
   final Money amount;
+  final bool fromTotal;
+
+  String get source => fromTotal ? 'total' : 'qr';
+}
+
+/// Ненадёжное или пропущенное поле пользователь заполняет сам.
+typedef ReceiptTotalDraft = ({Money? amount, LocalDate? day});
+
+ReceiptTotalDraft parseReceiptTotal(Object raw, LocalDate today) {
+  if (raw is! Map || raw['source'] != 'total') throw ReceiptQrError.invalid;
+  final amount = raw['amount'];
+  final date = raw['date'];
+  final day = date is String && date.length == 10
+      ? LocalDate.tryParse(date)
+      : null;
+  return (
+    amount: amount is String && amount.length <= 11
+        ? parseExpenseAmount(amount)
+        : null,
+    day: day != null && day <= today ? day : null,
+  );
 }
 
 enum ReceiptQrError implements Exception {

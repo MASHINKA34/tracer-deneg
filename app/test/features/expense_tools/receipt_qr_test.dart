@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:logging/logging.dart';
 import 'package:milionchik/core/clock.dart';
 import 'package:milionchik/features/expense_tools/receipt_qr.dart';
 import 'package:milionchik/features/expense_tools/receipt_qr_screen.dart';
+import 'package:milionchik/l10n/app_localizations.dart';
+import 'package:milionchik/ui/components/button.dart';
 import 'package:milionchik/ui/theme/app_theme.dart';
 import 'package:shared/shared.dart';
 
@@ -16,10 +19,12 @@ const _sample =
 const _channel = MethodChannel('ru.milionchik.app/receipt-qr');
 
 void main() {
+  setUpAll(() => initializeDateFormatting('ru'));
   final today = LocalDate(2026, 12, 29);
 
   test('точность, високосный день, секунды и произвольный порядок полей', () {
     final qr = parseReceiptQr(_sample, today);
+    expect(qr.fromTotal, isFalse);
     expect(qr.day, LocalDate(2024, 2, 29));
     expect(qr.amount, const Money(12005));
     final other = parseReceiptQr(
@@ -92,9 +97,48 @@ void main() {
     }
   });
 
+  test('чтение итога не принимает чужой результат и не угадывает поля', () {
+    for (final raw in [
+      false,
+      700,
+      {'source': 'other', 'amount': '1.50'},
+    ]) {
+      expect(
+        () => parseReceiptTotal(raw, today),
+        throwsA(ReceiptQrError.invalid),
+      );
+    }
+    for (final amount in [
+      null,
+      100,
+      '0',
+      '-1',
+      '1.123',
+      '10000000.01',
+      '1e10',
+    ]) {
+      final parsed = parseReceiptTotal({
+        'source': 'total',
+        'amount': amount,
+        'date': '2024-02-29',
+      }, today);
+      expect(parsed.amount, isNull);
+      expect(parsed.day, LocalDate(2024, 2, 29));
+    }
+    for (final date in [null, 99, '2026-02-29', '2026-12-30', '29.12.26']) {
+      final parsed = parseReceiptTotal({
+        'source': 'total',
+        'amount': '89.04',
+        'date': date,
+      }, today);
+      expect(parsed.amount, const Money(8904));
+      expect(parsed.day, isNull);
+    }
+  });
+
   Future<void> start(
     WidgetTester t,
-    Future<String?> Function(MethodCall) scan,
+    Future<Object?> Function(MethodCall) scan,
     ValueChanged<ReceiptQr?> receive,
   ) async {
     t.view
@@ -113,6 +157,9 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.build(Brightness.dark, Mood.autumn),
+          locale: const Locale('ru'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
@@ -155,6 +202,66 @@ void main() {
     expect(log.join(), isNot(contains('private-file')));
   });
 
+  testWidgets('нечёткий снимок требует ввода и явного выбора даты', (t) async {
+    final received = <ReceiptQr?>[];
+    await start(t, (call) async {
+      expect(call.method, 'camera');
+      return {'source': 'total', 'amount': null, 'date': null};
+    }, received.add);
+    final next = find.widgetWithText(AppButton, 'К проверке чека');
+    await t.tap(find.text('Открыть камеру'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Введи сумму вручную'), findsOneWidget);
+    expect(t.widget<AppButton>(next).onPressed, isNull);
+    await t.enterText(find.byType(TextField), '0');
+    await t.pump();
+    expect(find.textContaining('От 0,01'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '18,40');
+    await t.pumpAndSettle();
+    expect(t.widget<AppButton>(next).onPressed, isNull);
+    await t.tap(find.text('Выбрать дату покупки'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Вчера'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Готово'));
+    await t.pumpAndSettle();
+    expect(find.text('28.12.2026'), findsOneWidget);
+    expect(received, isEmpty);
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(received.single?.amount, const Money(1840));
+    expect(received.single?.day, today.addDays(-1));
+    expect(received.single?.fromTotal, isTrue);
+  });
+
+  testWidgets('повтор после итога не смешивает данные и не пишет их в лог', (
+    t,
+  ) async {
+    final entries = <String>[];
+    final logs = Logger('expense-tools').onRecord
+        .listen((e) => entries.add(e.message));
+    addTearDown(logs.cancel);
+    final received = <ReceiptQr?>[];
+    await start(t, (call) async {
+      if (call.method == 'camera') return _sample;
+      return {'source': 'total', 'amount': '163.73', 'date': '2025-03-19'};
+    }, received.add);
+    await t.tap(find.text('Выбрать картинку'));
+    await t.pumpAndSettle();
+    expect(find.text('163,73'), findsOneWidget);
+    expect(find.text('19.03.2025'), findsOneWidget);
+    await t.tap(find.text('Сканировать ещё раз'));
+    await t.pumpAndSettle();
+    expect(received, isEmpty);
+    await t.tap(find.text('Открыть камеру'));
+    await t.pumpAndSettle();
+    expect(received.single?.fromTotal, isFalse);
+    expect(received.single?.amount, const Money(12005));
+    expect(entries.join(), isNot(contains('163.73')));
+    expect(entries.join(), isNot(contains('163,73')));
+    expect(entries.join(), isNot(contains('2025-03-19')));
+  });
+
   testWidgets(
     'отмена, несколько кодов, возврат и чужая ссылка оставляют выбор открытым',
     (t) async {
@@ -171,7 +278,7 @@ void main() {
         return result;
       }, received.add);
       for (final msg in [
-        'QR с кассового чека',
+        'Кассовый чек',
         'несколько QR',
         'Оформить возврат',
         'Платёжные коды',
@@ -186,6 +293,59 @@ void main() {
       expect(received, [null]);
     },
   );
+
+  testWidgets('проверка суммы с клавиатурой и крупным шрифтом на 320 px', (
+    t,
+  ) async {
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final received = <ReceiptQr?>[];
+    await start(
+      t,
+      (_) async => {'source': 'total', 'amount': '56.17', 'date': '2026-07-14'},
+      received.add,
+    );
+    final pick = find.text('Выбрать картинку');
+    await t.ensureVisible(pick);
+    await t.tap(pick);
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 220);
+    await t.pumpAndSettle();
+    final field = find.byType(TextField);
+    await t.ensureVisible(field);
+    await t.enterText(field, '136,48');
+    await t.pumpAndSettle();
+    final next = find.text('К проверке чека');
+    await t.ensureVisible(next);
+    await t.pumpAndSettle();
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(received.single?.amount, const Money(13648));
+    expect(received.single?.day, LocalDate(2026, 7, 14));
+  });
+
+  testWidgets('закрытие окна останавливает чтение фото без записи', (t) async {
+    final pending = Completer<String?>();
+    final calls = <String>[];
+    final received = <ReceiptQr?>[];
+    await start(t, (call) async {
+      calls.add(call.method);
+      if (call.method == 'cancelImage') {
+        pending.complete(null);
+        return null;
+      }
+      return pending.future;
+    }, received.add);
+    await t.tap(find.text('Выбрать картинку'));
+    await t.pump();
+    expect(find.textContaining('Ищем QR'), findsOneWidget);
+    await t.tap(find.text('Отмена'));
+    await t.pumpAndSettle();
+    expect(calls, ['image', 'cancelImage']);
+    expect(received, [null]);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('двойное нажатие и запоздалый результат после закрытия', (
     t,

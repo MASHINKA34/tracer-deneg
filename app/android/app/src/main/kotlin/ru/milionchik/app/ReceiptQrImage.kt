@@ -1,17 +1,52 @@
 package ru.milionchik.app
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
+import android.os.SystemClock
+import android.util.Log
 import com.google.zxing.LuminanceSource
-import com.google.zxing.NotFoundException
 import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.Result
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.multi.qrcode.QRCodeMultiReader
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
+/** Не передаём в журнал ни URI, ни текст, ни исключение от внешней библиотеки с данными кадра. */
+internal fun readReceiptTotal(context: Context, frame: LuminanceSource, source: String, job: Long): ReceiptTotal {
+    val start = SystemClock.elapsedRealtime()
+    var reason: String? = null
+    val result = try {
+        if (minOf(frame.width, frame.height) < 24 || maxOf(frame.width, frame.height) > minOf(frame.width, frame.height) * 12) {
+            ReceiptTotal()
+        } else {
+            ReceiptOcr { path -> context.assets.open(path).use { it.readBytes() } }.read(frame)
+        }
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        reason = "cancelled"
+        ReceiptTotal()
+    } catch (e: Exception) {
+        reason = e.javaClass.simpleName
+        ReceiptTotal()
+    } catch (e: LinkageError) {
+        reason = e.javaClass.simpleName
+        ReceiptTotal()
+    } catch (e: OutOfMemoryError) {
+        reason = "memory"
+        ReceiptTotal()
+    }
+    val elapsed = SystemClock.elapsedRealtime() - start
+    val level = if (reason == null) "INFO" else "WARN"
+    val status = if (result.amount == null) "manual" else "total"
+    val time = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSxxx"))
+    Log.println(
+        if (reason == null) Log.INFO else Log.WARN, "milionchik",
+        "$time $level [receiptOcr] source=$source job=$job result=$status " +
+            "date=${result.date != null} elapsedMs=$elapsed" + (reason?.let { " reason=$it" } ?: ""),
+    )
+    return result
+}
 
 /** Однократное чтение с ограничением и файла, и распакованного изображения. */
 internal object ReceiptQrImage {
@@ -23,26 +58,7 @@ internal object ReceiptQrImage {
 
     class Failure(val code: String) : Exception()
 
-    fun read(resolver: ContentResolver, uri: Uri): String {
-        val source = luminance(loadBitmap(resolver, uri))
-        val normal = codes(source)
-        val inverted = codes(source.invert())
-        if (normal.isEmpty() && inverted.isEmpty()) throw Failure("not_found")
-        if (normal.size + inverted.size != 1) throw Failure("multiple")
-        val code = normal.firstOrNull() ?: inverted.first()
-        // ZXing объединяет несколько фрагментов Structured Append в строку без точек.
-        if (code.resultPoints.isNullOrEmpty()) throw Failure("multiple")
-        return code.text
-    }
-
-    private fun codes(source: LuminanceSource): Array<Result> {
-        val image = BinaryBitmap(HybridBinarizer(source))
-        return try {
-            QRCodeMultiReader().decodeMultiple(image, mapOf(DecodeHintType.TRY_HARDER to true))
-        } catch (e: NotFoundException) {
-            emptyArray()
-        }
-    }
+    fun read(resolver: ContentResolver, uri: Uri) = luminance(loadBitmap(resolver, uri))
 
     private fun loadBitmap(resolver: ContentResolver, uri: Uri): Bitmap {
         // Провайдер может не знать размер. Лишний байт отличает ровно 12 МБ от превышения.

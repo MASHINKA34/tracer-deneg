@@ -49,7 +49,7 @@ Future<QrDecision?> reviewQr(
     ],
   );
   _log.info(
-    'receipt review source=qr result=${result?.action.name ?? 'cancelled'} elapsedMs=${sw.elapsedMilliseconds}',
+    'receipt review source=${qr.source} result=${result?.action.name ?? 'cancelled'} elapsedMs=${sw.elapsedMilliseconds}',
   );
   return result;
 }
@@ -97,14 +97,18 @@ class _QrReviewState extends ConsumerState<_QrReview> {
     );
     if (!mounted || category == null) return;
     setState(() => _categoryId = category.id);
-    _log.fine('receipt review source=qr action=category result=selected');
+    _log.fine(
+      'receipt review source=${widget.qr.source} action=category result=selected',
+    );
   }
 
   Future<void> _account(List<FinanceEntry> accounts) async {
     final id = await pickAccount(context, accounts, _accountId);
     if (!mounted || id == null) return;
     setState(() => _accountId = id.isEmpty ? null : id);
-    _log.fine('receipt review source=qr action=account result=selected');
+    _log.fine(
+      'receipt review source=${widget.qr.source} action=account result=selected',
+    );
   }
 
   @override
@@ -185,8 +189,10 @@ class _QrReviewState extends ConsumerState<_QrReview> {
             size: AppButtonSize.m,
             onPressed: () => _choose(QrChoice.edit),
           ),
-          const ToolNote(
-            'В QR нет списка товаров. Для нескольких категорий раздели сумму по частям или вставь текст чека.',
+          ToolNote(
+            widget.qr.fromTotal
+                ? 'Для нескольких категорий раздели сумму по частям или вставь текст чека.'
+                : 'В QR нет списка товаров. Для нескольких категорий раздели сумму по частям или вставь текст чека.',
           ),
           AppButton(
             label: 'Разделить',

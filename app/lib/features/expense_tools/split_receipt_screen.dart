@@ -8,6 +8,7 @@ import '../../core/clock.dart';
 import '../../data/finance.dart';
 import '../../ui/components/button.dart';
 import '../../ui/components/dialog.dart';
+import '../../ui/components/sheet.dart';
 import '../../ui/components/snackbar.dart';
 import '../../ui/components/text_field.dart';
 import '../../ui/icons/app_icon.dart';
@@ -21,6 +22,7 @@ import 'expense_tools_ui.dart';
 import 'qr_review.dart';
 import 'receipt_qr.dart';
 import 'receipt_qr_screen.dart';
+import 'receipt_qr_total.dart';
 import 'receipt_text.dart';
 import 'receipt_text_screen.dart';
 
@@ -195,6 +197,28 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
     }
   }
 
+  Future<void> _editTotal(ReceiptQr receipt) async {
+    if (_openingQr || _busy || _matching) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final edited = await showAppSheet<ReceiptQr>(
+      context,
+      builder: (_) => [
+        Flexible(
+          child: ReceiptTotalEditor(
+            draft: (amount: receipt.amount, day: receipt.day),
+          ),
+        ),
+      ],
+    );
+    if (!mounted || edited == null || _qr != receipt) return;
+    setState(() {
+      _qr = edited;
+      _day = edited.day;
+      _total.text = csvAmount(edited.amount);
+      if (_singleQr) _parts.single.input.text = _total.text;
+    });
+  }
+
   Future<void> _fromText() async {
     if (_openingQr || _busy || _matching) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -203,6 +227,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
         builder: (_) => ReceiptTextScreen(
           budgetId: widget.budgetId,
           expectedTotal: _qr?.amount,
+          fromTotal: _qr?.fromTotal ?? false,
         ),
       ),
     );
@@ -495,7 +520,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
             children: [
               AppButton(
-                label: 'Сканировать QR чека',
+                label: 'Сканировать чек',
                 icon: AppIcons.camera,
                 type: AppButtonType.soft,
                 size: AppButtonSize.m,
@@ -512,9 +537,16 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
               const SizedBox(height: 8),
               ToolCard(
                 children: [
-                  if (_qr case final qr?)
-                    QrSummary(qr)
-                  else
+                  if (_qr case final qr?) ...[
+                    QrSummary(qr),
+                    if (qr.fromTotal)
+                      AppButton(
+                        label: 'Исправить сумму и дату',
+                        type: AppButtonType.soft,
+                        size: AppButtonSize.m,
+                        onPressed: () => _editTotal(qr),
+                      ),
+                  ] else
                     _money('Итог чека, ₽', _total),
                   if (accounts.isNotEmpty || _accountId != null)
                     AppButton(
@@ -649,7 +681,7 @@ class _SplitReceiptScreenState extends ConsumerState<SplitReceiptScreen> {
                       _parts.first.input.clear();
                       _parts.add(_Part());
                     });
-                    _log.fine('receipt source=qr result=split');
+                    _log.fine('receipt source=${_qr!.source} result=split');
                   },
                 )
               else if (!_named || _parts.length < receiptItemLimit)

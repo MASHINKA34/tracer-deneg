@@ -1,1 +1,2 @@
 -keepnames class ru.milionchik.app.widget.**
+-keep class ai.onnxruntime.** { *; }

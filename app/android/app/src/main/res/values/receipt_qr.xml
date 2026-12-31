@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="receipt_qr_prompt">Наведите рамку на QR-код чека</string>
+    <string name="receipt_qr_prompt">Помести кассовый QR в рамку</string>
+    <string name="receipt_qr_wait">Поднеси QR ближе и расправь чек</string>
+    <string name="receipt_qr_other">Это другой QR. Найди код рядом с ФН и ФД</string>
+    <string name="receipt_qr_several">В рамке несколько чеков. Оставь один</string>
+    <string name="receipt_qr_torch">Фонарик</string>
+    <string name="receipt_qr_light_off">Погасить</string>
+    <string name="receipt_qr_zoom">Ближе</string>
+    <string name="receipt_qr_zoom_off">Дальше</string>
+    <string name="receipt_total_hint">QR не читается? Помести в рамку слово «ИТОГ» и сумму рядом с ним</string>
+    <string name="receipt_total">Считать итог</string>
+    <string name="receipt_total_busy">Читаю чек…</string>
     <string name="receipt_qr_cancel">Отмена</string>
+    <style name="ReceiptControl" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">#A8C8FF</item>
+    </style>
 </resources>

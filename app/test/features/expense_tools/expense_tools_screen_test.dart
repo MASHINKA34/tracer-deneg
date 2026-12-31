@@ -114,7 +114,7 @@ void main() {
     day: LocalDate(2026, 10, 17),
     amount: const Money(10001),
   );
-  final scanButton = find.text('Сканировать QR чека');
+  final scanButton = find.text('Сканировать чек');
   final quickSave = find.widgetWithText(AppButton, 'Подтвердить и записать');
   Finder reviewText(String label) =>
       find.descendant(of: find.byType(AppSheet), matching: find.text(label));
@@ -138,14 +138,14 @@ void main() {
       tester,
       const SplitReceiptScreen(budgetId: profilePersonalId, startWithQr: true),
     );
-    expect(find.text('QR с кассового чека'), findsOneWidget);
+    expect(find.text('Кассовый чек'), findsOneWidget);
     expect(calls, 0);
     await press(tester, find.text('Отмена'));
     expect(find.text('Чек и категории'), findsOneWidget);
     expect(scanButton, findsOneWidget);
     await tester.enterText(field('Итог чека, ₽'), '81,05');
     await settle(tester);
-    expect(find.text('QR с кассового чека'), findsNothing);
+    expect(find.text('Кассовый чек'), findsNothing);
     expect(calls, 0);
     expect(await tester.runAsync(() => db.select(db.expenses).get()), isEmpty);
     expect(await tester.runAsync(() => db.select(db.outbox).get()), isEmpty);
@@ -229,6 +229,120 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'итог с фото записывает только проверенные сумму и дату, ловит повтор',
+    (tester) async {
+      const channel = MethodChannel('ru.milionchik.app/receipt-qr');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'image');
+        return {'source': 'total', 'amount': '128.20', 'date': '2026-10-17'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final db = await open(
+        tester,
+        const SplitReceiptScreen(
+          budgetId: profilePersonalId,
+          initialCategoryId: 'cat-personal-0',
+          startWithQr: true,
+        ),
+      );
+      Future<void> checkPhoto() async {
+        await press(tester, find.text('Выбрать картинку'));
+        expect(reviewText('128,20'), findsOneWidget);
+        await tester.enterText(field('Сумма покупки, ₽'), '88,41');
+        await tester.pumpAndSettle();
+        await press(tester, reviewText('17.10.2026'));
+        await press(tester, find.text('Вчера'));
+        await press(tester, find.text('Готово'));
+        await press(tester, reviewText('К проверке чека'));
+        expect(reviewText('Чек от 18.10.2026'), findsOneWidget);
+        expect(reviewText(const Money(8841).format()), findsOneWidget);
+        expect(find.textContaining('В QR'), findsNothing);
+      }
+
+      await checkPhoto();
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        isEmpty,
+      );
+      expect(await tester.runAsync(() => db.select(db.outbox).get()), isEmpty);
+      await press(tester, quickSave);
+      final saved = (await tester.runAsync(() => db.select(db.expenses).get()))!
+          .single;
+      expect(saved.spentOn, LocalDate(2026, 10, 18));
+      expect(saved.amountKopecks, 8841);
+      await press(tester, find.text('Открыть'));
+      await checkPhoto();
+      await press(tester, quickSave);
+      expect(find.text('Похожие траты'), findsOneWidget);
+      await press(tester, find.text('Вернуться к чеку'));
+      await press(tester, find.text('Исправить сумму и дату'));
+      await tester.enterText(field('Сумма покупки, ₽'), '74.11');
+      await press(tester, reviewText('Применить'));
+      expect(find.text(const Money(7411).format()), findsOneWidget);
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        hasLength(1),
+      );
+      expect(
+        await tester.runAsync(() => db.select(db.outbox).get()),
+        hasLength(1),
+      );
+      await press(tester, find.text('Сохранить трату'));
+      final rows = await tester.runAsync(() => db.select(db.expenses).get());
+      expect(rows!.map((e) => e.amountKopecks), unorderedEquals([8841, 7411]));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'отмена распознавания сохраняет черновик, проверка текста учитывает итог с фото',
+    (tester) async {
+      const channel = MethodChannel('ru.milionchik.app/receipt-qr');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'source': 'total',
+          'amount': '44.17',
+          'date': '2026-10-13',
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final db = await open(
+        tester,
+        const SplitReceiptScreen(
+          budgetId: profilePersonalId,
+          initialAmount: Money(1311),
+        ),
+      );
+      await press(tester, scanButton);
+      await press(tester, find.text('Открыть камеру'));
+      await press(tester, reviewText('Отмена'));
+      expect(find.text('13,11'), findsOneWidget);
+      await press(tester, scanButton);
+      await press(tester, find.text('Открыть камеру'));
+      await press(tester, reviewText('К проверке чека'));
+      await press(tester, reviewText('Разделить'));
+      await press(tester, find.text('Вставить текст чека'));
+      expect(
+        find.textContaining('Итог должен совпасть с чеком'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'Хлеб 42\nИтог 42');
+      await tester.pump();
+      await press(tester, find.text('Проверить позиции'));
+      expect(find.textContaining('В чеке - 44,17'), findsOneWidget);
+      expect(find.textContaining('QR'), findsNothing);
+      expect(
+        await tester.runAsync(() => db.select(db.expenses).get()),
+        isEmpty,
+      );
+      expect(await tester.runAsync(() => db.select(db.outbox).get()), isEmpty);
+    },
+  );
 
   testWidgets('повтор быстрого QR требует отдельного подтверждения', (
     tester,

@@ -1,0 +1,16 @@
+PP-OCRv5 mobile
+
+PaddleOCR, Copyright PaddlePaddle Authors
+https://github.com/PaddlePaddle/PaddleOCR
+ONNX conversion and distribution by RapidAI / RapidOCR
+https://github.com/RapidAI/RapidOCR
+Apache License 2.0, see LICENSE.txt
+
+These are unmodified ONNX files from RapidAI/RapidOCR v3.10.0.
+https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx
+SHA256 4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae
+https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/cyrillic_PP-OCRv5_rec_mobile.onnx
+SHA256 90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711
+
+cyrillic.txt is the UTF-8 character table extracted from the recognition
+model's character metadata. The order and all characters are significant.
